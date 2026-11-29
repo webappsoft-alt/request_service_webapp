@@ -65,6 +65,70 @@ Modules, layout, notification channels and API conventions: see
 
 Newest first. Format: **what** — why · files.
 
+### 2026-11-29
+
+- **Session lock clients simplified to the HTTP 401 only** (backend: "Session lock simplified").
+  - **Webapp:**
+    - `components/socket/SocketProvider.tsx` is back to the committed version (no
+      `force_logout` or connect_error logic; the server disconnects old sockets);
+    - `components/api/apiFuntions.ts`: on `401` + `code === "SESSION_REPLACED"` (an API call,
+      or the refresh call itself) it skips refresh, clears auth and storage, redirects to the
+      right login page and shows the backend's message;
+    - `lib/session-replaced.ts` keeps that message across the redirect;
+    - `store/redux-provider.tsx` shows it once. Fixed: its timer is no longer cancelled on
+      cleanup, so the notice also shows under React StrictMode (dev).
+  - **Admin:** the `src/lib/realtime/socket.js` listeners were removed.
+    `baseQueryWithReauth.js` and the `apiFunctions.js` interceptor end the session on
+    SESSION_REPLACED with the backend message (`src/lib/session-replaced.js`), and
+    `pages/login.jsx` shows it.
+  - **Audit:**
+    - The only new effects are one `[]` effect in the webapp provider and one in the admin
+      login page. The notice is read-and-removed, so it shows once. There is no state update in
+      either effect, so no loops.
+    - SESSION_REPLACED is not a refresh trigger (its message isn't in the refresh list; the admin
+      checks it before refreshing). A refused refresh ends the session instead of retrying, and
+      refresh stays single-flight (`refreshInFlight` / `refreshPromise` / `isRefreshing`).
+    - Logout is guarded (`getAuthToken()` + `logoutInFlight`; admin `ending`), so parallel
+      401s give one toast and one redirect, with no repeated API calls.
+  - **Verified:**
+    - webapp: `tsc` has no errors in the source; eslint is clean on the new file. The remaining
+      errors in `apiFuntions.ts` (prefer-const, line 644) and `redux-provider.tsx` (refs) are on
+      lines this didn't change;
+    - admin: the build passes. Remaining eslint findings in `apiFunctions.js` / `login.jsx` were
+      already there;
+    - the webapp `next build` was not run (it would replace the running dev server's `.next`).
+
+
+- **"Signed in on another device" sign-out (webapp + admin)** for the backend single-device lock
+  (see the backend log).
+  - **Webapp:**
+    - `lib/session-replaced.ts` (new);
+    - `components/api/apiFuntions.ts`: a 401 `code: "SESSION_REPLACED"` clears the session and
+      redirects to the right login page, with no refresh attempt (the message isn't a refresh
+      trigger, so no loop). A refresh refused with SESSION_REPLACED does the same, with no generic
+      "session expired" toast. New export `endReplacedSession()`;
+    - `components/socket/SocketProvider.tsx`: `force_logout`, or a handshake
+      `connect_error` with SESSION_REPLACED, signs out the same way;
+    - `store/redux-provider.tsx`: `SessionReplacedNotice` shows "You were logged out because
+      your account was signed in on another device." once on the login page (sessionStorage
+      flag across the redirect).
+  - **Admin** (admins are never locked; this is a safety net):
+    - `src/lib/session-replaced.js` (new);
+    - `store/api/baseQueryWithReauth.js` and the axios interceptor in `api/apiFunctions.js`
+      sign out cleanly on SESSION_REPLACED (also when the refresh says so);
+    - `lib/realtime/socket.js` listens for `force_logout` and the handshake error;
+    - `pages/login.jsx` shows the notice.
+  - **Verified:**
+    - webapp: `tsc --noEmit` has no errors in the source (only in the stale generated
+      `.next/types`); eslint is clean on the new files. Remaining eslint errors in
+      `apiFuntions.ts` (prefer-const) and `redux-provider.tsx` (refs) were already there;
+    - admin: eslint is clean on the new / changed files; the remaining errors in
+      `apiFunctions.js` / `login.jsx` (unused imports, an empty catch) were already there. The
+      production build passes.
+    - A full `next build` of the webapp was not run (it would replace the running dev server's
+      `.next`).
+
+
 ### 2026-11-26
 
 - **Admin AI Pricing & Labor: Add button in the toolbar, icon-only row actions, added categories

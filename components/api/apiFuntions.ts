@@ -12,6 +12,11 @@ import { toast } from "sonner";
 import { getPersistor, getStore, resetStore } from "@/store";
 import { isProMarketingPath } from "@/lib/pro-paths";
 import {
+  isSessionReplacedPayload,
+  rememberSessionReplacedNotice,
+  sessionReplacedMessage,
+} from "@/lib/session-replaced";
+import {
   clearAuth,
   logout as logoutAction,
   updateAuthTokens,
@@ -64,6 +69,8 @@ function buildUrl(endpoint: string): string {
 
 let authMePromise: Promise<AuthUser | null> | null = null;
 let logoutInFlight = false;
+/** The refresh call answered SESSION_REPLACED: its body (message), else null. */
+let refreshSessionReplaced: unknown = null;
 let refreshInFlight: Promise<boolean> | null = null;
 
 /** Share identical in-flight GET requests (endpoint + params). */
@@ -321,6 +328,23 @@ export function handleUserLogout(options: LogoutOptions = {}): void {
   }
 }
 
+function isSessionReplaced(error: unknown): boolean {
+  return axios.isAxiosError(error) && error.response?.status === 401 && isSessionReplacedPayload(error.response?.data);
+}
+
+/**
+ * 401 SESSION_REPLACED (signed in on another device): clear the session and go to the login page,
+ * which shows the backend's message. No refresh attempt. Safe to call many times — one toast,
+ * one logout.
+ */
+function endReplacedSession(body: unknown): void {
+  if (!isBrowser() || !getAuthToken()) return;
+  const message = sessionReplacedMessage(body);
+  rememberSessionReplacedNotice(message);
+  toast.error(message, { id: "session-replaced" });
+  handleUserLogout({ silent: true });
+}
+
 function errorCodeOf(error: unknown): string {
   if (!axios.isAxiosError(error)) return "";
   const data = error.response?.data as { code?: unknown } | undefined;
@@ -347,6 +371,10 @@ function notifyRequestError(error: unknown, silent?: boolean): void {
   // The portal answers this with the verification modal instead of a toast.
   if (errorCodeOf(error) === PHONE_VERIFICATION_REQUIRED) {
     requestPhoneVerification();
+    return;
+  }
+  if (isSessionReplaced(error)) {
+    endReplacedSession(axios.isAxiosError(error) ? error.response?.data : null);
     return;
   }
   if (isAccountBlocked(error)) {
@@ -465,7 +493,10 @@ async function attemptTokenRefresh(): Promise<boolean> {
         }),
       );
       return true;
-    } catch {
+    } catch (refreshError) {
+      if (isSessionReplaced(refreshError) && axios.isAxiosError(refreshError)) {
+        refreshSessionReplaced = refreshError.response?.data ?? {};
+      }
       return false;
     } finally {
       refreshInFlight = null;
@@ -572,6 +603,13 @@ async function unwrapWithRefresh<T>(
         }
       }
 
+      // Refresh refused because another device signed in: friendly notice, no generic toast.
+      if (refreshSessionReplaced) {
+        const body = refreshSessionReplaced;
+        refreshSessionReplaced = null;
+        endReplacedSession(body);
+        throw error;
+      }
       // Access token expired/invalid and refresh failed — force re-login.
       handleUserLogout({ silent: true });
     }

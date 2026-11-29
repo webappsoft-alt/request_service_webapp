@@ -7,6 +7,8 @@ import { PersistGate } from "redux-persist/integration/react";
 import { getPersistor, getStore, switchSession, type AppStore, type RootState } from "./index";
 import { hydrateAuth, markSessionScope } from "./authSlice";
 import { clearSessionCaches } from "@/components/api/apiFuntions";
+import { toast } from "sonner";
+import { takeSessionReplacedNotice } from "@/lib/session-replaced";
 import {
   getActiveSlot,
   readSlot,
@@ -73,6 +75,18 @@ function SessionScopeSync({ store, pathname }: { store: AppStore; pathname: stri
   return null;
 }
 
+/** After a "signed in on another device" sign-out, the login page repeats why (once). */
+function SessionReplacedNotice() {
+  useEffect(() => {
+    const message = takeSessionReplacedNotice();
+    if (!message) return;
+    // Wait for the Toaster to mount after the redirect. Not cancelled on cleanup: the notice is
+    // taken once (StrictMode's second run finds nothing), and the fixed toast id prevents doubles.
+    window.setTimeout(() => toast.error(message, { id: "session-replaced", duration: 8000 }), 400);
+  }, []);
+  return null;
+}
+
 export function ReduxProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname() || "/";
   const storeRef = useRef<AppStore | null>(null);
@@ -86,6 +100,7 @@ export function ReduxProvider({ children }: { children: ReactNode }) {
   return (
     <Provider store={store}>
       <SessionScopeSync store={store} pathname={pathname} />
+      <SessionReplacedNotice />
       <PersistGate
         // Same element as `children`, so lifting the gate re-renders in place (no remount).
         loading={needsPersistGate(pathname) ? null : children}

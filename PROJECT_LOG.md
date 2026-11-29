@@ -67,6 +67,39 @@ Newest first. Format: **what** — why · files.
 
 ### 2026-11-29
 
+- **Admin "My Profile" made real** (`admin` app; backend: "Admin recovery email…" in the backend
+  log).
+  - `src/pages/profile.jsx`:
+    - loads `GET /api/admin/profile` (new `store/api/adminProfileApi.js`, registered in
+      `store/store.js`). The demo values (555-0199, Austin TX, admin@gmail.com, "Chief
+      Technology…", "Member since Jan 2024") are gone;
+    - **Save** → `PUT /api/admin/profile` (name, primary email, phone, office / address,
+      timezone with a "use this device's" shortcut, job title, department, bio). It updates the
+      Redux auth user (header / sidebar name and avatar) and shows real toasts;
+    - **camera button** → a hidden file input (jpg / png / webp, ≤ 25 MB) → `/api/upload-image`
+      → the URL is saved on the profile, with a spinner overlay;
+    - a locked **Recovery & Security Alert Email** field (read-only + disabled, "Locked • Cannot be
+      changed from UI" badge, helper text); its value is never sent;
+    - "Refresh" reloads the profile;
+    - **Security & Password** keeps the real `PUT /user/update-password` (current password
+      checked). On success it signs out and goes to /login, because the backend ends every
+      session;
+    - removed unused imports.
+  - `components/layout/admin-shell.jsx`: header avatar + menu card show the profile photo when
+    set.
+  - **Verified:**
+    - eslint is clean on the page / API / store (admin-shell's remaining findings were already
+      there); the production build passes;
+    - headless Chrome, light and dark, 1500 px and 390 px (no horizontal scroll), with a mocked
+      stateful API:
+      - the form fills from the API with no demo values, and the recovery field is read-only and
+        disabled with the badge and helper text;
+      - a real file chosen → POST /upload-image (multipart) → PUT `{ avatar }` → the photo shows
+        in the page and the header;
+      - editing and saving → PUT with the 8 allowed fields, never recoveryEmail;
+      - after a reload the name, phone, title and avatar persist.
+
+
 - **Session lock clients simplified to the HTTP 401 only** (backend: "Session lock simplified").
   - **Webapp:**
     - `components/socket/SocketProvider.tsx` is back to the committed version (no

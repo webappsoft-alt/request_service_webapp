@@ -65,6 +65,124 @@ Modules, layout, notification channels and API conventions: see
 
 Newest first. Format: **what** — why · files.
 
+### 2026-11-30
+
+- **QA tooling moved to `request_service_webapp/notpushfolder/qa/`** (git-ignored by the existing
+  `/notpushfolder` rule in .gitignore; verified with git check-ignore and git status).
+  - Moved from the repo root: `qa/` (master CSV, Notion-Overview-Summary.md, notion-sync.js),
+    `package.json`, `package-lock.json`, `node_modules/`. The repo root now holds only .claude,
+    CLAUDE.md, admin, request-service-backend and request_service_webapp.
+  - The 12 existing files in notpushfolder (integration manuals, auth.md, usa_250_cities_areas.json)
+    were kept, at the client's choice.
+  - **package.json** scripts: `qa:sync` = `node notion-sync.js --once`, `qa:watch` = `--watch` (run
+    from that folder).
+  - **notion-sync.js:** finds the repo root by walking up to request-service-backend/ and reads its
+    .env (plus an optional local .env); the CSV is the file next to it.
+  - **Verified:** `npm run qa:sync` from the new folder → 368 unchanged; `qa:watch` restarted from
+    there.
+
+- **QA suite v2: Auth first, 368 cases, Sort Order, AI testing columns; Notion sync v2.**
+  - `qa/Request-Service-Master-Test-Cases.csv` (20 columns): new `Sort Order`, `AI Status` (all
+    Pending AI) and `AI Test Report` (blank).
+    - Sections renumbered: 1 Auth & Registration (96) · 2 Public (29) · 3 Customer (47) · 4 Pro
+      (47) · 5 Contractor (27) · 6 Technician (43) · 7 Admin (41) · 8 WebSockets (24) · 9 E2E
+      (14).
+    - Auth is grouped by role (Customer Signup / Login, Pro Signup / Login, Contractor, Technician,
+      Admin & Sub-Admin, Login Security, Password Reset, Session & RBAC, Single Session). Customer
+      / Pro signup cases moved there.
+    - Every Scenario is prefixed with `[Role]` (`E2E: [All roles] …`).
+    - +89 variations: email case / format, password boundaries / whitespace, missing fields, XSS,
+      spaces, attempt countdown, NoSQL payload, wrong portals, 199 m vs 201 m geofence, double
+      clicks, boundaries, upload limits, socket edge cases.
+    - Existing TC IDs are kept, so manual results stay attached.
+    - Findings written into the cases: customer password minimum is 6 vs Pro 8, no
+      complexity / whitespace check, phone not unique, a Pro on /login is not refused by the API.
+  - `qa/Notion-Overview-Summary.md` regenerated (section and Auth group tables, how to read a card,
+    the two result tracks, business-rule checks).
+  - **`qa/notion-sync.js` v2:**
+    - syncs Sort Order;
+    - creates AI Status / AI Test Report when missing; never overwrites either (or Status /
+      Actual Result / Bug ID / Tester / Tested On); fills an empty AI Status with Pending AI once;
+    - retires unused Section options;
+    - sets views without a sort to Sort Order ascending (views API);
+    - refreshes its own overview in place only when it changed (marker callout, inserted above
+      the database, other content untouched).
+  - **Run:**
+    - the old watcher (still running v1) had already pushed the v2 CSV: 89 new rows created, case
+      columns updated, nothing manual touched;
+    - it was stopped; `qa:sync` v2 then added the 3 columns, refreshed the overview, updated 368
+      rows, retired 2 old Section names and sorted "Default view" by Sort Order;
+    - a re-run changed nothing (368 unchanged);
+    - `qa:watch` restarted with v2.
+  - No live tests or database access.
+
+- **QA → Notion sync** (`qa/notion-sync.js`, root `package.json` with `qa:sync` / `qa:watch`).
+  - The root `package.json` is new, private and holds QA tooling only (`@notionhq/client` 5.29,
+    `csv-parse` 7, `chokidar` 5); it is not part of any app build.
+  - Reads `NOTION_TOKEN` / `NOTION_PAGE_ID` from ./.env or request-service-backend/.env (never
+    printed); optional `WEB_URL` / `ADMIN_URL` fill the {WEB} / {ADMIN} placeholders.
+  - **Page:** when the page is empty, writes an overview once (callout, the section count table,
+    how-to, business-rule checks — generated from the CSV, so no extra file in qa/).
+  - **Database:** finds or creates the inline database "Test Cases – Section Wise (Master)"
+    (Scenario title; Section / Module / Role / Type / Priority / Status selects; Tested On date;
+    the rest text) and only adds missing columns / options to an existing one.
+  - **Sync by TC ID:** creates new rows, updates changed managed columns, trashes rows that left
+    the CSV. Status / Actual Result / Bug ID / Tester / Tested On are set only on creation and never
+    overwritten. 3 parallel requests with the client's 429 retry; long text is split into
+    1900-character chunks.
+  - **First run:** 279 created in 91 s (some 429s retried automatically); the overview was placed
+    above the database. Second run: 0 created / 0 updated / 279 unchanged. `qa:watch` was started
+    for this session.
+
+- **QA folder reduced to one file.** `qa/` now holds only `Request-Service-Master-Test-Cases.csv` (all
+  279 cases, including the 49 Auth / RBAC ones). `Module-1-Auth-RBAC-Test-Cases.csv` and
+  `Notion-Overview-Summary.md` were removed: their content is already in the master CSV / in the
+  entry below.
+
+- **QA Master Test Suite (279 cases)** — `qa/Request-Service-Master-Test-Cases.csv` (17-column BinsApp
+  card schema) + `qa/Notion-Overview-Summary.md` (section counts, how to import, business-rule
+  checks).
+  - **Sections:** 1 Public 25 · 2 Auth & RBAC 49 (the earlier Module-1 cases remapped) · 3 Customer 40
+    · 4 Pro 41 · 5 Contractor 22 · 6 Technician 35 · 7 Admin 35 · 8 WebSockets 20 · 9 E2E 12.
+  - **Totals:** P0 133 / P1 105 / P2 41; Happy 152, Edge 70, Security 45, E2E 12. Every row is
+    `Not Run`; Actual Result / Bug ID / Tester are blank.
+  - Written from the code, not run live (no test data was created):
+    - the real routes (webapp, admin, `/api/*` incl. crew `/api/technician|contractor/orders`);
+    - Order statuses (BOOKING_REQUESTED → … → SETTLED / CANCELLED / DISPUTED) and validation /
+      error messages;
+    - the 200 m geofence, clock-in rules and completion photo rule;
+    - socket events (ORDER_UPDATED, LEAD_CREATED, TIME_ENTRY_UPDATED, WORKER_LOCATION_UPDATED,
+      technician / contractor:refresh, admin:counts, SESSION_REPLACED);
+    - delete semantics.
+  - **The summary flags where the request differs from the system:**
+    - crew don't accept / reject;
+    - contractors have no own technicians;
+    - no per-order live feed for admins;
+    - customer can cancel after dispatch;
+    - Pro suspension mid-job is undefined;
+    - payments are recorded, not charged.
+
+- **QA: Module 1 manual test cases (Authentication & Role-Based Access)** —
+  `qa/Module-1-Auth-RBAC-Test-Cases.csv` (repo root), for import into Notion as a database.
+  - 49 cases: 40 Auth / RBAC + 9 WebSockets.
+  - Columns: Test Case ID, Module, Role, Scenario Title, Pre-conditions, Test Steps, Expected Result,
+    Status (all Untested), Actual Result / Bug Notes (blank), Priority.
+  - **Covers:**
+    - valid login for all 5 roles (Pro phone gate, technician username, admin two-step, sub-admin,
+      recovery email);
+    - invalid login: wrong password, 5-try lockout, per-IP limit, unknown account, wrong portal,
+      inactive / suspended / Google-only;
+    - role redirects; session persistence; silent token refresh; logout; password change
+      signs out everything;
+    - forgot / reset (SMS-only codes, expiry, reuse, resend limits, technician / contractor /
+      admin rules);
+    - URL and API access control (portal gates, 403s, IDOR, sub-admin modules, profile
+      privilege escalation);
+    - sockets: auth, the SESSION_REPLACED single-session lock, multi-device for customer / admin,
+      logout disconnect, no cross-account events, reconnect.
+  - Expected results quote the app's real routes and error messages. URLs use `{WEB}` /
+    `{ADMIN}` placeholders for the environment under test.
+
 ### 2026-11-29
 
 - **Admin "My Profile" made real** (`admin` app; backend: "Admin recovery email…" in the backend

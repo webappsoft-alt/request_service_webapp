@@ -67,6 +67,9 @@ Newest first. Format: **what** — why · files.
 
 ### 2026-12-04
 
+- **Cleanup: removed unused `deno.lock`.** Nothing in the web app uses Deno (Next build + Netlify plugin only); the
+  file was a leftover tool lock. Files: `deno.lock` (deleted).
+
 - **Site header "Dashboard" button matches.** The customer's Dashboard button on the public site is now the same
   round pill as the dashboard's "Back to site" (blue disc with a dashboard icon + "Dashboard" + ↗, fills blue on
   hover), keeping its red pending-count badge. Previous: a plain outlined text button. Phone menu unchanged.

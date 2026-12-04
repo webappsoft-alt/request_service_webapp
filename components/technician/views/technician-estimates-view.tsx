@@ -23,7 +23,7 @@ import { TimeTrackingPanel } from "@/components/time-tracking/time-tracking-pane
 import { Button } from "@/components/ui/button";
 import { CenteredSpinner } from "@/components/ui/spinner";
 import { formatClock } from "@/lib/data/portal";
-import { formatDate, formatMoney } from "@/lib/format";
+import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import { formatHours } from "@/lib/time-tracking";
 import { technicianPaths } from "@/lib/technician-paths";
 import { FieldNotesPanel } from "@/components/field-notes/field-notes-panel";
@@ -132,6 +132,17 @@ export function TechnicianEstimatesView() {
             sortValue: (row) => row.scheduledDate || "",
             exportValue: (row) => (row.scheduledDate ? formatDate(row.scheduledDate) : ""),
             cell: (row) => (row.scheduledDate ? formatDate(row.scheduledDate) : "—"),
+          },
+          {
+            // Last change (accepted, converted, visit done…): the server lists the latest first.
+            id: "updated",
+            header: "Last update",
+            className: "whitespace-nowrap",
+            sortValue: (row) => row.lastActivityAt || row.updatedAt || "",
+            exportValue: (row) => formatDateTime(row.lastActivityAt || row.updatedAt || null),
+            cell: (row) => (
+              <span className="text-xs text-muted-foreground">{formatDateTime(row.lastActivityAt || row.updatedAt || null)}</span>
+            ),
           },
           {
             id: "status",
@@ -285,7 +296,7 @@ export function TechnicianEstimateDetailView({ id }: { id: string }) {
           if (tab === "visit") {
             return (
               <div className="space-y-3">
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <KeyValue label="Visit date" value={estimate.scheduledDate ? formatDate(estimate.scheduledDate) : "—"} />
                   <KeyValue label="Access notes" value={String(visit.accessNotes || "")} />
                   <KeyValue label="Measurements" value={String(visit.measurements || "")} />
@@ -357,6 +368,7 @@ export function TechnicianEstimateDetailView({ id }: { id: string }) {
                 site={{ location, record: { recordType: "estimate", recordNumber: estimate.number, customerName: name } }}
                 disabled={!data.clockIn.allowed}
                 disabledReason={data.clockIn.reason || undefined}
+                history={data.timeEntries.filter((entry) => entry.estimate?.id === estimate.id && !entry.job)}
               />
               <StageProgressPanel
                 recordKey={estimate.id}
@@ -365,7 +377,7 @@ export function TechnicianEstimateDetailView({ id }: { id: string }) {
                 editNote={(noteId, content) => editTechnicianStageNote("estimate", estimate.id, noteId, content)}
                 deleteNote={(noteId) => deleteTechnicianStageNote("estimate", estimate.id, noteId)}
               />
-              <div className="grid gap-3 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
                 <DetailCard title="Customer">
                   <div className="space-y-2">
                     <p className="text-sm font-semibold">{name}</p>
@@ -395,9 +407,9 @@ export function TechnicianEstimateDetailView({ id }: { id: string }) {
                   />
                 </DetailCard>
               </div>
-              <div className="grid gap-3 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
                 <DetailCard title="Estimate information" className="lg:col-span-2">
-                  <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <KeyValue label="Status" value={<EstimateStatusPill status={estimate.status} />} />
                     <KeyValue label="Visit date" value={estimate.scheduledDate ? formatDate(estimate.scheduledDate) : "Not scheduled"} />
                     <KeyValue label="Issued" value={dateOrDash(estimate.issuedAt)} />
@@ -443,11 +455,11 @@ export function TechnicianEstimateDetailView({ id }: { id: string }) {
                   </dl>
                 </DetailCard>
               </div>
-              <div className="grid gap-3 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
                 <DetailCard title={visitCount > 1 ? `Latest site visit (${visitCount} total)` : "Site visit"} className="lg:col-span-2">
                   {latestVisit ? (
                     <div className="space-y-3">
-                      <div className="grid gap-3 sm:grid-cols-3">
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         <KeyValue label="Technician" value={String(latestVisit.technician || "")} />
                         <KeyValue
                           label="Visited"

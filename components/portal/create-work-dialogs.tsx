@@ -892,7 +892,7 @@ export function CreateEstimateDialog({
           />
           <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
           {tab === "customer" ? (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {!lockedCustomer ? (
                 <Field
                   label="Customer"
@@ -989,7 +989,7 @@ export function CreateEstimateDialog({
               </div>
 
               <div
-                className="grid gap-3 sm:grid-cols-2"
+                className="grid grid-cols-1 gap-3 sm:grid-cols-2"
                 role="radiogroup"
                 aria-label="Estimate preparation method"
               >
@@ -1165,7 +1165,7 @@ export function CreateEstimateDialog({
                   </div>
                 </label>
                 {visitPhotos.length ? (
-                  <ul className="grid gap-2 sm:grid-cols-2">
+                  <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {visitPhotos.map((photo) => (
                       <li
                         key={photo.id}
@@ -1884,7 +1884,7 @@ export function CreateJobDialog({
           ]}
         />
         {tab === "customer" ? (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {!isEdit ? (
               <Field label="From estimate">
                 <PaginatedEntitySelect
@@ -1980,7 +1980,7 @@ export function CreateJobDialog({
           </div>
         ) : null}
         {tab === "schedule" ? (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="Start">
               <Input
                 type="date"
@@ -2375,7 +2375,7 @@ export function CreateLeadDialog({
               onChange={(event) => setDetails(event.target.value)}
             />
           </Field>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label={<>Preferred date <span className="text-destructive">*</span></>}>
               <Input
                 type="date"

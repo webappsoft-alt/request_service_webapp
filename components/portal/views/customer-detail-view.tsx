@@ -19,6 +19,7 @@ import {
   ArchiveRestore,
 } from "lucide-react";
 import { toast } from "sonner";
+import { toastApiError } from "@/components/api/toast-api-error";
 import { archiveRowAction, ConfirmArchiveDialog } from "@/components/portal/archive-control";
 import { DeleteConfirmDialog } from "@/components/portal/delete-confirm-dialog";
 import {
@@ -267,16 +268,14 @@ export function CustomerDetailView({ id }: { id: string }) {
           toast.success("Customer file saved.");
           return;
         }
-        toast.error(
-          typeof result.payload === "string" ? result.payload : "Could not save this customer.",
-        );
+        toastApiError(result.payload, "Could not save this customer.");
       });
       return;
     }
     void Promise.resolve(updateCustomer(file.id, file))
       .then(() => toast.success("Customer file saved."))
       .catch((error) =>
-        toast.error(error instanceof Error ? error.message : "Could not save this customer."),
+        toastApiError(error, "Could not save this customer."),
       );
   }
 
@@ -569,12 +568,12 @@ export function CustomerDetailView({ id }: { id: string }) {
                     </div>
                   </div>
 
-                  <div className="grid gap-4 lg:grid-cols-[1.35fr_0.85fr]">
+                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.35fr_0.85fr]">
                     <section className="overflow-hidden rounded-md border border-border-soft bg-card">
                       <div className="border-b border-border-soft px-4 py-3">
                         <h3 className="text-sm font-semibold">Contact & details</h3>
                       </div>
-                      <div className="grid sm:grid-cols-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2">
                         <InfoRow icon={Building2} label="Source" value={crmSourceLabel(customer.source)} />
                         {customer.entityKind === "company" && customer.ein?.trim() ? (
                           <InfoRow icon={Shield} label="EIN" value={customer.ein} />
@@ -641,7 +640,7 @@ export function CustomerDetailView({ id }: { id: string }) {
                             {formatMoney(amountOwing)}
                           </p>
                         </div>
-                        <div className="grid sm:grid-cols-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-2">
                           {customer.taxCode?.trim() ? (
                             <InfoRow icon={Receipt} label="Tax code" value={customer.taxCode} />
                           ) : null}
@@ -1941,7 +1940,7 @@ function CustomerHistoryPanel({
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 text-sm sm:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-4">
         <Stat label="Estimates" value={String(estimateCount)} />
         <Stat label="Jobs" value={String(jobCount)} />
         <Stat label="Invoices" value={String(invoiceCount)} />

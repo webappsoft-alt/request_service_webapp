@@ -137,7 +137,7 @@ export function PayoutDetailView(props: PayoutDetailProps) {
             <p className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">Amount paid</p>
             <p className="mt-1 text-4xl font-semibold tracking-tight text-[#003F7D] tabular-nums">{formatMoney(payment.amount)}</p>
           </div>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Fact icon={<CalendarClock className="size-4" />} label="Paid on" value={payment.paidAt ? formatDate(payment.paidAt) : "—"} />
             <Fact icon={<Wallet className="size-4" />} label="Method" value={payment.method || "—"} />
             <Fact icon={<Receipt className="size-4" />} label="Reference" value={payment.reference || "—"} />
@@ -146,7 +146,7 @@ export function PayoutDetailView(props: PayoutDetailProps) {
         <PaidStamp size="lg" company={props.company.name} date={payment.paidAt} className="mx-auto sm:mx-0" />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* What it paid for */}
         <section className="rounded-xl border border-input bg-card p-5 shadow-xs">
           <p className="text-sm font-semibold text-foreground">Paid for</p>

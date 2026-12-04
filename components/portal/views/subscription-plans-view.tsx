@@ -62,7 +62,7 @@ export function SubscriptionPlansView() {
 
       <PlansLoadNotice state={state} count={plans.length} onRetry={retry} />
 
-      <div className="grid gap-4 rounded-2xl border border-border bg-card p-5 text-sm sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 rounded-2xl border border-border bg-card p-5 text-sm sm:grid-cols-3">
         <div className="flex items-start gap-3">
           <ShieldCheck className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
           <div>

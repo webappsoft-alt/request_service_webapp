@@ -71,7 +71,7 @@ export function ProfessionalMarketplace({
           <div
             className={
               plain
-                ? "container-site grid items-start gap-6 lg:grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] xl:gap-8"
+                ? "container-site grid grid-cols-1 items-start gap-6 lg:grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] xl:gap-8"
                 : "container-site flex min-h-[calc(100dvh-4.25rem)] items-center py-8"
             }
           >

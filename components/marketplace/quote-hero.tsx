@@ -89,7 +89,7 @@ export function QuoteHero({ categoryName }: { categoryName?: string }) {
             </p>
           </div>
 
-          <ol className="grid gap-2 sm:grid-cols-3 sm:gap-3 lg:max-w-3xl">
+          <ol className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3 lg:max-w-3xl">
             {steps.map((step) => (
               <li
                 key={step.n}

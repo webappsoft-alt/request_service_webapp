@@ -4,6 +4,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
 import { SmoothScroll } from "@/components/layout/smooth-scroll";
 import { AuthMeSync } from "@/components/auth/auth-me-sync";
+import { CrossTabSessionSync } from "@/components/auth/cross-tab-session-sync";
 import { AuthRouteGuard } from "@/components/auth/auth-route-guard";
 import { RealtimeProvider } from "@/components/realtime/realtime-provider";
 import { PublicDataSync } from "@/components/realtime/public-data-sync";
@@ -23,6 +24,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         <TooltipProvider>
           <SmoothScroll />
           <AuthMeSync />
+          <CrossTabSessionSync />
           <SocketProvider>
             <RealtimeProvider>
               <PublicDataSync />

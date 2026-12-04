@@ -5,7 +5,7 @@ import Link from "next/link";
 import { PortalDataTable } from "@/components/portal/portal-data-table";
 import { JobStatusPill } from "@/components/technician/tech-ui";
 import type { CrewOrderListRow, CrewPortal } from "@/lib/api/order-crew-client";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchCrewOrders, selectCrewOrders } from "@/store/crewOrdersSlice";
 
@@ -43,6 +43,24 @@ export function orderStatusAsJob(status: string): string {
   }
 }
 
+/**
+ * Row order + "Last update" cell: the latest of the given times (a status change, an approval, being
+ * assigned…). Previous: jobs sorted by created date, orders by assignment, so a record that just
+ * changed could sit near the bottom.
+ */
+export function lastUpdate(...values: Array<string | null | undefined>): { at: number; updatedAt: string | null } {
+  let at = 0;
+  let updatedAt: string | null = null;
+  for (const value of values) {
+    const time = value ? new Date(value).getTime() : NaN;
+    if (Number.isFinite(time) && time > at) {
+      at = time;
+      updatedAt = value ?? null;
+    }
+  }
+  return { at, updatedAt };
+}
+
 /** Order statuses that count as finished (the "Completed" scope). */
 export const ORDER_DONE_STATUSES = ["WORK_COMPLETED", "SETTLED", "CANCELLED"];
 
@@ -57,8 +75,10 @@ export type CrewWorkRow = {
   phone: string;
   address: string;
   scheduledAt: string | null;
-  /** Newest first (order: when you were assigned; job: when it was created). */
+  /** Last update, newest first: the latest change on the job / order (or when you were assigned, if later). */
   at: number;
+  /** ISO time of that last update, shown in the "Last update" column. */
+  updatedAt: string | null;
   status: ReactNode;
   statusText: string;
   done: boolean;
@@ -82,7 +102,7 @@ export function orderWorkRow(order: CrewOrderListRow, href: string): CrewWorkRow
     phone: order.customerPhone,
     address: order.address,
     scheduledAt: order.scheduledAt,
-    at: new Date(order.assignedAt || order.scheduledAt || 0).getTime() || 0,
+    ...lastUpdate(order.updatedAt, order.assignedAt, order.scheduledAt),
     // Job-style status for the crew (was <OrderStatusPill>: "In Transit", "Arrived"…).
     status: <JobStatusPill status={orderStatusAsJob(order.status)} />,
     statusText: orderStatusAsJob(order.status),
@@ -199,6 +219,16 @@ export function CrewWorkTable({
           sortValue: (row) => row.scheduledAt || "",
           exportValue: (row) => (row.scheduledAt ? formatDate(row.scheduledAt) : ""),
           cell: (row) => (row.scheduledAt ? formatDate(row.scheduledAt) : "—"),
+        },
+        {
+          id: "updated",
+          header: "Last update",
+          className: "whitespace-nowrap",
+          sortValue: (row) => row.at,
+          exportValue: (row) => (row.updatedAt ? formatDateTime(row.updatedAt) : ""),
+          cell: (row) => (
+            <span className="text-xs text-muted-foreground">{row.updatedAt ? formatDateTime(row.updatedAt) : "—"}</span>
+          ),
         },
         {
           id: "status",

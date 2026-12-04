@@ -87,7 +87,7 @@ export function AiCallLogDetailLegacy({ id }: { id: string }) {
 
   if (!call) {
     return (
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <Skeleton className="h-[32rem] rounded-xl" />
         <Skeleton className="h-80 rounded-xl" />
       </div>
@@ -147,7 +147,7 @@ export function AiCallLogDetailLegacy({ id }: { id: string }) {
         </CardContent>
       </Card>
 
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <Card className="rounded-xl border-border-soft">
           <CardHeader className="border-b border-border-soft">
             <CardTitle>Conversation</CardTitle>

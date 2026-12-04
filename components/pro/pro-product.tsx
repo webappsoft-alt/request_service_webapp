@@ -51,7 +51,7 @@ export function ProProduct({ compact = false }: { compact?: boolean } = {}) {
         </div>
 
         {/* Pipeline — open, no outer box */}
-        <ol className={cn("relative mx-auto grid w-full max-w-5xl sm:grid-cols-2 lg:grid-cols-4 lg:gap-6", compact ? "gap-6" : "gap-8")}>
+        <ol className={cn("relative mx-auto grid grid-cols-1 w-full max-w-5xl sm:grid-cols-2 lg:grid-cols-4 lg:gap-6", compact ? "gap-6" : "gap-8")}>
           {/* Connector line (desktop) */}
           <span
             aria-hidden="true"
@@ -78,7 +78,7 @@ export function ProProduct({ compact = false }: { compact?: boolean } = {}) {
 
         {/* Trades — editorial directory, not a centered icon grid */}
         <div className={cn("mx-auto w-full max-w-5xl border-t border-[#e6edf5]", compact ? "pt-8" : "pt-10")}>
-          <div className="grid gap-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.5fr)] lg:items-start lg:gap-14">
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.5fr)] lg:items-start lg:gap-14">
             <div className="flex flex-col gap-3 lg:pt-1">
               <p className="eyebrow text-primary">Trades</p>
               <p className="text-xl font-semibold tracking-tight text-foreground md:text-[1.35rem]">

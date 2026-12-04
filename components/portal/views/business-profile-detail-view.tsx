@@ -72,7 +72,7 @@ function DetailRow({
   children: React.ReactNode;
 }) {
   return (
-    <div className="grid gap-1 border-b border-border-soft py-3 last:border-b-0 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-4">
+    <div className="grid grid-cols-1 gap-1 border-b border-border-soft py-3 last:border-b-0 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-4">
       <p className="text-xs font-medium tracking-[0.12em] text-muted-foreground uppercase">
         {label}
       </p>
@@ -449,7 +449,7 @@ export function BusinessProfileDetailView() {
       {/* Balanced 7/5 split; min-w-0 keeps wide content (gallery, long URLs) inside its column.
           Columns balance themselves (useBalancedColumns), so the Premium card — shown or not, long or
           short — never leaves a gap under one column. */}
-      <div ref={gridRef} className="grid items-start gap-4 lg:grid-cols-12 lg:items-stretch">
+      <div ref={gridRef} className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12 lg:items-stretch">
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-7">
           <div ref={leftFixedRef} className="flex min-w-0 flex-col gap-4">
             <Card className={softCardClass}>

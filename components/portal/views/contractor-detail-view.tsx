@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { toastApiError } from "@/components/api/toast-api-error";
 import {
   ATTACHMENT_ACCEPT_ATTRIBUTE,
   extractUploadedUrl,
@@ -739,7 +740,7 @@ function ContractorSettingsTab({
       );
       toast.success("Contractor settings saved.");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not save settings.");
+      toastApiError(error, "Could not save settings.");
     } finally {
       setSaving(false);
     }
@@ -787,7 +788,7 @@ function ContractorSettingsTab({
           </Button>
         </div>
       )}
-      <div className="grid gap-3 rounded-md bg-secondary/40 p-4 sm:p-5 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 rounded-md bg-secondary/40 p-4 sm:p-5 sm:grid-cols-2">
         <Field label="Company">
           <Input
             value={draft.companyName}
@@ -953,7 +954,7 @@ function ContractorLoginCard({ contractor }: { contractor: PortalContractor }) {
           <StatusPill label={active ? "Login enabled" : "No login"} tone={active ? "success" : "neutral"} />
         </div>
       </div>
-      <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
         <Field label="Username">
           <Input
             value={username}
@@ -1078,7 +1079,7 @@ function ContractorComplianceTab({
           are locked.
         </div>
       ) : null}
-      <div className="grid gap-3 rounded-md bg-secondary/40 p-4 sm:p-5 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 rounded-md bg-secondary/40 p-4 sm:p-5 sm:grid-cols-2">
         <Field label="License">
           <Input
             value={draft.license}
@@ -1197,7 +1198,7 @@ function ContractorPayTab({
           </Button>
         </div>
       )}
-      <div className="grid gap-3 rounded-md bg-secondary/40 p-4 sm:p-5 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 rounded-md bg-secondary/40 p-4 sm:p-5 sm:grid-cols-3">
         <Field label="Hourly rate">
           <Input
             type="number"
@@ -1229,7 +1230,7 @@ function ContractorPayTab({
           />
         </Field>
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <PayStat label="Straight time" value={formatMoney(pay.hourlyRate)} hint="Per hour" />
         <PayStat label="Typical week" value={`${weekHours} hrs`} hint="From availability" />
         <PayStat
@@ -1265,7 +1266,7 @@ function ContractorTrackedTotals({ contractorId, hourlyRate }: { contractorId: s
   return (
     <div className="space-y-1.5">
       <p className="text-xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">Tracked time &amp; earnings (all time)</p>
-      <div className="grid gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
         <TimeStat label="Hours worked" value={formatHours(seconds)} hint={formatDuration(seconds)} accent />
         <TimeStat
           label="Total earned"

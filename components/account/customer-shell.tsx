@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronDown, House, LogOut, MessageSquare, Menu, Search, X, type LucideIcon } from "lucide-react";
+import { ChevronDown, ArrowUpRight, House, LogOut, Menu, Search, X, type LucideIcon } from "lucide-react";
 import { handleUserLogout } from "@/components/api/apiFuntions";
 import { UserAccountMenu } from "@/components/layout/user-account-menu";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/sheet";
 import {
   Tooltip,
+  TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
@@ -733,6 +734,26 @@ export function CustomerShell({ children }: { children: ReactNode }) {
               </SheetContent>
             </Sheet>
 
+            {/* Back to the public site: round icon button at the start of the bar, before the tabs.
+                Previous: an outlined "Back to site" text button between the search and the icons. */}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Link
+                  href={customerPaths.site}
+                  aria-label="Back to site"
+                  className="group hidden h-8 shrink-0 items-center gap-1.5 rounded-full bg-primary/10 pr-3 pl-1 text-xs font-semibold text-primary transition-colors hover:bg-primary hover:text-primary-foreground sm:inline-flex dark:bg-primary/20"
+                >
+                  <span className="flex size-6 items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors group-hover:bg-primary-foreground group-hover:text-primary">
+                    <House className="size-3.5" aria-hidden />
+                  </span>
+                  <span className="hidden xl:inline">Site</span>
+                  <ArrowUpRight className="size-3.5 opacity-70" aria-hidden />
+                </Link>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">Back to site</TooltipContent>
+            </Tooltip>
+            <span className="hidden h-5 w-px shrink-0 bg-border sm:block" aria-hidden />
+
             {/* Provider-style Record Tabs */}
             <div className="hidden min-w-0 flex-1 items-center gap-1.5 overflow-x-auto md:flex">
               <RecordTab
@@ -767,34 +788,10 @@ export function CustomerShell({ children }: { children: ReactNode }) {
               />
             </div>
 
-            {/* Same plain icon row as the technician / contractor portals (client):
-                Back to site · Messages (unread badge) · dark mode · bell · avatar + arrow.
-                Previous: bell + theme toggle inside a bordered pill, avatar in a bordered pill. */}
+            {/* Icon row: dark mode · bell · avatar (Messages + unread count live in the avatar menu).
+                Previous: a separate Messages icon here duplicated the menu's Messages item, and the
+                "Back to site" text button sat here (now a round button at the start of the bar). */}
             <div className="ml-auto flex items-center gap-1.5 lg:ml-0">
-              <Button
-                asChild
-                variant="outline"
-                size="sm"
-                className="mr-1 hidden h-8 text-xs sm:inline-flex"
-              >
-                <Link href={customerPaths.site}>Back to site</Link>
-              </Button>
-              <Button
-                asChild
-                variant="ghost"
-                size="icon"
-                className="relative"
-                aria-label={unreadMessages ? `Messages, ${unreadMessages} unread` : "Messages"}
-              >
-                <Link href={customerPaths.messages}>
-                  <MessageSquare />
-                  {unreadMessages > 0 ? (
-                    <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#c2410c] px-1 text-[10px] leading-none font-semibold text-white">
-                      {unreadMessages > 99 ? "99+" : unreadMessages}
-                    </span>
-                  ) : null}
-                </Link>
-              </Button>
               <ThemeToggle />
               <NotificationBell
                 hrefFor={customerNotificationHref}

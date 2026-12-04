@@ -125,7 +125,7 @@ export function PageHeader({
         <div
           className={cn(
             aside &&
-              "grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)] lg:gap-10"
+              "grid grid-cols-1 items-center gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)] lg:gap-10"
           )}
         >
           <div className={cn("flex flex-col", compact ? "gap-4" : "gap-6")}>

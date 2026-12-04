@@ -9,6 +9,19 @@ import {
   ADMIN_DIRECT_THREAD_ID,
 } from "@/lib/api/crm-mappers";
 import type { ChatAttachment, ChatThread } from "@/lib/booking/chat-store";
+import { readChatGuestToken, writeChatGuestToken } from "@/lib/booking/chat-store";
+
+/**
+ * Public (website) chat acts for one customer e-mail: the signed-in session if it's theirs, else the
+ * guest token this browser got when it started the chat. Previous: `token: null` + the bare e-mail.
+ */
+function publicChatOptions(email: string) {
+  const guestToken = readChatGuestToken(email);
+  return {
+    skipLogoutOn401: true,
+    config: guestToken ? { headers: { "X-Chat-Guest-Token": guestToken } } : undefined,
+  };
+}
 // 
 export { ADMIN_DIRECT_THREAD_ID };
 
@@ -143,10 +156,12 @@ export async function sendProviderChatMessage(
   text: string,
   attachments: ChatAttachment[] = [],
 ) {
-  const response = await postData(chatApi.providerMessages(threadId), {
-    text,
-    attachments,
-  });
+  // Silent: ChatPanel shows the one error toast (e.g. "Message cannot exceed 5,000 characters.").
+  const response = await postData(
+    chatApi.providerMessages(threadId),
+    { text, attachments },
+    { silent: true },
+  );
   return mapCrmEntity(response, mapChatThread);
 }
 
@@ -184,9 +199,8 @@ export async function listPublicChatThreads(
       limit: options?.limit ?? 10,
     },
     {
+      ...publicChatOptions(normalizedEmail),
       silent: options?.silent ?? true,
-      token: null,
-      skipLogoutOn401: true,
       force: true,
     },
   );
@@ -251,11 +265,15 @@ export async function openPublicChatThread(input: PublicThreadInput) {
       text: input.text || "",
       attachments: input.attachments ?? [],
     },
-    {
-      token: null,
-      skipLogoutOn401: true,
-    },
+    publicChatOptions(input.customerEmail),
   );
+  const guestToken =
+    response && typeof response === "object"
+      ? (response as Record<string, unknown>).guestToken
+      : null;
+  if (typeof guestToken === "string" && guestToken) {
+    writeChatGuestToken(input.customerEmail, guestToken);
+  }
   return mapCrmEntity(response, mapChatThread);
 }
 
@@ -272,10 +290,7 @@ export async function sendPublicChatMessage(
       text,
       attachments,
     },
-    {
-      token: null,
-      skipLogoutOn401: true,
-    },
+    { ...publicChatOptions(customerEmail), silent: true },
   );
   return mapCrmEntity(response, mapChatThread);
 }
@@ -284,10 +299,7 @@ export async function markPublicChatRead(threadId: string, customerEmail: string
   const response = await putData(
     chatApi.publicRead(threadId),
     { customerEmail },
-    {
-      token: null,
-      skipLogoutOn401: true,
-    },
+    publicChatOptions(customerEmail),
   );
   return mapCrmEntity(response, mapChatThread);
 }
@@ -317,10 +329,11 @@ export async function sendAdminDirectChatMessage(
   text: string,
   attachments: ChatAttachment[] = [],
 ) {
-  const response = await postData(directChatApi.adminMessages, {
-    text,
-    attachments,
-  });
+  const response = await postData(
+    directChatApi.adminMessages,
+    { text, attachments },
+    { silent: true },
+  );
   const root =
     response && typeof response === "object"
       ? (response as Record<string, unknown>)

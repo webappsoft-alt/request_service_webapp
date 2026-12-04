@@ -90,7 +90,7 @@ export function ContactForm() {
       className="flex flex-col gap-5"
     >
       <FieldGroup className="gap-5">
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <Field>
             <FieldLabel htmlFor="contact-first">First name</FieldLabel>
             <Input

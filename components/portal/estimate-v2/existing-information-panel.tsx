@@ -399,7 +399,7 @@ export function ExistingInformationPanel({
             ))}
           </ul>
         ) : null}
-        <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_5.5rem_8.5rem_auto] sm:items-center">
+        <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_5.5rem_8.5rem_auto] sm:items-center">
           <div className="min-w-0 space-y-1">
             <Label className="text-[11px] text-slate-500">What are you measuring?</Label>
             <Input

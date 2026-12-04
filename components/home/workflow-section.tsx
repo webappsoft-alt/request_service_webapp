@@ -186,7 +186,7 @@ export function WorkflowSection({ lift = true, edgeFade = true }: { lift?: boole
         </div>
       ) : null}
 
-      <Container className="relative z-[1] grid items-stretch gap-10 pt-2 lg:grid-cols-[minmax(17rem,22rem)_minmax(0,1fr)] lg:gap-12 xl:gap-16">
+      <Container className="relative z-[1] grid grid-cols-1 items-stretch gap-10 pt-2 lg:grid-cols-[minmax(17rem,22rem)_minmax(0,1fr)] lg:gap-12 xl:gap-16">
         {/* Left narrative rail */}
         <div className="flex flex-col lg:min-h-[28rem]">
           <div className="flex items-center gap-3">

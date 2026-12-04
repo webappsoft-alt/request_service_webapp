@@ -1,4 +1,5 @@
 /** Provider Operational Orders types matching OpenAPI spec */
+import type { OrderCancellationRequest } from "@/lib/types/order-booking";
 
 export type ProviderOrderStatus =
   | "BOOKING_REQUESTED"
@@ -230,6 +231,8 @@ export interface ProviderOrder {
   /** Assigned employees / contractors (Pro + crew views; absent for customers). */
   crew?: OrderCrew;
   crewCompletion?: OrderCrewCompletion;
+  /** Crew portals: the viewer's own clock on this order ("Mark complete" waits for the first clock-in). */
+  viewerClock?: { hasClockedIn: boolean; checkedIn: boolean };
   id: string;
   orderNumber: string;
   bookingId?: string;
@@ -247,6 +250,8 @@ export interface ProviderOrder {
   completionDetails?: ProviderCompletionDetails;
   rejectionReason?: string;
   cancellationReason?: string;
+  /** Customer asked to cancel after dispatch: the Pro approves (cancel) or declines. */
+  cancellationRequest?: OrderCancellationRequest | null;
   transitCoordinates?: [number, number];
   arrivedCoordinates?: [number, number];
   createdAt: string;

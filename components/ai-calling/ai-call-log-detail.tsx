@@ -430,7 +430,7 @@ function CallDetailSkeleton() {
         <Skeleton className="h-8 w-32 rounded-md" />
         <Skeleton className="h-8 w-32 rounded-md" />
       </div>
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
         <section className="overflow-hidden rounded-xl border border-border-soft bg-card shadow-xs">
           <div className="space-y-2 border-b border-border-soft px-4 py-3">
             <Skeleton className="h-4 w-28" />
@@ -640,7 +640,7 @@ export function AiCallLogDetail({ id }: { id: string }) {
 
       {/* Linked records moved into the page header (right side). Previous: here, under the stats bar. */}
 
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
         {/* Compact conversation */}
         <section className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border-soft bg-card shadow-xs">
           <header className="border-b border-border-soft px-4 py-3">

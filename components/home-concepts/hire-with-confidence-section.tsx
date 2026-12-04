@@ -47,7 +47,7 @@ export function HireWithConfidenceSection() {
           </p>
         </div>
 
-        <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <ul className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {POINTS.map(({ icon: Icon, title, body }) => (
             <li
               key={title}

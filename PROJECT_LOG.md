@@ -65,8 +65,365 @@ Modules, layout, notification channels and API conventions: see
 
 Newest first. Format: **what** — why · files.
 
+### 2026-12-04
+
+- **Site header "Dashboard" button matches.** The customer's Dashboard button on the public site is now the same
+  round pill as the dashboard's "Back to site" (blue disc with a dashboard icon + "Dashboard" + ↗, fills blue on
+  hover), keeping its red pending-count badge. Previous: a plain outlined text button. Phone menu unchanged.
+  File: `components/layout/site-header.tsx`. Checked in Chrome at 1440 (`.qa-tmp/pw/site-header-shot.mjs`).
+
+- **Customer dashboard header tidied.** Removed the separate Messages icon from the top bar: Messages (with the
+  unread count) is already in the avatar menu, and the avatar keeps the unread badge. "Back to site" is now a round
+  pill at the start of the bar (house icon + "Site" + ↗, tooltip "Back to site", fills blue on hover) with a divider
+  before the record tabs; previously an outlined text button between the search and the icons. On phones it stays in
+  the side menu. File: `components/account/customer-shell.tsx`. Checked in Chrome at 1440 and 375
+  (`.qa-tmp/pw/header-shot.mjs`, read-only).
+
+- **Customer orders: Invoiced → Payment sent → Settled.** New status label `PAYMENT_PENDING` = "Payment sent –
+  awaiting Pro" (`lib/orders/order-status.ts`, `portal/orders/order-status-pill.tsx`; amber tone in
+  `account/customer-orders-dashboard-view.tsx`, whose "Completed" filter is now "Completed / invoiced"). The order
+  detail timeline (`account/customer-order-detail-view.tsx`) splits "Invoiced & settled" into **Invoiced** ("Awaiting
+  your payment" / "Payment sent – awaiting the Pro's confirmation") and **Settled** (only when the Pro confirmed
+  payment in full). Previous: an invoiced job counted as settled. Backend sends the new `displayStatus`.
+
+- **Clock card shows "Clocked out" with times.** After clock-out, the "Time on this job / estimate" card said "Not
+  clocked in." It now shows **Clocked out** with Checked in / Checked out (date + time) and the total worked time
+  (plus the session count when there's more than one). "Not clocked in yet." only shows before the first clock-in.
+  `ClockControl` takes a `history` prop (this worker's sessions on the record), and it also keeps the session it just
+  closed until the refetch arrives. Files: `components/technician/tech-ui.tsx`,
+  `views/technician-job-detail-view.tsx`, `views/technician-estimates-view.tsx`. The backend now moves the job to In
+  progress on the first clock-in (see backend log).
+
+- **Crew portals: lists ordered by last update, with a "Last update" date + time column.**
+  - **Why:** the owner asked that a job or estimate that just changed (accepted, completed, visit done, crew changed) goes to the top and shows when it changed.
+  - **Technician estimates:** new "Last update" column showing `lastActivityAt`. The server already returns rows in that order.
+  - **Technician and contractor Jobs (jobs and orders merged):** `CrewWorkTable` sorts by `lastUpdate()` and shows a "Last update" column.
+    - Jobs use `updatedAt`.
+    - Orders use the later of `updatedAt` and when you were assigned.
+    - Before: jobs were sorted by creation date (contractor: by start date), and orders by assignment.
+  - Files: `components/portal/orders/crew-work-list.tsx`, `components/technician/views/technician-jobs-view.tsx`, `components/technician/views/technician-estimates-view.tsx`, `components/contractor/views/contractor-jobs-view.tsx`, `lib/api/technician-client.ts`, `lib/api/contractor-portal-client.ts`, `lib/api/order-crew-client.ts`.
+
+- **"Mark complete" stays locked until the first clock-in, and reads "Pending office approval" once sent (technician + contractor job pages, crew order page).**
+  - **Why:** on JOB-611 a technician who had never clocked in could press Mark complete. After "Sent for approval" the green button still looked active.
+  - **Rules:** `completionState(status, completion, hasClockedIn)` in `tech-job-completion.tsx` is shared by the technician and contractor job pages.
+    - Never clocked in: the button is disabled with a lock icon, plus the note "Clock in on site first to unlock Mark complete." (`ClockInFirstNote`, visible on phones, where tooltips don't show).
+    - Submitted: the button is disabled and reads "Pending office approval", also after a refresh.
+    - Approved: the button reads "Work approved".
+    - Re-work: the button reads "Resubmit work".
+  - **No double send:**
+    - Technician page: marks the job pending as soon as Send is pressed, until the refetch arrives.
+    - Contractor page: already did this in its store.
+    - Order: the dialog stays busy until the order is reloaded as pending.
+  - **Order page:** for crew, Mark complete also needs the viewer's own clock-in (`order.viewerClock.hasClockedIn` from the API), with the same note under the clock card.
+  - **Older API:** without the new fields, the job pages fall back to the person's own time entries on the job, and the order page keeps its previous rule.
+  - Files: `components/technician/tech-job-completion.tsx`, `components/technician/views/technician-job-detail-view.tsx`, `components/contractor/views/contractor-job-detail-view.tsx`, `components/portal/views/order-detail-page-view.tsx`, `lib/api/technician-client.ts`, `lib/api/contractor-portal-client.ts`, `lib/types/provider-order.ts`, `store/providerOrdersSlice.ts`.
+
+- **People forms show the backend's duplicate name / email error once, in plain words.**
+  - **Why:** the API now refuses a second customer, employee, contractor or vendor with the same name or email in one Pro's lists (see the API log). Before this change, a failed save showed two toasts: the global request-error toast, then the form's own. The customer forms' second toast read "Request failed with status code 409".
+  - **Change:**
+    - New `toastApiError(error, fallback)` shows the server's message with a message-based toast id.
+    - The global `notifyRequestError` uses the same id, so the same error shows one toast.
+    - Used in the add and edit forms for all four People modules: customer create, edit and file save; employee add, edit and settings; contractor add, edit and settings; vendor add, edit and settings.
+  - Files: `components/api/toast-api-error.ts` (new); `components/api/apiFuntions.ts`; `components/portal/create-contractor-dialog.tsx`, `create-employee-dialog.tsx`, `create-person-dialogs.tsx`; `components/portal/views/customer-detail-view.tsx`, `contractor-detail-view.tsx`, `partner-detail-views.tsx`, `team-view.tsx`, `employee-detail-view.tsx`.
+
+### 2026-12-03
+
+- **Multi-crew on estimates, jobs and fixed-service orders, all with the same crew cards (owner request).** Supersedes the single-person estimate note in "Crew assignment UX" below.
+  - **Estimate:** holds several technicians and several contractors (backend entry of the same date).
+    - The header always shows **+ Add technician** and **+ Add contractor**. More actions has the same two items on phones and before the estimate is built.
+    - The crew dialog adds a person, or on Change swaps that one person in place. People already on the estimate are left out of the list. "Also assign open site visits" shows only when the lead technician or primary contractor changes, since a visit carries one person.
+    - Remove takes off only that person, after a confirm. Was: `employeeId: null`, which cleared the role.
+  - **Same card everywhere:** new `components/portal/crew-member-card.tsx`.
+    - Each card shows avatar initials, a role badge (Lead technician / Technician / Contractor), the real name linked to the team or contractor profile, and the trade.
+    - Buttons: **Chat · Change · Remove**. A disabled Chat with the reason shows when the person has no portal login. On a phone the buttons share one row, with the lock reason as text.
+    - Used on the estimate, on the job (lead, extra technicians and contractors), and on the fixed-service order (technicians and contractors).
+  - **Job:**
+    - Extra technicians are full cards. Was: name chips with Chat and ×.
+    - Change on an extra technician swaps them in place. `AddTechnicianDialog` takes `replacingName`, and the in-card "Add technician" link is gone because the header has it.
+    - Contractors are cards, with Pay and **Edit** (scope / time / pay) next to Change and Remove. Change swaps the contractor the way the order page already did: assign the new one, then remove the old one.
+    - The mapper adds `assignedEmployeeTrades` for the trade line.
+  - **Fixed-service order:**
+    - Contractors are cards too. Was: a list with pencil, swap and bin icons.
+    - The header buttons use a plus icon, like the job.
+    - The technician dialog says "Add technician" / "Change technician". Was: Assign / Add / Replace employee.
+    - Change keeps the person's place in the crew. Was: removed and appended at the end.
+  - Files:
+    - `components/portal/crew-member-card.tsx` (new)
+    - `components/portal/estimate-v2/new-estimate-workspace-view.tsx`, `components/portal/estimate-v2/estimate-crew-dialog.tsx`
+    - `components/portal/job-technician-crew.tsx`, `components/portal/job-crew.tsx`, `components/portal/views/record-detail-views.tsx`
+    - `components/portal/orders/order-crew.tsx`
+    - `lib/api/estimate-v2-client.ts` (`EstimateCrewMember`, add / replace / remove inputs), `lib/api/crm-mappers.ts`, `lib/types/index.ts`
+
+- **Crew assignment UX: estimates, jobs and fixed-service orders (owner request).**
+  - Checked the data model:
+    - An estimate has ONE technician and ONE contractor (`assignedEmployeeId` / `assignedContractorId` on the opportunity).
+    - Jobs take several technicians (a lead plus `assignedEmployees`) and several contractors.
+    - Orders take several employees and contractors.
+  - **Estimate:**
+    - The header shows **Assign technician** / **Assign contractor** only while nobody is assigned. Once someone is, the header button and the More actions item go, because the card has Change / Remove. Previously the header said "Change technician" / "Change contractor", duplicating the card.
+    - Cards show the real name (from the server, with a fallback to the team list) and the trade.
+    - The contractor card now matches the technician card: avatar, ASSIGNED CONTRACTOR, name links to the contractor, trade, and Chat · Change · Remove. Previously it was a plain box with pencil / bin icons and no Chat. Chat opens the contractor's general thread, because the server lets contractors chat only about jobs and payments.
+  - **Job:**
+    - The header says **Add technician** and **Add contractor**, both with a + icon. Previously it said "Change technician" (which replaced the lead) and "Assign contractor" when there were none.
+    - With a lead assigned, Add technician opens the crew card's add dialog and appends to the crew. With no lead, it assigns the lead.
+    - The extra technician chips show real names from the job (new `assignedEmployeeNames`). Previously they fell back to "Technician" when the team list wasn't loaded.
+  - **Fixed-service order:** the header says **Add contractor** · **Add technician** (previously "Assign / Add employee").
+  - **Set schedule is optional:** Preview & send no longer stops with "Set the schedule first". Instead there is a one-time reminder per estimate ("Schedule not set (optional)"), and the send dialog opens. The server never required a schedule.
+  - Tested in Chrome (desktop and 375px) on a throwaway estimate and job, plus a read-only look at an open order. These passed: the header buttons, the optional schedule reminder (first time only), the job Add technician appending without replacing the lead, removing the added technician, the Add contractor dialog, the phone menu and the order header labels. The real-name check waits for the backend restart. The throwaway records were deleted with a backup in `request-service-backend/.qa-tmp/`.
+  - Files: `components/portal/estimate-v2/new-estimate-workspace-view.tsx`, `components/portal/views/record-detail-views.tsx`, `components/portal/job-technician-crew.tsx`, `components/portal/orders/order-crew.tsx`, `lib/api/estimate-v2-client.ts`, `lib/api/crm-mappers.ts`, `lib/types/index.ts`.
+
+- **Estimate action bar: no Preview button; crew as two separate buttons (owner request).**
+  - Removed the **Preview** button from the top bar, because Preview is already in the sidebar.
+  - Replaced the **Assign crew ▾** dropdown with two separate buttons: **Assign technician** and **Assign contractor** ("Change …" once assigned). They show once the estimate is built or sent, and they leave More actions then, so they aren't listed twice.
+  - Bar now:
+    - Draft: Save as draft · Build estimate · More actions.
+    - Ready to send: Assign technician · Assign contractor · Preview & send · More actions.
+    - Sent: Save changes · Assign technician · Assign contractor · Send again · More actions.
+  - Tested in Chrome: 13/13 (desktop and 375px). The throwaway records (1 opportunity, 1 estimate, 6 notifications) were deleted with a backup in `request-service-backend/.qa-tmp/`.
+  - Files: `components/portal/estimate-v2/new-estimate-workspace-view.tsx`.
+
+- **Estimate workspace: Draft → Build estimate → Ready to send lifecycle + balanced action bar (owner request).** Replaces the "no Save draft on a draft" entry below.
+  - **Build estimate now builds:** saves the sheet, then moves the estimate Draft → **Ready to send** (server status `finalized`, the status the send step already requires). Previous: it only saved; the status stayed Draft.
+  - **Action bar by state** (all existing actions kept; More actions unchanged):
+    - Draft: **Preview · Save as draft · Build estimate · More actions**. Save as draft saves now and stays Draft.
+    - Ready to send: **Preview · Assign crew ▾ (technician / contractor) · Preview & send · More actions**. Save as draft and Build hide.
+    - Sent / changes requested: **Preview · Save changes · Assign crew · Send again / Preview & send update · More actions**.
+    - Accepted: **Preview** plus the existing Convert to job / Create invoice / Open job / Open invoice.
+    - Phones (375px): only More actions shows; its menu lists the bar's buttons first (existing MobileActionsMenu).
+  - **Edit after Build (never sent):** the edit auto-saves and takes it back to **Draft**, so Save as draft + Build estimate return. Sent estimates are unchanged (E2E-002): edits are never auto-saved; Save changes puts it to Ready to send until the update is sent.
+  - **Auto-draft:** switching browser tab now saves pending edits too (as leaving the page already did).
+  - **Fixes found while testing:**
+    - Auto-save could save against an older status. Right after "Copy share link" (Sent), an edit was auto-saved and moved the estimate back to Draft. The auto-save now follows the current estimate.
+    - Older bug: on a sent estimate, a skipped auto-save marked the edits as saved, so **Save changes** saved nothing but still said "Estimate saved." Now only what was really saved counts, and the status line says "Unsaved changes — click Save changes".
+  - Status card: "Built and ready to send…" for Ready to send, and "Edited after sending. Send the update…" when it was sent before. The auto-save line under a built estimate reads "All changes saved" (not "…as draft").
+  - No backend change. E2E-002 and PRO-009 rules are untouched. The draft/finalized/sent/edit-after-send rules were checked against the DB in the UI test.
+  - Tested in Chrome: 14/14 checks (desktop and 375px) covering fresh, auto-save, navigating away mid-edit, reopening, Save as draft, Build → Ready to send, the Assign crew menu, edit → back to Draft, Preview, share → Sent, edit after send not auto-saved, and Save changes → Ready to send. Throwaway records (3 opportunities, 3 estimates, 18 notifications) were deleted with a backup (`request-service-backend/.qa-tmp/est-lifecycle-cleanup-backup-1796300824494.json`).
+  - Files: `components/portal/estimate-v2/new-estimate-workspace-view.tsx`, `components/portal/estimate-v2/project-panels.tsx`.
+
+- **(Superseded by the entry above.) Estimate toolbar: no "Save draft" on a draft (owner request).**
+  - A draft already auto-saves every edit ("All changes saved as draft"), so a Save draft button next to the Draft status was redundant.
+  - Draft not built yet: **Build estimate · More actions**. After Build estimate (or reopening a draft): **Preview & send · More actions**. Status stays **Draft** until it is sent.
+  - The button stays where it still does something: on a sent / changes-requested estimate (edits there are not auto-saved), now labelled **Save changes**; and as **Save draft** only when the background auto-save failed (retry).
+  - Tested in Chrome 4/4 (fresh, typed line, after Build, reopened) on a throwaway estimate, which was then deleted with a backup (`request-service-backend/.qa-tmp/est-toolbar-cleanup-backup-1796299560334.json`).
+  - Files: `components/portal/estimate-v2/new-estimate-workspace-view.tsx`.
+
+- **Estimate toolbar: fewer buttons (owner request).**
+  - **Notes & updates** moved from a toolbar button into **More actions** (same action: opens the Notes & updates card on Summary). The sidebar link stays.
+  - **Preview & send** only shows once the estimate is saved: after **Save draft** or **Build estimate**, or when a saved estimate is opened later. It's hidden on a fresh sheet and on a sheet only auto-saved in the background (new `canPreviewSend`; `userSavedEstimateId` marks an auto-created draft the Pro then saved). Previously it was always shown.
+  - **Chrome tests:**
+    - Fresh sheet → Build estimate · Save draft · More actions.
+    - Filled line, auto-saved → same, no Preview & send.
+    - Build estimate → Save draft · Preview & send · More actions.
+    - Save draft → Preview & send shown; More actions → Notes & updates opens the notes card.
+    - Reopened → Preview & send shown.
+  - The 2 throwaway opportunities and estimates used for the test were deleted (backup in `request-service-backend/.qa-tmp/est-toolbar-cleanup-backup-*.json`).
+  - tsc and eslint clean.
+  - File: `components/portal/estimate-v2/new-estimate-workspace-view.tsx`.
+- **New estimate → Subcategory picker no longer gets stuck disabled (owner report).** The template catalog (which feeds the Subcategory list) was loaded once from a 5-minute cache, and errors were swallowed. After one failed load (session replaced / expired, or the API restarting) or a stale cached copy (e.g. a service just added in Business profile), the picker stayed disabled with no message, even though the Pro offers Plumbing and the API returns its 14 subcategories. Now: the catalog is fetched fresh when the page opens; if the picked category isn't in it, it is re-fetched once; a failed load shows "Couldn't load subcategories. Retry"; and the placeholder says "Loading subcategories…" / "No subcategories" instead of a silent grey box. Also fixed the React Compiler lint on the `providerCategories` memo (deps). Chrome test 3/3: normal load → 14 options; first load fails → Retry shown → 14 options; stale empty first catalog → auto re-fetch → 14 options. tsc and eslint clean. File: `components/portal/estimate-v2/new-estimate-create-view.tsx`.
+- **Wrong-portal alert: back to the normal toast (owner choice).** The custom card from the previous entry (user icon, full-width button) was removed (`components/auth/wrong-portal-toast.tsx` deleted). `showLoginErrorToast` / `acceptPortalLogin` show the site's normal error toast again: title, one line and the small "<Role> sign-in" button beside it. Only this toast is 440 px wide on desktop (`sm:!w-[440px]`), so title and line each fit on one line; phones keep the normal width. Chrome re-check 20/20 (375 + 1440 px). File: `lib/login-portal-hint.ts`.
+- **Wrong-portal alert: redesigned as a small card (owner request).** The standard error toast put the "… sign-in" button beside the text and squeezed the title onto two lines. New `components/auth/wrong-portal-toast.tsx` (rendered with `toast.custom` from `lib/login-portal-hint.ts`, so only this alert changes, not the site-wide toaster) has a red user icon, the title on one line, one short line under it, a close X, and a full-width "<Role> sign-in →" button underneath. It is 360 px wide on desktop and fills the toast area on phones (even margins). Wording unchanged. Chrome re-check 20/20 (all 12 wrong-portal attempts at 375 px, 4 at 1440 px, valid logins for all 4 roles). tsc and eslint clean.
+- **Wrong-portal toast: short wording restored (owner request).** The "This email belongs to a … account" / "Please sign in on the … portal." / "Go to … Login" wording wrapped the toast title to three lines, so the earlier compact wording is back ("This is a Pro account" / "Business accounts sign in on the Pro page." / "Pro sign-in"). The Pro-page block, the no-session safety net and the button to the right page stay. Chrome re-check 20/20 (375 + 1440 px). File: `lib/login-portal-hint.ts`. QA CSV, README-32 and the QA report wording updated.
+- **Wrong-portal login: the same alert on all four login pages (AUTH-014).** `lib/login-portal-hint.ts` wording is now "This email belongs to a <Customer/Pro/Technician/Contractor> account", "Please sign in on the <…> portal." with a "Go to <…> Login" button. Previous wording is kept in a comment. New `acceptPortalLogin(role, page, navigate)` safety net: the Customer/Pro form (`auth-form.tsx`), `technician-login-view.tsx` and `contractor-login-view.tsx` never store a session of another account type, even if an API build accepted it; they show the same alert instead. The backend now also refuses non-Pro accounts on /pro/login, so a customer there is no longer signed in and silently bounced home.
+  - Checked in Chrome: 12 wrong-portal attempts at 375 px (alert and button on screen, no overflow, no session, button opens the right page), 4 at 1440 px, and valid logins for all 4 roles. tsc and eslint clean.
+  - Files: `lib/login-portal-hint.ts`, `components/auth/auth-form.tsx`, `components/technician/views/technician-login-view.tsx`, `components/contractor/views/contractor-login-view.tsx`.
+- **Pro → Office → Daily alerts: new settings.** "Also send me one summary of the day" toggle under Morning briefing, and a new "Start-time reminders" card (toggle "Remind the crew before they start" + "Remind them 15–120 min before start"). Same save/rollback pattern as the other rows. Backs the backend's daily digest and crew start-time reminder. tsc and eslint clean; checked in Chrome at 1440 px and 375 px, with no horizontal overflow. File: `components/portal/views/reminders-alerts-view.tsx`.
+- **QA final full regression + CRM lifecycle trace** (no webapp code change):
+  - **Result:** 396/396 AI Pass, 72 Fixed & Verified, synced to Notion.
+  - **Coverage:** every portal re-crawled at 375 and 390 px in a real browser: 268 page loads, 0 sideways scroll, 0 off-screen controls, all drawers fit. The 8 browser-only cases pass.
+  - **Reports updated:**
+    - README-32-CRITICAL-BUGS-FIXED.md: E2E-004 and AI-PRO-005 notes, plus a new "Final regression check" section.
+    - README-64-QA-WARNINGS-RESOLVED.md: a new "Final regression check" section.
+    - AI-QA-Run-Report-2026-11-30.md: a new final-regression section.
+  - Files: notpushfolder/qa/*.md, Request-Service-Master-Test-Cases.csv (AI Test Report column only).
+
+- **QA hand-off docs + mobile proof screenshots** (no app code, account or data change):
+  - Real 375×812 phone screenshots, taken while logged in as the QA Pro and QA Customer, of the 3 screens that
+    overflowed before the grid fix. Each measures exactly 375 px wide.
+    - Pro dashboard: full page, the Jobs & production chart, and the Co-pilot open.
+    - Customer invoice detail.
+    - Customer order detail.
+  - Two plain-English reports for management:
+    - `README-32-CRITICAL-BUGS-FIXED.md`: the 32 original failures plus 40 later fixes, which matches the 72
+      Fixed & Verified rows in the CSV.
+    - `README-64-QA-WARNINGS-RESOLVED.md`: the 64 hardening-pass warnings in 5 groups, matching the
+      2026-12-01 warning list.
+  - Files: `notpushfolder/qa/responsive-proof/*.png`, `notpushfolder/qa/README-32-CRITICAL-BUGS-FIXED.md`,
+    `notpushfolder/qa/README-64-QA-WARNINGS-RESOLVED.md`. The screenshot script is
+    `request-service-backend/.qa-tmp/pw/responsive-proof.mjs`.
+- **QA final pass: Notion 396/396 AI Pass** — no web app code change.
+  - **PUB-022:** one approved real AI design, verified on `/ai-kitchen-bath-designer`: the image renders, the
+    "Your new room is ready!" toast shows and the console has 0 errors.
+  - **RESP-PUB:** after the owner-approved swap of 3 dead inline blog photos (see the backend log), /blog and
+    the 3 articles load at 375 px and 1280 px with 0 failed requests and 0 console lines. The public phone
+    re-crawl (52 loads) is clean.
+  - **Contact page:** shows 8:00 AM – 6:00 PM after the CMS hours fix.
+  - **Bug Lifecycle:** RESP-PUB and PUB-022 set to Fixed & Verified.
+  - **Notion after `npm run qa:sync`:** 396 rows, AI Pass 396, Fixed & Verified 72.
+  - **Files:** `notpushfolder/qa/Request-Service-Master-Test-Cases.csv` and
+    `notpushfolder/qa/AI-QA-Run-Report-2026-11-30.md`.
+- **Step D — console leak audit** — raw error objects logged to the browser console print the API request config
+  (incl. `Authorization: Bearer …`) and request/response bodies (chat messages, emails, addresses). New
+  `lib/safe-log.ts` (`logError`) and `admin/src/lib/safe-log.js` (`logError` / `logWarn`) log only "HTTP status ·
+  code · message"; every `console.error(label, err)` / `console.warn(label, err)` in the web app and admin now uses
+  them. The Google address autocomplete's debug logs (what the customer types, full resolved home address,
+  coordinates) are removed · lib/safe-log.ts (new), components/shared/google-address-autocomplete.tsx,
+  components/api/encrypted.ts, components/blog/{blog-comments,blog-index}.tsx, components/portal/use-chat-threads.ts,
+  components/portal/views/tasks-view.tsx, components/ui/unsaved-changes-dialog.tsx, lib/data/public-blogs.ts;
+  admin/src/lib/safe-log.js (new), admin/src/api/encrypted.js, admin/src/pages/{chats,support-chat,unauthorized}.jsx,
+  admin/src/components/layout/admin-shell.jsx, admin/src/components/ui/rich-text-editor.jsx,
+  admin/src/lib/ckeditor-upload-adapter.js.
+- **Step D — Cloudflare check loads on first interaction** — the Turnstile iframe on the sign-up screens printed
+  ~70 environment-probe lines ("%c%d font-size:0;color:transparent …") into the console and downloaded its
+  scripts on every page view. It now loads on the visitor's first tap / key / focus (same widget, options and
+  "no submit without a token" rule; a same-size placeholder keeps the layout) · components/auth/turnstile-field.tsx.
+- **Step D — footer shows the support email the admin sets (PUB-002)** — the footer preferred a legacy CMS
+  field (`customerSupportEmail`) that the admin form can't edit, so admin changes never showed; the admin-edited
+  `email` now wins (legacy field only a fallback; no data changed) · store/siteBrandingSlice.ts.
+- **Step D — socket refreshes an expired token (WS-021)** — when the realtime socket is refused with
+  `TokenExpiredError` (e.g. reconnecting after sleep) the app refreshes the access token over HTTP once; the new
+  token re-creates the socket. apiFuntions is imported on demand there: a static import changed the store's
+  circular-import evaluation order and broke /pro/dashboard/{contractors,vendors,reminders} ("Cannot access
+  default export before initialization", caught by the crawl) · components/socket/SocketProvider.tsx,
+  components/api/apiFuntions.ts (`refreshTokenForSocket`).
+- **QA board: Step D synced** — 396 rows · 394 AI Pass / 2 AI Warning (PUB-022 needs one more image run; RESP-PUB:
+  dead inline photos in 3 blog articles) · 70 Fixed & Verified. 8 intentional rules aligned (AUTH-020/029/030/054,
+  PRO-030/049, WS-007, CUST-035) · notpushfolder/qa/{Request-Service-Master-Test-Cases.csv, AI-QA-Run-Report-2026-11-30.md}.
+- **QA board: Step C synced**. The real-browser + phone-width audit (headless Chrome, 134 routes × 375/390px,
+  all 5 roles) found 0 overflow, 0 page errors and 0 off-screen controls after the fixes below. 7 of the 8 browser-only cases pass
+  (AUTH-020 stays a Warning: a customer lands on "/" by design). 6 new RESP-* rows. Notion: 396 rows · 376 pass /
+  20 warning / 0 fail · 67 Fixed & Verified · notpushfolder/qa/{Request-Service-Master-Test-Cases.csv,
+  AI-QA-Run-Report-2026-11-30.md}.
+- **Step C — phone-width layout fix across the site** — on 375/390px phones several pages were wider than the
+  screen (Pro dashboard 462px because of the Jobs & production chart, customer invoice detail 494px, order
+  detail). Cause: grids that only set columns at `sm:`/`md:`/`lg:` get one implicit `auto` column on phones,
+  and it grows to the widest child. Every such grid now also has a base `grid-cols-1` (a 0-min column, so content
+  shrinks/wraps). 6 grids in the dashboard view, then 323 class strings in 144 .tsx files under components/
+  and app/ (only grids with a breakpoint column count and no base one were changed) · components/portal/views/
+  dashboard-view.tsx and 143 other components/app files.
+- **Step C — sign out in one tab signs out the other tabs (AUTH-091)** — a second tab of the same role kept
+  its in-memory sign-in and stayed on the dashboard after logging out elsewhere. New `CrossTabSessionSync`
+  listens for the browser `storage` event on this tab's role slot; when the session is gone it signs out
+  locally (`handleUserLogout({ silent, localOnly })` — `localOnly` skips the second server revoke). Other roles'
+  tabs and token refreshes are ignored · components/auth/cross-tab-session-sync.tsx (new),
+  components/api/apiFuntions.ts, components/providers/app-providers.tsx.
+- **Step C — admin: super admin opening Support chat** (`admin/`) — the page asked for the
+  `/direct-chats/admin` thread, which a super admin isn't allowed (403 + "Could not load chat with
+  Administrator" toast). Owner/admin now go straight to Chats; staff with the chats permission keep the
+  existing direct-thread redirect, and the page no longer loads the thread for either · admin/src/pages/support-chat.jsx.
+
+### 2026-12-02
+
+- **Step B — chat bubbles wrap long text** — customer AI bot and Pro co-pilot message bubbles (user and
+  assistant) now break long unbroken text (pasted links, "aaaa…") instead of overflowing the chat:
+  `[overflow-wrap:anywhere]` · components/bot-ai/BotChatWindow.tsx, components/pro-assistant/pro-assistant.tsx.
+  Backend Step B fixes (order status in the customer bot, co-pilot estimate-for-customer, same-name techs,
+  best-tech question) are in the backend log. QA CSV: 22 new AI-CUS / AI-PRO rows (5 Fixed & Verified).
+
+- **QA board: Step 5 synced** — 343 pass / 25 warning / 0 fail, 56 "Fixed & Verified"; Notion 368 rows
+  (the 2 blank hand-made pages moved to Notion's trash). AUTH-018 marked N/A by design (no Google sign-in),
+  PRO-037 verified with a real AI estimate · notpushfolder/qa/{Request-Service-Master-Test-Cases.csv,
+  AI-QA-Run-Report-2026-11-30.md}.
+
+- **QA board: Step 4 synced** — 17 re-verified cases and 14 wording-aligned cases → AI Pass; 16 more
+  "Fixed & Verified". Totals 335 pass / 33 warning / 0 fail over 368 CSV rows; Notion shows 370 because of 2
+  blank pages added by hand there on 2026-11-30 (left untouched). Expected wording updated for CUST-011,
+  CUST-046, ADM-038, CONT-005/006/014/021, TECH-007/011/013/020/021/027, PRO-013. New read-only
+  notion-counts.js prints the live Notion tallies · notpushfolder/qa/{Request-Service-Master-Test-Cases.csv,
+  AI-QA-Run-Report-2026-11-30.md, notion-counts.js}.
+
+- **Technician site visits, crew deactivation messages** (backend log has the rules):
+  - Technician schedule / dashboard: a site-visit row opens the visit's estimate (it used to open
+    /estimates/<opportunity id> → "This estimate isn't assigned to you").
+  - Clock in / out refusals that aren't about location (not assigned, view only…) are a toast; the
+    Directions dialog stays for "You must be at the site location".
+  - A deactivated technician / contractor's open session ends on the new role messages (with one
+    toast); a refused sign-in no longer toasts twice (the blocked-account toast now fires only for
+    an open session) · components/api/apiFuntions.ts, components/technician/tech-ui.tsx,
+    components/technician/views/{technician-schedule-view,technician-dashboard-view}.tsx.
+
+- **Warning list Group A part 2 (#10–17): one clear toast per refusal** (backend log has the rules):
+  - Chat: sends are silent and ChatPanel shows the server's reason (was axios's "Request failed with
+    status code 400"), with a 5,000-character check before sending; the customer and website chats
+    no longer toast twice and a failed message shows Retry. Crew chat toasts the reason too.
+  - Invoices: a "Warranty / no-charge visit" checkbox next to Send on a $0 draft; send / status
+    changes toast once (they toasted 2–3 times) · `isWarrantyVisit` mapped.
+  - Schedule / job dates: `updateSchedule` and the job-settings save are silent, so the "cannot be in
+    the past" (and crew-conflict) message shows once.
+  - Admin app: no change needed — lead dispatch / create and CMS saves already toast
+    `err.data.message`, which is now the specific reason.
+  · components/shared/chat-panel.tsx, components/account/customer-messages-view.tsx,
+  components/marketplace/provider-chat.tsx, components/tech-chat/tech-chat-conversation.tsx,
+  lib/api/{chat-client,crm-client,crm-mappers}.ts, lib/types/index.ts, store/{invoicesSlice,
+  jobsSlice}.ts, components/portal/views/{record-detail-views,records-view}.tsx,
+  components/portal/job-file.tsx.
+
+### 2026-12-01
+
+- **Wrong sign-in page toast: short and clean** — a Pro (or crew / customer) signing in on the wrong
+  page now sees a short title ("This is a Pro account"), one line, and a "Pro sign-in" button. The
+  long API sentence with the raw "(/pro/login)" path no longer squeezes beside the button. Other login
+  errors never show a raw route · lib/login-portal-hint.ts.
+
+- **Warning list Group A (#1–9): screens show the API's message, once** (backend log has the rules):
+  - Customer order page: new Cancel order box (reason required) — instant before dispatch, "request"
+    after; pending / declined request note; success toast uses the API message. Dispute, cancel and
+    sign-off calls are silent so only one toast shows (sign-off used to toast errors twice).
+  - Pro order detail: "The customer asked to cancel" banner with Approve (existing cancel) / Decline
+    (new `declineCancellationRequest` thunk) · `cancellationRequest` mapped on Pro and customer orders.
+  - Convert to job: the API call is silent and the screens toast the server message (the 409 "already
+    converted") once — they used to toast twice and show axios's "Request failed with status code".
+  - Account settings: password rule matches the server (8+ characters, no spaces).
+  - Pro signup: a trade is required before continuing / before the code is texted.
+  - Logout: `handleUserLogout` calls `POST auth/logout` (keepalive fetch, with the refresh token) before
+    clearing the browser, so the server revokes the session and closes its sockets.
+  - Admin app: Pro status change toasts the API message (open orders flagged); Customer Orders reads
+    `?needsReview=true` with a banner and "Show all orders".
+  · components/account/{customer-order-detail-view,account-settings-view}.tsx,
+  components/portal/views/{order-detail-page-view,record-detail-views,records-view}.tsx,
+  components/portal/estimate-v2/new-estimate-workspace-view.tsx, components/auth/provider-register-wizard.tsx,
+  components/api/{apiFuntions,ApiRoutesFile}.ts, lib/api/crm-client.ts, lib/types/{order-booking,
+  provider-order}.ts, store/{ordersSlice,providerOrdersSlice}.ts; admin/src/pages/{companies,
+  company-detail,customer-orders}.jsx, admin/src/store/api/ordersApi.js.
+
+- **QA board: hardening re-test synced** — targeted re-test of the money / crew / API safeguards
+  (backend log); results written to the AI columns of the QA CSV and synced to Notion (14 cards):
+  304 pass / 64 warning / 0 fail. Bug Lifecycle unchanged (34 Fixed & Verified) ·
+  notpushfolder/qa/Request-Service-Master-Test-Cases.csv, notpushfolder/qa/AI-QA-Run-Report-2026-11-30.md.
+
 ### 2026-11-30
 
+- **QA board: `Bug Lifecycle` column + signup password rule on the forms** — new CSV column and
+  Notion select (None / Bug Found / In Progress / Fixed & Verified); the 34 cases fixed and verified
+  in today's runs are "Fixed & Verified", the rest "None". `notion-sync.js` writes it on create and
+  afterwards only while the Notion value is empty or still the one it last wrote
+  (`.bug-lifecycle-sync.json` next to the script) — a value changed in Notion is never overwritten.
+  The Notion overview now lists the column and the new auth rules. Customer and Pro signup forms
+  now refuse passwords with spaces (same rule as the API: 8+ characters, no whitespace) ·
+  notpushfolder/qa/{notion-sync.js,Request-Service-Master-Test-Cases.csv},
+  components/auth/{customer-register-form,provider-register-wizard}.tsx.
+
+- **Public chat uses the session / a guest chat token; real 404s for unknown links** (QA fixes,
+  backend side in the API log). The website chat (Pro profile, request form, customer messages) now
+  sends the signed-in session instead of `token: null`, stores the guest chat token the API returns
+  when a guest starts a chat (`rs-chat-guest-token:<email>` in localStorage) and sends it as
+  `X-Chat-Guest-Token` and on the guest socket (no guest socket without it). `/{token}` and
+  `/e/{token}` call `notFound()` when the API says the estimate doesn't exist (was a 200 soft 404);
+  `/pros/{slug}` checks in a new segment layout (above its loading.tsx, so the status can still be
+  404). Only a definite API 404 counts as missing — an outage never turns pages into 404s ·
+  lib/api/chat-client.ts, lib/booking/chat-store.ts, components/socket/{SocketProvider.tsx,socket-api.ts},
+  lib/data/public-exists.ts, app/[token]/page.tsx, app/e/[token]/page.tsx,
+  app/(marketing)/pros/[slug]/layout.tsx.
+  Re-run results written to the QA CSV (AI columns only) and synced to Notion: 301 pass / 67 warning /
+  0 fail; fix & re-run section added to the QA report · notpushfolder/qa/Request-Service-Master-Test-Cases.csv,
+  notpushfolder/qa/AI-QA-Run-Report-2026-11-30.md.
+
+- **AI QA run: all 368 cases tested and synced to Notion** (272 pass, 64 warning, 32 fail) — API-level
+  run with 3–6 variations per case; results only in the AI Status / AI Test Report columns (manual
+  columns untouched). `qa:sync` now pushes AI results from the CSV (`aiChanged` check; never back to
+  Pending AI, manual QA columns still never written on update). Full findings + root causes:
+  `notpushfolder/qa/AI-QA-Run-Report-2026-11-30.md`. Web-side findings: root `app/[token]/page.tsx`
+  turns every one-segment URL into a 200 soft-404 (PUB-019); `/pros/<unknown>` also 200 · notpushfolder/qa/notion-sync.js,
+  notpushfolder/qa/Request-Service-Master-Test-Cases.csv, notpushfolder/qa/AI-QA-Run-Report-2026-11-30.md.
 - **QA tooling moved to `request_service_webapp/notpushfolder/qa/`** (git-ignored by the existing
   `/notpushfolder` rule in .gitignore; verified with git check-ignore and git status).
   - Moved from the repo root: `qa/` (master CSV, Notion-Overview-Summary.md, notion-sync.js),

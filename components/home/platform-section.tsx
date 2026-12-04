@@ -38,7 +38,7 @@ function Showcase({
   children: React.ReactNode;
 }) {
   return (
-    <div className="grid items-center gap-10 lg:grid-cols-2 lg:gap-16">
+    <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-2 lg:gap-16">
       <div className={cn("flex flex-col gap-5", flip && "lg:order-2")}>
         <p className="eyebrow flex items-center gap-3 text-muted-foreground">
           <span className="font-mono text-primary">{step}</span>

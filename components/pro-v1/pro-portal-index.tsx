@@ -33,7 +33,7 @@ const AREAS = [
 export function ProPortalIndex() {
   return (
     <Section className="bg-background">
-      <Container className="grid gap-12 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.6fr)] lg:gap-20">
+      <Container className="grid grid-cols-1 gap-12 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.6fr)] lg:gap-20">
         <div className="flex flex-col gap-4 lg:sticky lg:top-28 lg:self-start">
           <p className="eyebrow text-primary">Also in the portal</p>
           <h2 className="text-balance text-3xl font-semibold tracking-tight md:text-[2.5rem] md:leading-[1.1]">
@@ -51,7 +51,7 @@ export function ProPortalIndex() {
           </Link>
         </div>
 
-        <ul className="grid gap-x-12 sm:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-x-12 sm:grid-cols-2">
           {AREAS.map((area) => {
             const Icon = area.icon;
             return (

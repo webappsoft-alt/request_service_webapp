@@ -162,7 +162,7 @@ export function ProWorkflow() {
                   aria-hidden="true"
                 />
                 {"secondaryShot" in item ? (
-                  <div className="grid items-start gap-5 lg:grid-cols-2">
+                  <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
                     <ProScreenshot
                       name={item.shot}
                       alt={item.alt}

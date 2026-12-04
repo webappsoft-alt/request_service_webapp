@@ -395,6 +395,10 @@ export interface Job {
   assignedEmployeeId?: string;
   /** Every assigned technician (employee) id. */
   assignedEmployeeIds?: string[];
+  /** Real names of the assigned technicians by id (from the populated job; the team list may not be loaded). */
+  assignedEmployeeNames?: Record<string, string>;
+  /** Trade per technician id (crew cards). */
+  assignedEmployeeTrades?: Record<string, string>;
   /** Third-party contractors on the job with their scope + pay terms. */
   crewContractors?: JobContractorAssignment[];
   /** Convenience label when API embeds customer. */
@@ -456,6 +460,8 @@ export interface Invoice {
   changeOrderId?: string;
   changeOrderNumber?: string;
   changeOrderTitle?: string;
+  /** Warranty / no-charge visit: the only way a $0 invoice can be sent. */
+  isWarrantyVisit?: boolean;
   status: InvoiceStatus;
   issuedAt: string;
   dueAt?: string;

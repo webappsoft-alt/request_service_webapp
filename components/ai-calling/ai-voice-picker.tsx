@@ -25,7 +25,7 @@ export function AiVoicePicker({
   loadingId?: AiVoiceId | null;
 }) {
   return (
-    <div role="radiogroup" aria-labelledby={labelledBy} className="grid gap-2.5 sm:grid-cols-2">
+    <div role="radiogroup" aria-labelledby={labelledBy} className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
       {AI_VOICES.map((voice) => {
         const selected = voice.id === value;
         const playing = playingId === voice.id;

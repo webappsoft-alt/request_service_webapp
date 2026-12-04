@@ -12,6 +12,7 @@ import {
   ExternalLink,
   FileEdit,
   Info,
+  Lock,
   Mail,
   MapPin,
   Phone,
@@ -46,6 +47,7 @@ import { TechChatButton } from "@/components/tech-chat/tech-chat-button";
 import { ChangeOrderRequestDialog } from "@/components/contractor/change-order-request-dialog";
 import { extractErrorMessage } from "@/components/api/extractErrorMessage";
 import { crewAcceptOrderScope, crewCompleteOrder, crewOrderScopeRequest } from "@/lib/api/order-crew-client";
+import { CLOCK_IN_FIRST, ClockInFirstNote } from "@/components/technician/tech-job-completion";
 import { CompleteJobDialog } from "@/components/contractor/complete-job-dialog";
 import { FieldExtraWork } from "@/components/contractor/field-change-orders";
 import type { ContractorJobChangeOrder } from "@/lib/api/contractor-portal-client";
@@ -65,6 +67,7 @@ import {
   acceptProviderOrder,
   arriveProviderOrder,
   cancelProviderOrder,
+  declineCancellationRequest,
   clearProviderOrdersError,
   completeProviderOrder,
   fetchProviderOrderById,
@@ -647,6 +650,17 @@ export function OrderDetailPageView({ id, viewer = "provider" }: { id: string; v
     }
   };
 
+  // Customer asked to cancel after dispatch: Approve = the normal cancel (refund); Decline keeps the order.
+  const handleDeclineCancellation = async () => {
+    if (!displayOrder) return;
+    const res = await dispatch(declineCancellationRequest({ id: displayOrder.id }));
+    // Errors are toasted once by the slice error effect above (the call itself is silent).
+    if (declineCancellationRequest.fulfilled.match(res)) {
+      toast.success(res.payload.message);
+      void dispatch(fetchProviderOrderById(displayOrder.id));
+    }
+  };
+
   if (loading && !displayOrder) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
@@ -732,6 +746,10 @@ export function OrderDetailPageView({ id, viewer = "provider" }: { id: string; v
   const completionPending = order.crewCompletion?.status === "pending";
   const completionRejected = order.crewCompletion?.status === "rejected";
   const crewWorking = !isPro && order.status === "IN_PROGRESS" && !completionPending;
+  // Mark complete also waits for the viewer's own first clock-in on this order (the API refuses it
+  // too). Previous: once anyone had started the order, a crew member who never clocked in could submit.
+  const crewNeedsClockIn = !isPro && !completionPending && !["WORK_COMPLETED", "SETTLED", "CANCELLED"].includes(order.status) && order.viewerClock?.hasClockedIn === false;
+  const crewCanComplete = crewWorking && !crewNeedsClockIn;
   const crewClosed = ["WORK_COMPLETED", "SETTLED", "CANCELLED"].includes(order.status);
   const banner = isPro
     ? completionPending
@@ -843,17 +861,18 @@ export function OrderDetailPageView({ id, viewer = "provider" }: { id: string; v
                 <Button
                   size="sm"
                   className="h-8 gap-1.5 bg-emerald-600 text-xs text-white hover:bg-emerald-700"
-                  disabled={!crewWorking || isActionLoading}
+                  disabled={!crewCanComplete || isActionLoading}
                   title={
-                    crewWorking
+                    crewCanComplete
                       ? "Send proof photos to the office to close this job"
                       : completionPending
                         ? "Waiting for the office to review your completion."
-                        : "Clock in on site to start the work first."
+                        : CLOCK_IN_FIRST
                   }
-                  onClick={() => setActiveModal("complete")}
+                  onClick={() => crewCanComplete && setActiveModal("complete")}
                 >
-                  <CheckCircle2 className="size-3.5" /> {completionRejected ? "Resubmit work" : "Mark complete"}
+                  {crewCanComplete || completionPending ? <CheckCircle2 className="size-3.5" /> : <Lock className="size-3.5" />}{" "}
+                  {completionPending ? "Pending office approval" : completionRejected ? "Resubmit work" : "Mark complete"}
                 </Button>
                 {viewer === "technician" ? (
                   <TechChatButton side="technician" contextType="general" label="Chat with office" className="h-8" />
@@ -971,6 +990,42 @@ export function OrderDetailPageView({ id, viewer = "provider" }: { id: string; v
 
                   {/* Crew sees where their completion stands. The Pro reviews it on the Requests tab
                       (like a job). Previous: an inline review card here on the Pro's Summary. */}
+                  {isPro && order.cancellationRequest?.status === "pending" ? (
+                    <div className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm dark:border-amber-900/50 dark:bg-amber-950/30">
+                      <div className="flex min-w-0 items-start gap-2.5">
+                        <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+                        <div className="min-w-0">
+                          <p className="font-semibold text-foreground">The customer asked to cancel</p>
+                          <p className="text-xs text-muted-foreground">
+                            {order.cancellationRequest.reason
+                              ? `Reason: ${order.cancellationRequest.reason}. `
+                              : ""}
+                            Approve to cancel and refund the order, or decline to keep it going.
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 gap-1.5 border-red-200 text-xs text-red-600 hover:bg-red-50"
+                          disabled={isActionLoading}
+                          onClick={() => setActiveModal("cancel")}
+                        >
+                          <CheckCircle2 className="size-3.5" /> Approve cancellation
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 gap-1.5 text-xs"
+                          disabled={isActionLoading}
+                          onClick={() => void handleDeclineCancellation()}
+                        >
+                          <XCircle className="size-3.5" /> Decline
+                        </Button>
+                      </div>
+                    </div>
+                  ) : null}
                   {!isPro ? <CrewCompletionBanner order={order} /> : null}
                   {isPro ? (
                   <div
@@ -985,6 +1040,9 @@ export function OrderDetailPageView({ id, viewer = "provider" }: { id: string; v
                   ) : (
                     // Crew: "Time on this job" card, same as a job (Clock In starts the work).
                     <CrewOrderClockCard order={order} portal={viewer} onChanged={refreshOrder} />
+                  )}
+                  {crewNeedsClockIn && (
+                    <ClockInFirstNote />
                   )}
                   {myPendingScope.length ? (
                     <FieldExtraWork orders={myPendingScope.map(toFieldOrder)} onAccept={acceptScope} />
@@ -1005,12 +1063,12 @@ export function OrderDetailPageView({ id, viewer = "provider" }: { id: string; v
                     </div>
                   ) : null}
 
-                  <div className="grid gap-4 lg:grid-cols-5">
+                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
                     <SoftPanel
                       title={isPro ? "Service & payout" : "Service"}
                       className="lg:col-span-3"
                     >
-                      <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <Fact label="Service" value={serviceTitle} />
                         <Fact
                           label="Category"
@@ -1047,7 +1105,7 @@ export function OrderDetailPageView({ id, viewer = "provider" }: { id: string; v
                           <p className="text-[11px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
                             Covered In Scope
                           </p>
-                          <ul className="grid gap-1.5 text-xs sm:grid-cols-2">
+                          <ul className="grid grid-cols-1 gap-1.5 text-xs sm:grid-cols-2">
                             {order.service.covered.map((item, i) => (
                               <li
                                 key={i}
@@ -1097,7 +1155,7 @@ export function OrderDetailPageView({ id, viewer = "provider" }: { id: string; v
               return (
                 <div className="space-y-4">
                   <SoftPanel title="Service Package Overview">
-                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                       <Fact label="Service Title" value={serviceTitle} />
                       <Fact
                         label="Category"
@@ -1122,7 +1180,7 @@ export function OrderDetailPageView({ id, viewer = "provider" }: { id: string; v
 
                   <SoftPanel title="Included Work & Coverage">
                     {order.service?.covered?.length ? (
-                      <div className="grid gap-2 sm:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         {order.service.covered.map((item, index) => (
                           <div
                             key={index}
@@ -1167,7 +1225,7 @@ export function OrderDetailPageView({ id, viewer = "provider" }: { id: string; v
             case "customer":
               return (
                 <div className="space-y-4">
-                  <div className="grid gap-4 md:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <SoftPanel title="Customer Contact">
                       <div className="space-y-3">
                         <Fact
@@ -1327,7 +1385,7 @@ export function OrderDetailPageView({ id, viewer = "provider" }: { id: string; v
                     ) : null}
                   </SoftPanel>
 
-                  <div className="grid gap-4 md:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <SoftPanel title="Before Work Photos">
                       {order.completionDetails?.beforePhotos?.length ? (
                         <div className="grid grid-cols-2 gap-2.5">
@@ -1388,7 +1446,7 @@ export function OrderDetailPageView({ id, viewer = "provider" }: { id: string; v
                   </div>
 
                   <SoftPanel title="Customer Sign-off & Review">
-                    <div className="grid gap-3 sm:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                       <Fact
                         label="Customer Sign-off"
                         value={
@@ -1498,7 +1556,7 @@ export function OrderDetailPageView({ id, viewer = "provider" }: { id: string; v
                   </SoftPanel>
 
                   <SoftPanel title="Payment Authorization">
-                    <div className="grid gap-3 sm:grid-cols-2 text-xs">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">
                       <Fact
                         label="Payment Status"
                         value={formatPaymentStatus(order.payment?.status)}

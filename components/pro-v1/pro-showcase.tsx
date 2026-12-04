@@ -116,7 +116,7 @@ export function ProShowcase() {
             {/* What this area does */}
             <div
               key={`${item.id}-copy`}
-              className="animate-in fade-in slide-in-from-bottom-1 mt-6 grid gap-6 duration-500 lg:mt-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-12"
+              className="animate-in fade-in slide-in-from-bottom-1 mt-6 grid grid-cols-1 gap-6 duration-500 lg:mt-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-12"
             >
               <div className="flex flex-col gap-2">
                 <p className="font-mono text-xs tracking-[0.16em] text-primary uppercase">

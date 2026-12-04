@@ -30,7 +30,7 @@ export function HomeFaqSection() {
   return (
     <Section>
       {items.length > 0 ? <JsonLd data={faqJsonLd(items)} /> : null}
-      <Container className="grid items-start gap-12 lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)] lg:gap-20">
+      <Container className="grid grid-cols-1 items-start gap-12 lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)] lg:gap-20">
         <div className="flex flex-col gap-5 lg:sticky lg:top-28">
           <p className="eyebrow text-primary">FAQ</p>
           <h2 className="text-3xl font-semibold tracking-tight md:text-[2.5rem]">

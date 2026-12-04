@@ -263,7 +263,7 @@ export function CustomerPaymentDetailDashboardView({ id }: { id: string }) {
         </div>
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <section className="rounded-xl border border-input bg-card p-5 shadow-xs sm:p-6">
           <div className="flex items-center gap-2 border-b border-input pb-3">
             <CreditCard className="size-4 text-primary" />

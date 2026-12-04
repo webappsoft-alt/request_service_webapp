@@ -1215,7 +1215,7 @@ function RequestServiceFormInner({
             </div>
 
             <FieldGroup>
-              <div className="grid gap-5 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                 <Field>
                   <FieldLabel htmlFor="booking-date">Preferred date</FieldLabel>
                   <Input
@@ -1288,7 +1288,7 @@ function RequestServiceFormInner({
                 />
               </Field>
 
-              <div className="grid gap-5 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                 <Field>
                   <FieldLabel htmlFor="booking-first-name">First name</FieldLabel>
                   <Input
@@ -1432,7 +1432,7 @@ function RequestServiceFormInner({
             />
           </Field>
         )}
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <Field>
             <FieldLabel htmlFor="request-date">Preferred date</FieldLabel>
             <Input
@@ -1480,7 +1480,7 @@ function RequestServiceFormInner({
               : "Photos can be attached when file uploads are connected."}
           </FieldDescription>
         </Field>
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <Field>
             <FieldLabel htmlFor="request-first-name">First name</FieldLabel>
             <Input

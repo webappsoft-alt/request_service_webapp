@@ -138,7 +138,7 @@ export function PortfolioDetailView({ id }: { id: string }) {
         </div>
       }
     >
-      <div className="grid items-start gap-6 px-4 pb-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(18rem,22rem)]">
+      <div className="grid grid-cols-1 items-start gap-6 px-4 pb-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(18rem,22rem)]">
         <div className="flex flex-col gap-4">
           <section className="overflow-hidden rounded-md border border-border-soft bg-card">
             <div className="relative aspect-[16/9] bg-[#003F7D]">
@@ -207,7 +207,7 @@ export function PortfolioDetailView({ id }: { id: string }) {
                   </p>
                 )}
               </div>
-              <div className="grid gap-4 rounded-md bg-secondary/40 p-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 rounded-md bg-secondary/40 p-4 sm:grid-cols-2">
                 <Fact
                   label="Category"
                   value={toTitleCase(detail.categoryName) || "—"}
@@ -222,7 +222,7 @@ export function PortfolioDetailView({ id }: { id: string }) {
 
           <section className="rounded-md border border-border-soft bg-card p-5">
             <p className="text-sm font-semibold">Project details</p>
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Fact label="Status" value={statusLabel(detail.status)} />
               <Fact
                 label="Photos"

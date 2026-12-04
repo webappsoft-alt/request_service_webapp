@@ -127,7 +127,7 @@ export function ProPipelineSection() {
           </p>
         </div>
 
-        <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] lg:gap-12">
+        <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] lg:gap-12">
           {/* Stages */}
           <ol className="flex flex-col gap-1.5">
             {STAGES.map((item, index) => {

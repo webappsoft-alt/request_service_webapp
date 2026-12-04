@@ -307,7 +307,7 @@ export function DashboardActionCenter({
 
   if (showLoading) {
     return (
-      <div className="grid gap-3 xl:grid-cols-12">
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-12">
         <ActionPanel tone="urgent" icon={<AlertTriangle className="size-4" aria-hidden />} title="Important actions" className="xl:col-span-7">
           <LoadingCards />
         </ActionPanel>
@@ -336,7 +336,7 @@ export function DashboardActionCenter({
   const urgentCount = actionCenter?.importantActionsHigh ?? 0;
 
   return (
-    <div className="grid gap-3 xl:grid-cols-12">
+    <div className="grid grid-cols-1 gap-3 xl:grid-cols-12">
       {hasActions ? (
         <ActionPanel
           tone="urgent"

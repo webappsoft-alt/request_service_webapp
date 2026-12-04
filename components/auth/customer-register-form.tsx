@@ -93,8 +93,9 @@ function CustomerRegisterFormInner() {
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (password.length < 8) {
-      toast.error("Use at least 8 characters for your password.");
+    // Same rule as the API: 8+ characters, no spaces.
+    if (password.length < 8 || /\s/.test(password)) {
+      toast.error("Use at least 8 characters for your password, with no spaces.");
       return;
     }
     if (password !== confirmPassword) {
@@ -162,7 +163,7 @@ function CustomerRegisterFormInner() {
     >
       <form onSubmit={onSubmit} className="flex flex-col gap-5">
         <FieldGroup>
-          <div className="grid gap-5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="first-name">First name</FieldLabel>
               <Input
@@ -217,7 +218,7 @@ function CustomerRegisterFormInner() {
             onChange={setAddressFields}
             addressPlaceholder="Start typing your address…"
           />
-          <div className="grid gap-5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="password">Password</FieldLabel>
               <PasswordInput

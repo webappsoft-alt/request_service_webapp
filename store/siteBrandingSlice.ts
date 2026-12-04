@@ -165,7 +165,9 @@ function parseBrandingResponse(response: unknown): SiteBrandingContact {
   const phone2 = stringOr(data.phone2);
   const email = stringOr(data.email) || fallback.email;
   const email2 = stringOr(data.email2);
-  const supportEmail = stringOr(data.customerSupportEmail) || email;
+  // `email` is what the admin CMS form edits; `customerSupportEmail` is a legacy field the form can't
+  // change, so it is only a fallback (PUB-002, 2026-12-03: it used to hide every admin edit).
+  const supportEmail = stringOr(data.email) || stringOr(data.customerSupportEmail) || email;
   const address = stringOr(data.address) || fallback.address;
   const address2 = stringOr(data.address2);
   const businessHours = normalizeHours(data.businessHours);

@@ -117,7 +117,7 @@ export function AiReceptionistSection() {
 
   return (
     <Section className="bg-background">
-      <Container className="grid items-center gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-20">
+      <Container className="grid grid-cols-1 items-center gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-20">
         <div className="flex min-w-0 flex-col gap-8">
           <div className="flex flex-col gap-4">
             <p className="inline-flex w-fit items-center gap-2 eyebrow text-primary">

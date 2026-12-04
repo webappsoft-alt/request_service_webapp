@@ -110,7 +110,7 @@ export function TemplatePreviewTable({
           </tbody>
         </table>
       </div>
-      <div className="grid gap-x-6 gap-y-1 border-t border-[#b4becc] bg-[#f8fafc] px-3 py-2.5 text-xs sm:grid-cols-5">
+      <div className="grid grid-cols-1 gap-x-6 gap-y-1 border-t border-[#b4becc] bg-[#f8fafc] px-3 py-2.5 text-xs sm:grid-cols-5">
         <span className="text-slate-500">
           Labour{" "}
           <span className="font-semibold text-slate-800 tabular-nums">
@@ -254,7 +254,7 @@ function CategoryPickers({
 }) {
   const category = catalog.find((row) => row.categoryKey === categoryKey);
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <div className="space-y-1.5">
         <Label>Category</Label>
         <Select
@@ -478,7 +478,7 @@ function StartDialogBody({
       </DialogHeader>
 
       {step === "choose" ? (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <button
             type="button"
             onClick={() => {

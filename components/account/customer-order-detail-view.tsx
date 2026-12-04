@@ -54,7 +54,7 @@ import {
   formatPaymentStatus,
   orderStatusBadgeVariant,
 } from "@/lib/orders/order-status";
-import type { CustomerOrderDetail } from "@/lib/types/order-booking";
+import type { CustomerOrderDetail, OrderCancellationRequest } from "@/lib/types/order-booking";
 import { cn } from "@/lib/utils";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { selectAuth, selectIsAuthenticated } from "@/store/authSlice";
@@ -111,8 +111,13 @@ function buildTimelineSteps(order: CustomerOrderDetail): TimelineStep[] {
   const isCompleted =
     ["WORK_COMPLETED", "SETTLED"].includes(statusUpper) ||
     ["completed", "invoiced", "paid"].includes(jobStatus);
-  const isSettled =
-    statusUpper === "SETTLED" || ["invoiced", "paid"].includes(jobStatus);
+  const display = String(order.displayStatus || "").toUpperCase();
+  // Invoice sent → Invoiced; Settled only once the Pro has confirmed payment in full (job "paid").
+  // Previous: isSettled was true for "invoiced" jobs too, so an unpaid invoice read as settled.
+  const isSettled = statusUpper === "SETTLED" || jobStatus === "paid";
+  const isInvoiced =
+    isSettled || jobStatus === "invoiced" || ["INVOICED", "PAYMENT_PENDING", "PAID"].includes(display);
+  const awaitingPro = display === "PAYMENT_PENDING";
 
   return [
     {
@@ -161,9 +166,20 @@ function buildTimelineSteps(order: CustomerOrderDetail): TimelineStep[] {
       current: statusUpper === "WORK_COMPLETED" || jobStatus === "completed",
     },
     {
+      id: "invoiced",
+      label: "Invoiced",
+      detail: awaitingPro
+        ? "Payment sent – awaiting the Pro's confirmation"
+        : isInvoiced && !isSettled
+          ? "Awaiting your payment"
+          : undefined,
+      done: isInvoiced,
+      current: isInvoiced && !isSettled,
+    },
+    {
       id: "settled",
-      label: "Invoiced & settled",
-      detail: isSettled ? "Billing finalized" : undefined,
+      label: "Settled",
+      detail: isSettled ? "Paid and confirmed by the Pro" : undefined,
       done: isSettled,
       current: isSettled,
     },
@@ -176,6 +192,7 @@ function CustomerOrderActions({
   onDone,
   fixedOrder = false,
   invoice = null,
+  cancellationRequest = null,
 }: {
   orderId: string;
   status: string;
@@ -183,9 +200,11 @@ function CustomerOrderActions({
   /** Fixed service order: pay the Pro's invoice before signing off (like a job). */
   fixedOrder?: boolean;
   invoice?: OrderInvoiceSummary | null;
+  cancellationRequest?: OrderCancellationRequest | null;
 }) {
   const [busy, setBusy] = useState(false);
   const [disputeReason, setDisputeReason] = useState("");
+  const [cancelReason, setCancelReason] = useState("");
   const [rating, setRating] = useState("5");
   const [review, setReview] = useState("");
   const upper = String(status || "").toUpperCase();
@@ -196,16 +215,29 @@ function CustomerOrderActions({
   // Previous: sign-off was available straight after the work was marked complete.
   const awaitingInvoice = fixedOrder && upper === "WORK_COMPLETED" && invoice?.status !== "paid";
   const canSignOff = upper === "WORK_COMPLETED" && !awaitingInvoice;
+  // Fixed orders only (estimate jobs are cancelled by the Pro). Before dispatch the cancel is
+  // instant; once the crew is on the way it becomes a request the Pro approves or declines.
+  const cancelRequestPending = cancellationRequest?.status === "pending";
+  const cancelMode: "instant" | "request" | null = !fixedOrder || cancelRequestPending
+    ? null
+    : ["BOOKING_REQUESTED", "CONFIRMED"].includes(upper)
+      ? "instant"
+      : ["IN_TRANSIT", "ARRIVED", "IN_PROGRESS", "CHANGE_ORDER_PENDING"].includes(upper)
+        ? "request"
+        : null;
+  const showCancelNote = fixedOrder && (cancelRequestPending || cancellationRequest?.status === "declined");
 
-  if (!canDispute && !canSignOff && !awaitingInvoice) return null;
+  if (!canDispute && !canSignOff && !awaitingInvoice && !cancelMode && !showCancelNote) return null;
 
-  async function run(action: () => Promise<unknown>, success: string) {
+  /** `success` may read the API's own message (e.g. "sent to the Pro for approval"). */
+  async function run(action: () => Promise<unknown>, success: string | ((result: unknown) => string)) {
     setBusy(true);
     try {
-      await action();
-      toast.success(success);
+      const result = await action();
+      toast.success(typeof success === "function" ? success(result) : success);
       onDone();
     } catch (error) {
+      // The calls below are silent, so this is the only toast (no duplicate from the API helper).
       showApiErrorToast(error, "Could not update this order.");
     } finally {
       setBusy(false);
@@ -272,7 +304,7 @@ function CustomerOrderActions({
                     rating: Number(rating) || 5,
                     review: review.trim(),
                     tip: 0,
-                  }),
+                  }, { silent: true }),
                 "Thank you! Work sign-off completed.",
               )
             }
@@ -307,14 +339,71 @@ function CustomerOrderActions({
             onClick={() =>
               void run(
                 () =>
-                  putData(ordersApi.dispute(orderId), {
-                    reason: disputeReason.trim(),
-                  }),
+                  putData(
+                    ordersApi.dispute(orderId),
+                    { reason: disputeReason.trim() },
+                    { silent: true },
+                  ),
                 "Issue submitted to support for review.",
               )
             }
           >
             Open dispute
+          </Button>
+        </div>
+      ) : null}
+
+      {showCancelNote ? (
+        <div className="mt-4 space-y-1 border-t border-input pt-4">
+          <p className="text-sm font-semibold text-foreground">
+            {cancelRequestPending ? "Cancellation requested" : "Cancellation not approved"}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {cancelRequestPending
+              ? "Your crew was already dispatched, so the Pro needs to approve your cancellation. You'll be notified when they respond."
+              : `The Pro declined your cancellation${cancellationRequest?.decisionNote ? `: "${cancellationRequest.decisionNote}"` : ""}. The work continues — raise a dispute if you have an issue.`}
+          </p>
+        </div>
+      ) : null}
+
+      {cancelMode ? (
+        <div className="mt-4 space-y-2.5 border-t border-input pt-4">
+          <p className="text-sm font-semibold text-foreground">
+            {cancelMode === "instant" ? "Cancel this booking" : "Request cancellation"}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {cancelMode === "instant"
+              ? "Your payment hold is released when you cancel."
+              : "Your crew is already dispatched, so the Pro must approve the cancellation before anything is refunded."}
+          </p>
+          <Input
+            value={cancelReason}
+            onChange={(event) => setCancelReason(event.target.value)}
+            placeholder="Why are you cancelling?"
+            aria-label="Cancellation reason"
+            className="h-8.5 text-xs"
+          />
+          <Button
+            size="sm"
+            variant="outline"
+            className="w-full"
+            disabled={busy || cancelReason.trim().length < 3}
+            onClick={() =>
+              void run(
+                () =>
+                  putData(
+                    ordersApi.cancel(orderId),
+                    { reason: cancelReason.trim() },
+                    { silent: true },
+                  ),
+                (result) =>
+                  (result && typeof result === "object" && typeof (result as { message?: unknown }).message === "string"
+                    ? (result as { message: string }).message
+                    : "") || "Order cancelled.",
+              )
+            }
+          >
+            {cancelMode === "instant" ? "Cancel order" : "Request cancellation"}
           </Button>
         </div>
       ) : null}
@@ -711,7 +800,7 @@ export function CustomerOrderDetailView({
           />
 
           {/* MAIN 2-COLUMN GRID */}
-          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
             {/* LEFT COLUMN: Specifications, Items Table, Team, Attachments, Logs */}
             <div className="space-y-6">
               {/* SECTION 1: Service Specifications & Scope Breakdown */}
@@ -860,7 +949,7 @@ export function CustomerOrderDetailView({
                       <h3 className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
                         Included package services
                       </h3>
-                      <div className="grid gap-2 sm:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         {covered.map((item, idx) => (
                           <div
                             key={idx}
@@ -934,7 +1023,7 @@ export function CustomerOrderDetailView({
                     </p>
                   </div>
 
-                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                     {activeOrder.assignedEmployees?.map((emp, index) => (
                       <div
                         // Unpopulated rows have no id / _id — fall back so the key is never undefined.
@@ -1411,6 +1500,7 @@ export function CustomerOrderDetailView({
                 status={activeOrder.status}
                 fixedOrder={activeOrder.orderType !== "pro_service"}
                 invoice={activeOrder.orderInvoice ?? null}
+                cancellationRequest={activeOrder.cancellationRequest ?? null}
                 onDone={() => void dispatch(fetchCustomerOrderById(orderId))}
               />
             </aside>

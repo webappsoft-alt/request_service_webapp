@@ -30,7 +30,7 @@ import {
   putData,
   showApiErrorToast,
 } from "@/components/api/apiFuntions";
-import { showLoginErrorToast } from "@/lib/login-portal-hint";
+import { acceptPortalLogin, showLoginErrorToast } from "@/lib/login-portal-hint";
 import { authApi } from "@/components/api/ApiRoutesFile";
 
 type AuthMode = "login" | "forgot" | "reset";
@@ -149,6 +149,17 @@ function AuthFormInner({
             showApiErrorToast("Login succeeded but session data was incomplete.");
             return;
           }
+          // Safety net: never store a session of another account type on this page (the API
+          // refuses these; an older API build might not). Previous: the session was stored and the
+          // route guard bounced e.g. a customer from /pro/login to the customer home page.
+          if (
+            !acceptPortalLogin(
+              credentials.user?.role,
+              isProvider ? "provider" : "customer",
+              (href) => router.push(href),
+            )
+          )
+            return;
 
           dispatch(setCredentials(credentials));
           const isTechnician = isTechnicianRole(credentials.user?.role);

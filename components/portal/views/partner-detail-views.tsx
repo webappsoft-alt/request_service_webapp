@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { toastApiError } from "@/components/api/toast-api-error";
 import {
   ATTACHMENT_ACCEPT_ATTRIBUTE,
   extractUploadedUrl,
@@ -675,7 +676,7 @@ function VendorSettingsTab({
       );
       toast.success("Vendor settings saved.");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not save settings.");
+      toastApiError(error, "Could not save settings.");
     } finally {
       setSaving(false);
     }
@@ -723,7 +724,7 @@ function VendorSettingsTab({
           </Button>
         </div>
       )}
-      <div className="grid gap-3 rounded-md bg-secondary/40 p-4 sm:p-5 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 rounded-md bg-secondary/40 p-4 sm:p-5 sm:grid-cols-2">
         <Field label="Vendor name">
           <Input
             value={draft.name}
@@ -936,7 +937,7 @@ function VendorAccountTab({
           </Button>
         </div>
       )}
-      <div className="grid gap-3 rounded-md bg-secondary/40 p-4 sm:p-5 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 rounded-md bg-secondary/40 p-4 sm:p-5 sm:grid-cols-3">
         <Field label="Account #">
           <Input
             value={draft.accountNumber}
@@ -1082,7 +1083,7 @@ function VendorInventoryTab({ vendor }: { vendor: PortalVendor }) {
           ) : null}
         </div>
       </div>
-      <div className="grid gap-3 rounded-md bg-secondary/40 p-4 sm:p-5 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 rounded-md bg-secondary/40 p-4 sm:p-5 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="SKU">
           <Input value={sku} placeholder="WH-50G" onChange={(event) => setSku(event.target.value)} />
         </Field>
@@ -1320,7 +1321,7 @@ function VendorOrdersTab({ vendorId }: { vendorId: string }) {
           Materials ordered from this vendor, optionally against a job.
         </p>
       </div>
-      <div className="grid gap-3 rounded-md bg-secondary/40 p-4 sm:p-5 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 rounded-md bg-secondary/40 p-4 sm:p-5 sm:grid-cols-2">
         <Field label="PO number">
           <Input
             value={number}

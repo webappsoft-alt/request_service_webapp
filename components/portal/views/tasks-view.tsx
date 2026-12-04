@@ -99,6 +99,7 @@ import {
   TASKS_DEFAULT_LIMIT,
 } from "@/store/tasksSlice";
 import { fetchTeam } from "@/store/teamSlice";
+import { logError } from "@/lib/safe-log";
 
 const SEARCH_DEBOUNCE_MS = 350;
 
@@ -821,7 +822,7 @@ export function TaskDetailView({ id }: { id: string }) {
           }
         })
         .catch((err) => {
-          console.error("Failed to load customer detail:", err);
+          logError("Failed to load customer detail:", err);
         })
         .finally(() => {
           setLinkedLoading(false);
@@ -845,7 +846,7 @@ export function TaskDetailView({ id }: { id: string }) {
           }
         })
         .catch((err) => {
-          console.error("Failed to load job detail:", err);
+          logError("Failed to load job detail:", err);
         })
         .finally(() => {
           setLinkedLoading(false);
@@ -867,7 +868,7 @@ export function TaskDetailView({ id }: { id: string }) {
           }
         })
         .catch((err) => {
-          console.error("Failed to load request detail:", err);
+          logError("Failed to load request detail:", err);
         })
         .finally(() => {
           setLinkedLoading(false);
@@ -889,7 +890,7 @@ export function TaskDetailView({ id }: { id: string }) {
           }
         })
         .catch((err) => {
-          console.error("Failed to load estimate detail:", err);
+          logError("Failed to load estimate detail:", err);
         })
         .finally(() => {
           setLinkedLoading(false);
@@ -1116,7 +1117,7 @@ export function TaskDetailView({ id }: { id: string }) {
             if (subject.kind === "customer") {
               return (
                 <div className="space-y-4">
-                  <div className="grid gap-4 lg:grid-cols-[1.35fr_0.85fr]">
+                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.35fr_0.85fr]">
                     {/* Customer Main Profile Card */}
                     <section className="overflow-hidden rounded-md border border-border-soft bg-card">
                       <header className="flex items-center gap-4 border-b border-border-soft px-4 py-4">
@@ -1158,7 +1159,7 @@ export function TaskDetailView({ id }: { id: string }) {
                           Loading customer details…
                         </div>
                       ) : (
-                        <div className="grid sm:grid-cols-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-2">
                           <InfoRow
                             icon={Building2}
                             label="Source"
@@ -1312,7 +1313,7 @@ export function TaskDetailView({ id }: { id: string }) {
                       </Button>
                     </header>
                     {linkedJob ? (
-                      <div className="grid sm:grid-cols-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2">
                         <InfoRow
                           icon={CalendarDays}
                           label="Scheduled"
@@ -1376,7 +1377,7 @@ export function TaskDetailView({ id }: { id: string }) {
                       </Button>
                     </header>
                     {linkedRequest ? (
-                      <div className="grid sm:grid-cols-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2">
                         <InfoRow icon={Building2} label="Customer" value={linkedRequest.customerName || "Customer"} />
                         {linkedRequest.customerEmail ? (
                           <InfoRow icon={Mail} label="Email" value={linkedRequest.customerEmail} />
@@ -1431,7 +1432,7 @@ export function TaskDetailView({ id }: { id: string }) {
                       </Button>
                     </header>
                     {linkedEstimate ? (
-                      <div className="grid sm:grid-cols-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2">
                         <InfoRow icon={CalendarDays} label="Created" value={formatDate(linkedEstimate.createdAt)} />
                         {linkedEstimate.expiresAt ? (
                           <InfoRow icon={CalendarDays} label="Expires" value={formatDate(linkedEstimate.expiresAt)} />
@@ -1503,12 +1504,12 @@ export function TaskDetailView({ id }: { id: string }) {
                 </div>
               </div>
 
-              <div className="grid gap-4 lg:grid-cols-[1.35fr_0.85fr]">
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.35fr_0.85fr]">
                 <section className="overflow-hidden rounded-md border border-border-soft bg-card">
                   <div className="border-b border-border-soft px-4 py-3">
                     <h3 className="text-sm font-semibold">Details</h3>
                   </div>
-                  <div className="grid sm:grid-cols-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2">
                     <InfoRow
                       icon={CalendarDays}
                       label="Due Date"

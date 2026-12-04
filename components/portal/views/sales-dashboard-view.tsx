@@ -73,7 +73,7 @@ export function SalesDashboardView() {
     >
       <div className={cn(showLoading && "opacity-60")}>
         <DashboardSection title="Needs attention" description="Sales items that need a follow-up.">
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             <StatCell
               label="Overdue invoices"
               value={String(attention?.overdueInvoices.count ?? 0)}
@@ -96,7 +96,7 @@ export function SalesDashboardView() {
         </DashboardSection>
 
         <DashboardSection title="Leads" description="Open requests in the sales pipeline.">
-          <div className="grid gap-3 lg:grid-cols-[14rem_minmax(0,1fr)]">
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-[14rem_minmax(0,1fr)]">
             <StatCell
               label="Open leads"
               value={String(leads?.openCount ?? 0)}
@@ -159,7 +159,7 @@ export function SalesDashboardView() {
         </DashboardSection>
 
         <DashboardSection title="Invoices & payments" description="Billed vs collected and recent money movement.">
-          <div className="grid gap-4 xl:grid-cols-[1.4fr_0.9fr]">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.4fr_0.9fr]">
             <Card className="border-input">
               <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
@@ -233,7 +233,7 @@ export function SalesDashboardView() {
                   {formatMoney(mixTotal)}
                 </p>
               </CardHeader>
-              <CardContent className="grid gap-4 sm:grid-cols-[auto_1fr] sm:items-center">
+              <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-[auto_1fr] sm:items-center">
                 <ServiceMixChart rows={serviceMix} total={mixTotal} />
                 <ul className="space-y-2 text-sm">
                   {serviceMix.map((item, index) => (
@@ -257,7 +257,7 @@ export function SalesDashboardView() {
             </Card>
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <BoardCard title="Latest invoices" href="/pro/dashboard/invoices" hrefLabel="All invoices">
               {(invoices?.latest ?? []).map((invoice) => (
                 <Link

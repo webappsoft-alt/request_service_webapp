@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { toastApiError } from "@/components/api/toast-api-error";
 import {
   ATTACHMENT_ACCEPT_ATTRIBUTE,
   extractUploadedUrl,
@@ -762,7 +763,7 @@ function EmployeeSettingsTab({
       );
       toast.success("Employee settings saved.");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not save employee settings.");
+      toastApiError(error, "Could not save employee settings.");
     } finally {
       setSaving(false);
     }
@@ -808,7 +809,7 @@ function EmployeeSettingsTab({
           </Button>
         </div>
       )}
-      <div className="grid gap-3 rounded-md bg-secondary/40 p-4 sm:grid-cols-2 sm:p-5">
+      <div className="grid grid-cols-1 gap-3 rounded-md bg-secondary/40 p-4 sm:grid-cols-2 sm:p-5">
         <Field label="First name">
           <Input value={draft.firstName} onChange={(event) => setDraft({ ...draft, firstName: event.target.value })} />
         </Field>
@@ -951,7 +952,7 @@ function TechnicianLoginCard({
         </div>
         <StatusPill label={enabled ? "Login enabled" : "No login"} tone={enabled ? "success" : "neutral"} />
       </div>
-      <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
         <Field label="Username">
           <Input
             value={username}
@@ -1259,7 +1260,7 @@ export function EmployeePayTab({
           </Button>
         </div>
       )}
-      <div className="grid gap-3 rounded-md bg-secondary/40 p-4 sm:grid-cols-3 sm:p-5">
+      <div className="grid grid-cols-1 gap-3 rounded-md bg-secondary/40 p-4 sm:grid-cols-3 sm:p-5">
         <Field label="Hourly rate">
           <Input
             type="number"
@@ -1291,14 +1292,14 @@ export function EmployeePayTab({
           />
         </Field>
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <PayStat label="Straight time" value={formatMoney(pay.hourlyRate)} hint="Per hour" />
         <PayStat label="Typical week" value={`${weekHours} hrs`} hint="From availability" />
         <PayStat label="Weekly labor" value={formatMoney(pay.hourlyRate * weekHours)} hint="Hours × rate" />
       </div>
       <div className="space-y-1.5">
         <p className="text-xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">Tracked time (all time)</p>
-        <div className="grid gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
           <TimeStat
             label="Hours worked"
             value={formatHours(employee.timeTotals?.totalSeconds ?? 0)}

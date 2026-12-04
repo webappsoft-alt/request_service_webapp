@@ -81,7 +81,7 @@ export function SiteFooter() {
 
   return (
     <footer className="bg-primary text-white dark:border-t dark:border-white/10 dark:bg-[#0a1322]">
-      <div className="container-site grid gap-12 py-14 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,3fr)_auto] lg:gap-10">
+      <div className="container-site grid grid-cols-1 gap-12 py-14 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,3fr)_auto] lg:gap-10">
         {/* Branding, contact & socials */}
         <div className="flex flex-col gap-5">
           <Logo inverse />

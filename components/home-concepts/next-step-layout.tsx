@@ -81,7 +81,7 @@ export function NextStepWays() {
           <p className="mt-1.5 text-sm text-white/75">Three ways to move forward. Choose what feels right.</p>
         </div>
 
-        <ul data-stagger className="grid gap-4 md:grid-cols-3">
+        <ul data-stagger className="grid grid-cols-1 gap-4 md:grid-cols-3">
           {ways.map((way) => {
             const Icon = way.icon;
             const isAi = !("href" in way);
@@ -197,7 +197,7 @@ export function RsAiShowcase() {
   return (
     <section className="py-5 md:py-6">
       <Container>
-        <div className="relative grid items-center gap-5 overflow-hidden rounded-2xl border border-[#D5DFEB] bg-[linear-gradient(100deg,#ffffff_0%,#eef4fb_48%,#d9e6f4_100%)] p-4 md:p-5 lg:grid-cols-[1.1fr_1.2fr_.9fr] lg:gap-4">
+        <div className="relative grid grid-cols-1 items-center gap-5 overflow-hidden rounded-2xl border border-[#D5DFEB] bg-[linear-gradient(100deg,#ffffff_0%,#eef4fb_48%,#d9e6f4_100%)] p-4 md:p-5 lg:grid-cols-[1.1fr_1.2fr_.9fr] lg:gap-4">
           <ChatCard />
           <div
             role="img"
@@ -343,13 +343,13 @@ export function ProofOfControl() {
 
   return (
     <section className="border-y border-[#E3EAF2] bg-white py-6 md:py-7">
-      <Container className="grid items-center gap-6 lg:grid-cols-[.65fr_3.35fr] lg:gap-8">
+      <Container className="grid grid-cols-1 items-center gap-6 lg:grid-cols-[.65fr_3.35fr] lg:gap-8">
         <div>
           <p className="text-[11px] font-semibold tracking-[.18em]" style={{ color: GREEN }}>PROOF OF CONTROL</p>
           <h2 className="mt-1.5 font-serif text-2xl font-semibold leading-tight tracking-tight text-[#0B2A4F] md:text-[1.6rem]">You stay in control.<br />Every step.</h2>
         </div>
 
-        <div data-stagger className="grid gap-6 md:grid-cols-3 md:gap-0">
+        <div data-stagger className="grid grid-cols-1 gap-6 md:grid-cols-3 md:gap-0">
           {proofs.map(({ icon: Icon, title, body, demo }) => (
             <div
               key={title}
@@ -399,7 +399,7 @@ export function TrustStrip() {
 
   return (
     <section className="border-y border-[#E3EAF2] bg-[#F3F6F9] py-6 md:py-7">
-      <Container className="grid items-center gap-6 lg:grid-cols-[1.5fr_1fr_1fr_1fr] lg:gap-0">
+      <Container className="grid grid-cols-1 items-center gap-6 lg:grid-cols-[1.5fr_1fr_1fr_1fr] lg:gap-0">
         <figure className="flex gap-3 lg:pr-8" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
           <Quote className="size-6 shrink-0 fill-current" style={{ color: GREEN }} aria-hidden="true" />
           <div key={index} className="reveal-list flex min-w-0 flex-1 flex-col gap-3">

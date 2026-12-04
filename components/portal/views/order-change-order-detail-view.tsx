@@ -97,7 +97,7 @@ export function OrderChangeOrderDetailView({ orderId, changeOrderId }: { orderId
         </div>
       </div>
 
-      <div className="grid gap-4 rounded-lg border border-border-soft bg-card p-5 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 rounded-lg border border-border-soft bg-card p-5 sm:grid-cols-2 lg:grid-cols-4">
         <Fact label="Order">
           <Link href={`/pro/dashboard/orders/${order.id}`} className="font-medium text-primary hover:underline">
             {order.orderNumber}
@@ -146,7 +146,7 @@ export function OrderChangeOrderDetailView({ orderId, changeOrderId }: { orderId
       </div>
 
       {co.reason || co.customerNote || crewRequest ? (
-        <div className="grid gap-4 rounded-lg border border-border-soft bg-card p-5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 rounded-lg border border-border-soft bg-card p-5 sm:grid-cols-2">
           {co.reason ? <Fact label="Reason">{co.reason}</Fact> : null}
           {co.customerNote ? (
             <Fact label="Customer note">

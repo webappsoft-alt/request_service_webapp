@@ -22,8 +22,11 @@ import { ADD_CONTRACTOR_HREF, ADD_TECHNICIAN_HREF } from "@/lib/crew-links";
 export type EstimateCrewMode = "technician" | "contractor";
 
 /**
- * Assign technician / Assign contractor on the estimate page (same buttons as on a job).
- * Optionally moves every open site visit, and its calendar entry, to the same person.
+ * + Add technician / + Add contractor on the estimate page, and Change on a crew card (swaps that
+ * one person in place). An estimate holds several of each, like a job. Open site visits carry one
+ * person — the lead technician / primary contractor — so the "also assign visits" option shows
+ * only when that one changes.
+ * Was: one technician and one contractor; Assign / Change always replaced them.
  */
 export function EstimateCrewDialog({
   open,
@@ -32,6 +35,8 @@ export function EstimateCrewDialog({
   opportunity,
   currentId,
   currentLabel,
+  crewIds = [],
+  leadId = "",
   openVisitCount,
   onSaved,
 }: {
@@ -39,8 +44,13 @@ export function EstimateCrewDialog({
   onOpenChange: (open: boolean) => void;
   mode: EstimateCrewMode;
   opportunity: EstimateV2Opportunity;
+  /** The person being changed (Change on a card); "" adds a new person. */
   currentId: string;
   currentLabel: string;
+  /** Everyone already on the estimate in this role (left out of the list). */
+  crewIds?: string[];
+  /** Lead technician / primary contractor now ("" when nobody). */
+  leadId?: string;
   /** Scheduled / rescheduled visits that would follow the new assignment. */
   openVisitCount: number;
   onSaved: (opportunity: EstimateV2Opportunity) => void;
@@ -60,17 +70,28 @@ export function EstimateCrewDialog({
   }, [open, currentId, currentLabel]);
 
   const noun = mode === "technician" ? "technician" : "contractor";
+  const changing = Boolean(currentId);
+  // Visits follow the lead / primary: shown when this sets the first person or changes the lead.
+  const touchesLead = changing ? currentId === leadId : !leadId;
+  const showVisitOption = openVisitCount > 0 && touchesLead;
+  const options = paging.options.filter((option) => option.id === currentId || !crewIds.includes(option.id));
 
   async function save() {
-    if (saving) return;
+    if (saving || !value) return;
     setSaving(true);
     try {
-      const next = value || null;
+      const role = mode === "technician" ? "Employee" : "Contractor";
       const updated = await assignEstimateV2Crew(opportunity.id, {
-        ...(mode === "technician" ? { employeeId: next } : { contractorId: next }),
-        applyToVisits: openVisitCount > 0 && applyToVisits,
+        ...(changing
+          ? { [`replace${role}Id`]: currentId, [mode === "technician" ? "employeeId" : "contractorId"]: value }
+          : { [`add${role}Id`]: value }),
+        applyToVisits: showVisitOption && applyToVisits,
       });
-      toast.success(next ? `${label || `The ${noun}`} assigned to ${opportunity.number || "this estimate"}.` : `${noun[0].toUpperCase()}${noun.slice(1)} removed.`);
+      toast.success(
+        changing
+          ? `${label || `The ${noun}`} replaces ${currentLabel || `the ${noun}`} on ${opportunity.number || "this estimate"}.`
+          : `${label || `The ${noun}`} added to ${opportunity.number || "this estimate"}.`,
+      );
       onSaved(updated);
       onOpenChange(false);
     } catch (error) {
@@ -85,12 +106,14 @@ export function EstimateCrewDialog({
       <DialogContent className="sm:max-w-md" data-lenis-prevent>
         <DialogHeader>
           <DialogTitle>
-            {currentId ? `Change ${noun}` : `Assign ${noun}`} · {opportunity.number}
+            {changing ? `Change ${noun}` : `Add ${noun}`} · {opportunity.number}
           </DialogTitle>
           <DialogDescription>
-            {mode === "technician"
-              ? "The technician who visits and prices this estimate. They carry over to the job."
-              : "A contractor handling this estimate. On-stop or uninsured contractors can't be assigned."}
+            {changing
+              ? `Choose who replaces ${currentLabel || `this ${noun}`}. Everyone else on the estimate stays.`
+              : mode === "technician"
+                ? "Add a technician to this estimate's crew. The whole crew carries over to the job."
+                : "Add a contractor to this estimate. On-stop or uninsured contractors can't be assigned."}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">
@@ -100,8 +123,8 @@ export function EstimateCrewDialog({
               id="estimate-crew-person"
               value={value}
               selectedLabel={label}
-              // "Unassigned" only to remove the person assigned now.
-              options={value ? [{ id: "", label: "Unassigned" }, ...paging.options] : paging.options}
+              // People already on the estimate are left out (Remove is on their card).
+              options={options}
               placeholder={mode === "technician" ? "Select technician" : "Select contractor"}
               emptyLabel={
                 paging.search
@@ -125,7 +148,7 @@ export function EstimateCrewDialog({
               }}
             />
           </Field>
-          {openVisitCount > 0 ? (
+          {showVisitOption ? (
             <label className="flex items-start gap-2.5 text-sm">
               <Checkbox
                 checked={applyToVisits}
@@ -143,7 +166,7 @@ export function EstimateCrewDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
             Cancel
           </Button>
-          <Button onClick={() => void save()} disabled={saving || (value === currentId && openVisitCount === 0)}>
+          <Button onClick={() => void save()} disabled={saving || !value || value === currentId}>
             {saving ? "Saving…" : "Save"}
           </Button>
         </DialogFooter>

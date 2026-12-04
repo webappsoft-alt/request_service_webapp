@@ -15,6 +15,7 @@ const STATUS_LABELS: Record<string, string> = {
   CHANGE_ORDER_PENDING: "Change order pending",
   WORK_COMPLETED: "Work completed",
   INVOICED: "Invoiced",
+  PAYMENT_PENDING: "Payment sent – awaiting Pro",
   PAID: "Paid",
   SETTLED: "Settled",
   CANCELLED: "Cancelled",
@@ -64,6 +65,8 @@ export function orderStatusBadgeVariant(
     case "IN_PROGRESS":
     case "CHANGE_ORDER_PENDING":
     case "WORK_COMPLETED":
+    case "INVOICED":
+    case "PAYMENT_PENDING":
       return "secondary";
     case "BOOKING_REQUESTED":
     default:

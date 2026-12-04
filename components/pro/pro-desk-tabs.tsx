@@ -275,7 +275,7 @@ export function ProDeskTabs() {
         ))}
       </div>
 
-      <div className="grid w-full items-start gap-10 rounded-2xl border border-input bg-[#eef3f8] px-5 py-7 sm:px-8 sm:py-9 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] lg:gap-12">
+      <div className="grid grid-cols-1 w-full items-start gap-10 rounded-2xl border border-input bg-[#eef3f8] px-5 py-7 sm:px-8 sm:py-9 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] lg:gap-12">
         <div className="flex flex-col gap-4 lg:pt-1">
           <p className="inline-flex w-fit rounded-full bg-primary/10 px-3 py-1 font-mono text-[0.7rem] tracking-[0.16em] text-primary uppercase">
             {current.eyebrow}

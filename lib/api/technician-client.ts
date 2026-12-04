@@ -51,6 +51,8 @@ export type TechJobRow = {
   estimateId: string | null;
   clockedIn?: boolean;
   createdAt?: string;
+  /** Last change on the job: the list is ordered by it and shows it as "Last update". */
+  updatedAt?: string;
 };
 
 export type TechLineItem = {
@@ -107,6 +109,8 @@ export type TechJobDetail = {
       submittedAt: string;
       reviewedAt: string | null;
     } | null;
+    /** Ever clocked in on this job — "Mark complete" stays locked until then (older API: absent). */
+    hasClockedIn?: boolean;
   };
   schedule: TechScheduleRow[];
   timeEntries: TimeEntry[];
@@ -131,6 +135,10 @@ export type TechEstimateRow = {
   customer: TechCustomer | null;
   customerSnapshot?: Record<string, unknown>;
   siteVisit?: Record<string, unknown>;
+  createdAt?: string;
+  updatedAt?: string;
+  /** Last change on the estimate or its opportunity (visit, crew…): list order + "Last update". */
+  lastActivityAt?: string;
 };
 
 export type TechEstimateDetail = {

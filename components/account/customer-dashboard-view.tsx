@@ -506,7 +506,7 @@ export function CustomerDashboardView() {
       //       ) : null}
       // 
       //       {/ * Summary metrics * /}
-      //       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      //       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
       //         <MetricCard
       //           index={0}
       //           label="Requests"
@@ -568,7 +568,7 @@ export function CustomerDashboardView() {
       //       </div>
       // 
       //       {/ * Visual summaries * /}
-      //       <div className="grid gap-4 lg:grid-cols-2">
+      //       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       //         <SpendingCard index={5} paid={invoiceMoney.paid} outstanding={invoiceMoney.outstanding} href={customerPaths.invoices} />
       //         <StatusBreakdownCard
       //           index={6}

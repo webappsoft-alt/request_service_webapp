@@ -153,7 +153,7 @@ export function JobDetail({
             </ol>
           </nav>
 
-          <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(18rem,22rem)] lg:gap-12">
+          <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(18rem,22rem)] lg:gap-12">
             <div className="flex flex-col gap-6">
               {galleryPhotos.length ? (
                 <PortfolioGallery photos={galleryPhotos} companyName={job} />
@@ -167,7 +167,7 @@ export function JobDetail({
 
               <div className="flex flex-col gap-3">
                 <h2 className="text-xl font-semibold">What this job usually includes</h2>
-                <ul className="grid gap-2.5 sm:grid-cols-2">
+                <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   {points.map((point) => (
                     <li key={point} className="flex items-start gap-2.5 text-sm leading-6">
                       <Check className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />

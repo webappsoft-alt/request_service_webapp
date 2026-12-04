@@ -121,7 +121,7 @@ export function ProTechnicianPortal() {
 
   return (
     <Section id="technicians" className="relative scroll-mt-24 bg-muted/50">
-      <Container className="relative grid items-center gap-12 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-14">
+      <Container className="relative grid grid-cols-1 items-center gap-12 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-14">
         {/* Copy */}
         <div className="flex min-w-0 flex-col gap-6">
           <div className="flex flex-col gap-4">
@@ -140,7 +140,7 @@ export function ProTechnicianPortal() {
             </p>
           </div>
 
-          <ul className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2">
             {TECH_FEATURES.map((item) => {
               const Icon = item.icon;
               return (
@@ -338,7 +338,7 @@ function TechnicianDashboardPreview({ seconds }: { seconds: number }) {
               ))}
             </dl>
 
-            <div className="grid gap-2.5 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
               <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
                 <p className="flex items-center justify-between bg-[#003F7D] px-2.5 py-1.5 text-[11px] font-semibold text-white">
                   Today&apos;s schedule
@@ -486,7 +486,7 @@ const CONTRACTOR_FEATURES = [
 export function ProContractorPortal() {
   return (
     <Section id="contractors" className="relative scroll-mt-24 bg-background">
-      <Container className="relative grid items-center gap-12 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] lg:gap-14">
+      <Container className="relative grid grid-cols-1 items-center gap-12 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] lg:gap-14">
         {/* Portal preview — left on desktop, first on smaller screens */}
         <div className="relative min-w-0 sm:pr-10 sm:pb-24">
           <ContractorDashboardPreview />
@@ -647,7 +647,7 @@ function ContractorDashboardPreview() {
           })}
         </ul>
 
-        <div className="grid gap-2 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
           <div className="rounded-xl border border-slate-200 bg-white">
             <p className="flex items-center justify-between border-b border-slate-100 px-3 py-2 text-[11px] font-semibold">
               Up next

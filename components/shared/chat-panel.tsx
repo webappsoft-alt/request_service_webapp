@@ -16,7 +16,9 @@ import {
   Send,
   X,
 } from "lucide-react";
+import axios from "axios";
 import { toast } from "sonner";
+import { extractErrorMessage } from "@/components/api/extractErrorMessage";
 import { extractUploadedUrl, uploadDoc, uploadFile } from "@/components/api/uploadFile";
 import { PhotoLightbox } from "@/components/marketplace/portfolio-lightbox";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -45,7 +47,12 @@ function makeId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+/** Same cap as the API (utils/chatText.js). */
+const CHAT_MESSAGE_MAX_LENGTH = 5000;
+
 function errorMessage(error: unknown, fallback: string) {
+  // API errors: the server's own message, not axios's "Request failed with status code 400".
+  if (axios.isAxiosError(error)) return extractErrorMessage(error) || fallback;
   if (error instanceof Error && error.message.trim()) return error.message;
   if (error && typeof error === "object" && "message" in error) {
     const message = String((error as { message?: unknown }).message || "").trim();
@@ -234,6 +241,11 @@ export function ChatPanel({
     const text = draft.trim();
     if (!text && !pending.length) {
       toast.error("Write a message or attach a file.");
+      return;
+    }
+    // The draft stays so it can be shortened.
+    if (text.length > CHAT_MESSAGE_MAX_LENGTH) {
+      toast.error("Message cannot exceed 5,000 characters.");
       return;
     }
 

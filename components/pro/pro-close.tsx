@@ -53,7 +53,7 @@ export function ProClose({ band = false }: { band?: boolean } = {}) {
         >
           <div
             className={cn(
-              "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)] lg:items-center lg:gap-16",
+              "grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)] lg:items-center lg:gap-16",
               band ? "py-12 md:py-16" : "p-8 sm:p-10 lg:p-14",
             )}
           >

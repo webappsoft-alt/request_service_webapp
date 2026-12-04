@@ -146,7 +146,7 @@ export function RequestServiceHero({
             </p>
           </div>
 
-          <ol className="grid gap-2 sm:grid-cols-3 sm:gap-3 lg:max-w-3xl">
+          <ol className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3 lg:max-w-3xl">
             {chips.slice(0, 3).map((chip) => (
               <li
                 key={`${chip.label}-${chip.value}`}

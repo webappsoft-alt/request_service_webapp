@@ -19,7 +19,7 @@ export function FaqSection({
   return (
     <Section density="tight">
       <JsonLd data={faqJsonLd(items)} />
-      <Container className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+      <Container className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
         <SectionHeader eyebrow="FAQ" title={title} description={description} />
         <FaqList items={items} variant="cards" />
       </Container>

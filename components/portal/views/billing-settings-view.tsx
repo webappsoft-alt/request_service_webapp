@@ -84,7 +84,7 @@ export function BillingView() {
         </CardContent>
       </Card>
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         {plans.map((plan) => (
           <div
             key={plan.id}
@@ -461,7 +461,7 @@ export function SettingsView() {
         </div>
 
         <FieldGroup>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="settings-first-name">First name</FieldLabel>
               <Input

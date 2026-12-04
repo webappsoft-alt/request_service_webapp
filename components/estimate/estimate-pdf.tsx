@@ -274,7 +274,7 @@ export function EstimatePdfDocument({
             </li>
           ))}
         </ol>
-        <div className="mt-8 grid gap-6 sm:grid-cols-2">
+        <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2">
           <SignatureBlock
             title="Company authorization"
             name={snapshot.companySignedBy || undefined}

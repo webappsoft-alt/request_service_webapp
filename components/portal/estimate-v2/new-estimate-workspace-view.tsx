@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { AiGeneratedBadge, isAiGenerated } from "@/components/portal/estimate-v2/ai-generated-badge";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, CheckCircle2, ChevronDown, ChevronUp, Handshake, HardHat, LayoutTemplate, Link2, Loader2, MapPin, Pencil, Presentation, Printer, Route, Trash2, FileText, ExternalLink, History, MessageSquareText, UserRound } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, ChevronDown, ChevronUp, Handshake, HardHat, LayoutTemplate, Link2, MapPin, Plus, Presentation, Printer, Route, FileText, ExternalLink, History, MessageSquareText, UserRound } from "lucide-react";
 import { ProjectLifecycleNav, projectNavGroups } from "@/components/portal/estimate-v2/project-lifecycle-nav";
 import { ApprovalStatus, isProjectPanelView, ProjectPanel, projectFiles, useProjectData } from "@/components/portal/estimate-v2/project-panels";
 import {
@@ -46,6 +46,8 @@ import {
 } from "@/components/portal/use-estimate-share";
 import { SiteVisitsPanel } from "@/components/portal/estimate-v2/site-visits-panel";
 import { EstimateCrewDialog, type EstimateCrewMode } from "@/components/portal/estimate-v2/estimate-crew-dialog";
+import type { EstimateCrewMember } from "@/lib/api/estimate-v2-client";
+import { CrewMemberCard } from "@/components/portal/crew-member-card";
 import { useCrmDirectory } from "@/components/portal/use-crm-directory";
 import { TechChatButton } from "@/components/tech-chat/tech-chat-button";
 import { extractErrorMessage } from "@/components/api/apiFuntions";
@@ -548,7 +550,10 @@ async function persistEstimateSheet(input: {
       latitude: opportunity.propertyAddress?.lat ?? null,
       longitude: opportunity.propertyAddress?.lng ?? null,
     },
-    status: current.status === "draft" ? "draft" : current.status,
+    // Built ("Ready to send") but never sent: an edit takes it back to Draft, so it is built again
+    // before sending. Sent before (share link): stays as it was — the server moves it to "Ready to
+    // send" until the update is sent (E2E-002). Previous: `current.status === "draft" ? "draft" : current.status`.
+    status: isBuiltNeverSent(current) ? "draft" : current.status,
     issuedAt: current.issuedAt || todayISO(),
     notes: sheet.scopeOfWork,
     terms: sheet.terms,
@@ -590,9 +595,17 @@ function trackSheetSave(opportunityId: string, task: Promise<unknown>) {
   });
 }
 
-/** Auto-save goes to the server only for drafts — a sent estimate is never changed silently. */
+/** Built with "Build estimate" (status finalized = "Ready to send") and never shared with the customer. */
+function isBuiltNeverSent(estimate: Estimate | null) {
+  return estimate?.status === "finalized" && !String(estimate.shareToken || "").trim();
+}
+
+/**
+ * Auto-save goes to the server only for drafts — a sent estimate is never changed silently.
+ * A built estimate the customer never got is auto-saved too: the edit takes it back to Draft.
+ */
 function canAutoSaveToServer(estimate: Estimate | null) {
-  return !estimate?.id || estimate.status === "draft";
+  return !estimate?.id || estimate.status === "draft" || isBuiltNeverSent(estimate);
 }
 
 export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: string }) {
@@ -673,7 +686,7 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
     }
     return seen;
   }, [lines]);
-  /** Sections with line items but no schedule (stage time) yet: sending waits for these (client). */
+  /** Sections with line items but no schedule (stage time) yet: a one-time, optional reminder on send (client). */
   const unscheduledSections = useMemo(() => {
     const stageSections = new Set((estimate?.stages || []).map((stage) => String(stage.section || "").trim()));
     const missing: string[] = [];
@@ -724,11 +737,21 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
   const unsavedSheetRef = useRef<SheetDraft | null>(null);
   const autoSaveTimerRef = useRef<number | null>(null);
   const mountedRef = useRef(true);
-  const [autoSaveState, setAutoSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
-  /** Draft the background auto-save created this visit: "Build estimate" stays offered until the Pro builds it. */
+  /** "unsaved": edits to a sent estimate (never auto-saved) wait for "Save changes". */
+  const [autoSaveState, setAutoSaveState] = useState<"idle" | "saving" | "saved" | "error" | "unsaved">("idle");
+  /** Draft the background auto-save created this visit (Build estimate then says "created", not "built"). */
   const [autoCreatedEstimateId, setAutoCreatedEstimateId] = useState<string | null>(null);
+  // Previous: userSavedEstimateId (Preview & send after "Save draft"). Now Preview & send follows the
+  // status: it shows once the estimate is built ("Ready to send") or sent.
   /** "Is this a multi-day project?" — only after Build estimate / Preview & send; `then` continues that action. */
   const [stagePrompt, setStagePrompt] = useState<{ then?: () => void } | null>(null);
+
+  // The auto-save decides from the estimate's status (draft / built-never-sent → saved; sent → never
+  // silently). Keep its copy current after every change (share link, send, build), so an edit right
+  // after sharing can't be saved against the older status.
+  useEffect(() => {
+    if (estimate?.id) autoSaveCtx.current = { ...autoSaveCtx.current, estimate };
+  }, [estimate]);
 
   /** Send pending edits now: creates the draft estimate when needed and saves every line. */
   const flushSheetAutoSave = useCallback(() => {
@@ -775,11 +798,27 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
             );
           }
         }
+        // Only what was really saved counts as saved. Previous: the whole sheet was marked saved even
+        // when the estimate part was skipped (sent estimate), so "Save changes" then saw nothing new
+        // and saved nothing while still saying "Estimate saved."
         const base = sheetBaseRef.current;
-        if (base && base.id === opp.id) sheetBaseRef.current = { ...base, saved: sheet };
+        const estimateSkipped = estimateChanged && !result;
+        if (base && base.id === opp.id) {
+          sheetBaseRef.current = estimateSkipped
+            ? {
+                ...base,
+                saved: {
+                  ...base.saved,
+                  prepFindings: sheet.prepFindings,
+                  prepMeasurements: sheet.prepMeasurements,
+                  prepWorkItems: sheet.prepWorkItems,
+                },
+              }
+            : { ...base, saved: sheet };
+        }
         // Nothing typed since — the browser copy is no longer needed.
         if (!unsavedSheetRef.current) writeSheetDraft(opp.id, null);
-        if (mountedRef.current) setAutoSaveState("saved");
+        if (mountedRef.current) setAutoSaveState(estimateSkipped && autoSaveCtx.current.estimate?.id ? "unsaved" : "saved");
       })
       .catch(() => {
         // Keep the browser copy; the next edit (or visit) tries again.
@@ -816,9 +855,15 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
   useEffect(() => {
     mountedRef.current = true;
     const onHide = () => flushSheetAutoSave();
+    // Switching to another browser tab saves too (not only leaving the page).
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flushSheetAutoSave();
+    };
     window.addEventListener("pagehide", onHide);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       window.removeEventListener("pagehide", onHide);
+      document.removeEventListener("visibilitychange", onVisibility);
       mountedRef.current = false;
       flushSheetAutoSave();
     };
@@ -1101,8 +1146,11 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
 
   // Assign technician / Assign contractor: header buttons + crew cards (same as on a job).
   const { contractors } = useCrmDirectory({ customerLookup: false });
-  const [crewMode, setCrewMode] = useState<EstimateCrewMode | null>(null);
-  const [removingCrew, setRemovingCrew] = useState<EstimateCrewMode | null>(null);
+  /** Crew dialog: Add (no person) or Change (that person). Was: one technician / one contractor. */
+  const [crewEdit, setCrewEdit] = useState<{ mode: EstimateCrewMode; id: string; label: string } | null>(null);
+  const setCrewMode = (mode: EstimateCrewMode) => setCrewEdit({ mode, id: "", label: "" });
+  /** Id of the crew member being removed. */
+  const [removingCrew, setRemovingCrew] = useState<string | null>(null);
   // Accepted estimates keep Assign technician / contractor until they become a job (then the job has the crew).
   /**
    * Closed estimate: converted to a job (incl. completed / paid jobs and invoices), declined,
@@ -1121,15 +1169,25 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
     if (!technicianId) return "";
     const member = employees.find((item) => item.id === technicianId);
     if (member) return employeeName(member);
-    return visits.find((visit) => visit.assignedEmployeeId === technicianId)?.assignedEmployeeName || "Assigned technician";
-  }, [employees, technicianId, visits]);
+    // Server sends the real name with the opportunity (previous: fell back to "Assigned technician"
+    // whenever the team list wasn't loaded on this page).
+    return (
+      opportunity?.assignedEmployeeName ||
+      visits.find((visit) => visit.assignedEmployeeId === technicianId)?.assignedEmployeeName ||
+      "Assigned technician"
+    );
+  }, [employees, technicianId, visits, opportunity?.assignedEmployeeName]);
   const contractorId = opportunity?.assignedContractorId || "";
   const contractorLabel = useMemo(() => {
     if (!contractorId) return "";
     const match = contractors.find((item) => item.id === contractorId);
     if (match) return match.companyName || `${match.firstName} ${match.lastName}`.trim();
-    return visits.find((visit) => visit.assignedContractorId === contractorId)?.assignedContractorName || "Assigned contractor";
-  }, [contractorId, contractors, visits]);
+    return (
+      opportunity?.assignedContractorName ||
+      visits.find((visit) => visit.assignedContractorId === contractorId)?.assignedContractorName ||
+      "Assigned contractor"
+    );
+  }, [contractorId, contractors, visits, opportunity?.assignedContractorName]);
 
   /** Next open site visit, for "Scheduled …" on the technician card. */
   const nextVisitAt = useMemo(() => {
@@ -1140,18 +1198,46 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
     return times[0] || "";
   }, [visits]);
 
-  /** Remove on the crew cards: clears the person from the estimate and its open visits. */
-  async function removeCrew(mode: EstimateCrewMode) {
+  /**
+   * Everyone on the estimate, in order (first = lead technician / primary contractor). Older
+   * servers send only the single assigned id, which becomes a one-person list.
+   */
+  const technicianCrew = useMemo<EstimateCrewMember[]>(() => {
+    const list = opportunity?.assignedEmployees?.length
+      ? opportunity.assignedEmployees
+      : technicianId
+        ? [{ id: technicianId, name: technicianLabel, trade: opportunity?.assignedEmployeeTrade, role: "lead" as const }]
+        : [];
+    return list.map((member) => {
+      const known = employees.find((item) => item.id === member.id);
+      return { ...member, name: member.name || (known ? employeeName(known) : "") || "Technician" };
+    });
+  }, [opportunity?.assignedEmployees, opportunity?.assignedEmployeeTrade, technicianId, technicianLabel, employees]);
+  const contractorCrew = useMemo<EstimateCrewMember[]>(() => {
+    const list = opportunity?.assignedContractors?.length
+      ? opportunity.assignedContractors
+      : contractorId
+        ? [{ id: contractorId, name: contractorLabel, trade: opportunity?.assignedContractorTrade, role: "primary" as const }]
+        : [];
+    return list.map((member) => {
+      const known = contractors.find((item) => item.id === member.id);
+      const knownName = known ? known.companyName || `${known.firstName} ${known.lastName}`.trim() : "";
+      return { ...member, name: member.name || knownName || "Contractor" };
+    });
+  }, [opportunity?.assignedContractors, opportunity?.assignedContractorTrade, contractorId, contractorLabel, contractors]);
+
+  /** Remove on a crew card: takes that one person off (the lead's open visits pass to the next technician). */
+  async function removeCrew(mode: EstimateCrewMode, member: EstimateCrewMember) {
     if (!opportunity || removingCrew) return;
-    if (mode === "contractor" && !window.confirm(`Remove ${contractorLabel} from ${opportunity.number}?`)) return;
-    setRemovingCrew(mode);
+    if (!window.confirm(`Remove ${member.name} from ${opportunity.number}?`)) return;
+    setRemovingCrew(member.id);
     try {
       const updated = await assignEstimateV2Crew(opportunity.id, {
-        ...(mode === "technician" ? { employeeId: null } : { contractorId: null }),
+        ...(mode === "technician" ? { removeEmployeeId: member.id } : { removeContractorId: member.id }),
         applyToVisits: true,
       });
       setOpportunity((prev) => (prev ? { ...prev, ...updated } : updated));
-      toast.success(mode === "technician" ? "Technician removed." : `${contractorLabel} removed from this estimate.`);
+      toast.success(`${member.name} removed from this estimate.`);
     } catch (error) {
       toast.error(extractErrorMessage(error) || `Could not remove the ${mode}.`);
     } finally {
@@ -1796,13 +1882,34 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
     return forSend;
   }
 
-  /** Build estimate: create the draft (or save the one auto-save made), then offer template + stages. */
+  /**
+   * Build estimate: save the sheet, then move the draft to "Ready to send" (status finalized — the
+   * status the server needs before sending), then offer template + stages.
+   * Previous: only saved the draft (status stayed Draft).
+   */
   async function buildEstimateNow() {
-    const wasNew = !estimate?.id;
-    const built = await saveEstimateDraft({ silent: true });
-    if (!built?.id) return;
+    const wasNew = !estimate?.id || estimate.id === autoCreatedEstimateId;
+    const saved = await saveEstimateDraft({ silent: true, reload: false });
+    if (!saved?.id) return;
+    let built = saved;
+    if (saved.status === "draft" || saved.status === "inspected") {
+      setSaving(true);
+      try {
+        const finalized = await finalizeEstimate(saved.id, saved);
+        built = withWorkspaceLineMeta(finalized ? { ...saved, ...finalized } : { ...saved, status: "finalized" }, lines);
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Could not build the estimate.");
+        await load({ silent: true });
+        return;
+      } finally {
+        setSaving(false);
+      }
+    }
+    autoSaveCtx.current = { ...autoSaveCtx.current, estimate: built };
+    setEstimate(built);
     setAutoCreatedEstimateId(null);
-    toast.success(`${built.number || "Estimate"} ${wasNew ? "created" : "built"}.`);
+    toast.success(`${built.number || "Estimate"} ${wasNew ? "created" : "built"} — ready to send.`);
+    await load({ silent: true });
     offerSaveTemplate(() => askStagesThen(undefined, built));
   }
 
@@ -1877,20 +1984,23 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
   }
 
   function sendNow() {
-    // Client: an estimate can't be sent until every section with line items has its schedule set.
-    if (!estimate?.id && lines.some((line) => line.description.trim())) {
-      toast.error("Set the schedule first", {
-        description: "Build the estimate, then use “Set schedule” on each section before sending.",
-      });
-      scrollToEstimate();
-      return;
-    }
-    if (unscheduledSections.length) {
-      toast.error("Set the schedule first", {
-        description: `Use “Set schedule” on: ${unscheduledSections.join(", ")}.`,
-      });
-      scrollToEstimate();
-      return;
+    // Client: "Set schedule" is optional — a one-time reminder per estimate, never a block (the server
+    // doesn't need it; the Pro can set it later). Previous: sending stopped with an error toast
+    // ("Set the schedule first") every time until every section had a schedule.
+    if (estimate?.id && unscheduledSections.length) {
+      const key = `rs-schedule-reminded:${estimate.id}`;
+      let reminded = false;
+      try {
+        reminded = window.localStorage.getItem(key) === "1";
+        if (!reminded) window.localStorage.setItem(key, "1");
+      } catch {
+        /* private window / blocked storage: remind this once per visit is fine */
+      }
+      if (!reminded) {
+        toast.message("Schedule not set (optional)", {
+          description: `${unscheduledSections.join(", ")} — you can use “Set schedule” any time later.`,
+        });
+      }
     }
     offerSaveTemplate(() => askStagesThen(openSendDialog));
   }
@@ -2093,9 +2203,7 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
       }
       await load();
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Could not continue from this estimate.",
-      );
+      toast.error(extractErrorMessage(err) || "Could not continue from this estimate.");
     } finally {
       setSaving(false);
     }
@@ -2110,7 +2218,7 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
         title="Opening estimate"
         headerless
       >
-        <div className="grid gap-5 lg:grid-cols-[232px_minmax(0,1fr)]" role="status" aria-label="Opening estimate…">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[232px_minmax(0,1fr)]" role="status" aria-label="Opening estimate…">
           {/* Same shape and border as the project menu (ProjectLifecycleNav): one full-height card.
               Previous (border too faint next to the loaded page):
               "flex flex-col rounded-2xl border border-slate-200/70 bg-white lg:h-[calc(100dvh-72px)] dark:border-border dark:bg-card"
@@ -2207,6 +2315,33 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
     estimate?.status === "changes_requested" ||
     estimate?.status === "accepted" ||
     estimate?.status === "converted_to_job";
+
+  /**
+   * Draft lifecycle (client):
+   *  - Draft (or nothing saved yet): Save as draft · Build estimate · More actions.
+   *  - Build estimate → "Ready to send" (finalized): Save as draft / Build hide; Assign technician · Assign contractor ·
+   *    Preview & send · More actions. An edit before sending takes it back to Draft (buttons return).
+   *  - Sent / changes requested: Save changes · Assign technician · Assign contractor · Send again / update · More actions.
+   * Previous: Preview & send once saved by Save draft / Build (status stayed Draft).
+   */
+  const isDraftStatus =
+    !estimate?.status ||
+    estimate.status === "draft" ||
+    estimate.status === "inspected" ||
+    estimate.status === "site_visit" ||
+    estimate.status === "scheduled";
+  const canPreviewSend = Boolean(estimate?.id) && !isDraftStatus && !estimateLocked;
+
+  /** Not built yet: "Build estimate" (a site visit still open is finished first — the server refuses it). */
+  const showBuildButton = isDraftStatus && estimate?.status !== "site_visit" && !estimateLocked;
+  /**
+   * "Save as draft" while Draft (saves now, stays Draft; edits are also auto-saved). After sending it
+   * is "Save changes" (edits to a sent estimate are never auto-saved). Hidden once built and not
+   * sent ("Ready to send": edits there save themselves and take it back to Draft).
+   */
+  const showSaveButton = !estimateLocked && !isBuiltNeverSent(estimate);
+  /** Assign crew straight from the bar once built (it is in More actions too). */
+  const showCrewButton = !isDraftStatus && !crewLocked && !accepted;
 
   const sendButtonLabel =
     estimate?.status === "changes_requested"
@@ -2359,7 +2494,7 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
       title={`${opportunity.number} · ${opportunity.title}`}
       headerless
     >
-      <div className="grid gap-5 lg:grid-cols-[232px_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[232px_minmax(0,1fr)]">
         {/* Left rail: the project menu (Bolster-style). */}
         <section className="min-w-0 space-y-3.5 lg:sticky lg:top-15 lg:self-start">
           {/* The identity card (number, customer, address) moved: number + status head the menu,
@@ -2434,13 +2569,14 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
                 <>
                   {crewLocked ? null : (
                     <>
+                      {/* Several of each: always "Add" (was Assign / Change contractor · technician). */}
                       <Button variant="outline" size="sm" className="h-8 gap-1.5 bg-white/80" onClick={() => setCrewMode("contractor")}>
-                        <Handshake className="size-3.5 text-primary" />
-                        {contractorId ? "Change contractor" : "Assign contractor"}
+                        <Plus className="size-3.5 text-primary" />
+                        Add contractor
                       </Button>
                       <Button variant="outline" size="sm" className="h-8 gap-1.5 bg-white/80" onClick={() => setCrewMode("technician")}>
-                        <HardHat className="size-3.5 text-primary" />
-                        {technicianId ? "Change technician" : "Assign technician"}
+                        <Plus className="size-3.5 text-primary" />
+                        Add technician
                       </Button>
                     </>
                   )}
@@ -2656,103 +2792,63 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
           ) : null}
           {/* The estimate sheet stays mounted while a details panel is open (drafts / auto-save keep running). */}
           <div className={cn("space-y-4", centreView !== "estimate" && !partsView && "hidden")}>
-          {/* Same cards as the job Summary tab; only once someone is assigned ("Assign …" is in the header). */}
-          {technicianId && !partsView ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/15 bg-gradient-to-r from-primary/[0.07] via-primary/[0.03] to-transparent px-4 py-3 shadow-xs">
-              <div className="flex min-w-0 items-center gap-3">
-                <span
-                  className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground"
-                  aria-hidden
-                >
-                  {technicianLabel
-                    .split(/\s+/)
-                    .filter(Boolean)
-                    .slice(0, 2)
-                    .map((part) => part[0]?.toUpperCase())
-                    .join("")}
-                </span>
-                <div className="min-w-0">
-                  <p className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
-                    Assigned technician
-                  </p>
-                  <p className="mt-0.5 truncate text-sm font-semibold text-foreground">{technicianLabel}</p>
-                  {nextVisitAt || estimate?.scheduledDate ? (
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      Scheduled {formatDate(nextVisitAt || estimate?.scheduledDate || "")}
-                    </p>
-                  ) : null}
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {estimate?.id ? (
-                  <TechChatButton
-                    side="provider"
-                    contextType="estimate"
-                    contextId={estimate.id}
-                    employeeId={technicianId}
-                    label="Chat"
-                    variant="default"
-                    className="h-8"
-                  />
-                ) : null}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-8 bg-background"
-                  disabled={crewLocked}
-                  title={crewLocked ? "This estimate is closed" : undefined}
-                  onClick={() => setCrewMode("technician")}
-                >
-                  Change
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                  disabled={removingCrew === "technician" || crewLocked}
-                  title={crewLocked ? "This estimate is closed" : undefined}
-                  onClick={() => void removeCrew("technician")}
-                >
-                  {removingCrew === "technician" ? "Removing…" : "Remove"}
-                </Button>
-              </div>
-            </div>
-          ) : null}
-          {contractorId && !partsView ? (
-            <div className="rounded-lg border border-input bg-background px-4 py-3">
-              <div className="flex items-center gap-2">
-                <Handshake className="size-4 text-muted-foreground" aria-hidden />
-                <p className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">Contractor</p>
-              </div>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <Link href={`/pro/dashboard/contractors/${contractorId}`} className="text-sm font-semibold hover:underline">
-                  {contractorLabel}
-                </Link>
-                <span className="ml-auto flex items-center gap-1.5">
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="size-7"
-                    aria-label={`Edit ${contractorLabel}`}
+          {/* Every crew member as a card: real name, trade, role badge, Chat · Change · Remove (client).
+              Previous: one technician card + one contractor card. Contractors chat about jobs and
+              payments only, so their Chat opens the general thread. */}
+          {!partsView && (technicianCrew.length || contractorCrew.length) ? (
+            <div className="grid gap-2" aria-label="Estimate crew">
+              {[
+                ...technicianCrew.map((member) => ({ mode: "technician" as const, member })),
+                ...contractorCrew.map((member) => ({ mode: "contractor" as const, member })),
+              ].map(({ mode, member }) => {
+                const isTech = mode === "technician";
+                return (
+                  <CrewMemberCard
+                    key={`${mode}-${member.id}`}
+                    kind={mode}
+                    badge={isTech ? (member.role === "lead" ? "Lead technician" : "Technician") : "Contractor"}
+                    name={member.name}
+                    href={isTech ? `/pro/dashboard/team/${member.id}` : `/pro/dashboard/contractors/${member.id}`}
+                    trade={member.trade}
+                    details={
+                      isTech && member.role === "lead" && (nextVisitAt || estimate?.scheduledDate) ? (
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          Scheduled {formatDate(nextVisitAt || estimate?.scheduledDate || "")}
+                        </p>
+                      ) : null
+                    }
+                    chat={
+                      isTech ? (
+                        estimate?.id ? (
+                          <TechChatButton
+                            side="provider"
+                            contextType="estimate"
+                            contextId={estimate.id}
+                            employeeId={member.id}
+                            label="Chat"
+                            variant="default"
+                            className="h-8"
+                          />
+                        ) : null
+                      ) : (
+                        <TechChatButton
+                          side="provider"
+                          contextType="general"
+                          contractorId={member.id}
+                          label="Chat"
+                          variant="default"
+                          className="h-8"
+                        />
+                      )
+                    }
                     disabled={crewLocked}
-                    title={crewLocked ? "This estimate is closed" : undefined}
-                    onClick={() => setCrewMode("contractor")}
-                  >
-                    <Pencil />
-                  </Button>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="size-7 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                    aria-label={`Remove ${contractorLabel}`}
-                    disabled={crewLocked || removingCrew === "contractor"}
-                    title={crewLocked ? "This estimate is closed" : undefined}
-                    onClick={() => void removeCrew("contractor")}
-                  >
-                    {removingCrew === "contractor" ? <Loader2 className="animate-spin" /> : <Trash2 />}
-                  </Button>
-                </span>
-              </div>
+                    lockHint={crewLocked ? "This estimate is closed" : undefined}
+                    removing={removingCrew === member.id}
+                    onChange={() => setCrewEdit({ mode, id: member.id, label: member.name })}
+                    onRemove={() => void removeCrew(mode, member)}
+                  />
+                );
+              })}
             </div>
           ) : null}
           {partsView ? null : <QuoteAnswersAccordion answers={opportunity.quoteAnswers} />}
@@ -2843,18 +2939,21 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
                       <p
                         className={cn(
                           "mt-1 inline-flex items-center gap-1 text-xs",
-                          autoSaveState === "error" ? "text-amber-700" : "text-slate-500",
+                          autoSaveState === "error" || autoSaveState === "unsaved" ? "text-amber-700" : "text-slate-500",
                         )}
                         aria-live="polite"
                       >
                         {autoSaveState === "saving" ? (
                           "Saving draft…"
+                        ) : autoSaveState === "unsaved" ? (
+                          "Unsaved changes — click Save changes"
                         ) : autoSaveState === "error" ? (
                           "Couldn't auto-save — kept on this device, will retry"
                         ) : (
                           <>
                             <Check className="size-3 text-emerald-600" aria-hidden />
-                            All changes saved as draft
+                            {/* Built / sent: no longer a draft (previous: always "…as draft"). */}
+                            {isDraftStatus ? "All changes saved as draft" : "All changes saved"}
                           </>
                         )}
                       </p>
@@ -2904,11 +3003,7 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
                   */}
                   {/* Phones: only "More actions" shows; the other buttons are listed at the top of its menu (MobileActionsMenu). */}
                   <MobileActionsMenu className="flex flex-wrap items-center justify-end gap-2">
-                    {(!estimate || estimate.id === autoCreatedEstimateId) && !showVisits && !estimateLocked ? (
-                      <Button size="sm" disabled={saving} onClick={() => void buildEstimateNow()}>
-                        Build estimate
-                      </Button>
-                    ) : null}
+                    {/* Previous: a "Preview" button here — removed (client): Preview is in the sidebar. */}
                     {accepted ? (
                       <>
                         {/* With a job, the invoice comes from the job when the work is done. */}
@@ -2947,21 +3042,43 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
                       </>
                     ) : (
                       <>
-                        <Button size="sm" variant="outline" disabled={saving || estimateLocked} onClick={saveDraftNow}>
-                          Save draft
-                        </Button>
-                        <Button size="sm" disabled={saving || estimateLocked} onClick={sendNow}>
-                          {sendButtonLabel}
-                        </Button>
+                        {/* Draft: "Save as draft" (stays Draft) + "Build estimate" (→ Ready to send). Built and
+                            not sent: both hide. Sent: "Save changes". Previous label: "Save draft". */}
+                        {showSaveButton ? (
+                          <Button size="sm" variant="outline" disabled={saving || estimateLocked} onClick={saveDraftNow}>
+                            {isDraftStatus ? "Save as draft" : "Save changes"}
+                          </Button>
+                        ) : null}
+                        {showBuildButton ? (
+                          <Button size="sm" disabled={saving} onClick={() => void buildEstimateNow()}>
+                            Build estimate
+                          </Button>
+                        ) : null}
+                        {/* Client: two separate buttons, not a dropdown. Previous: one "Assign crew ▾" menu. */}
+                        {/* An estimate holds several technicians and contractors, so "+ Add" stays; Change /
+                            Remove are on each crew card. Previous: Assign only while nobody was assigned. */}
+                        {showCrewButton ? (
+                          <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setCrewMode("technician")}>
+                            <Plus className="size-3.5" aria-hidden="true" />
+                            Add technician
+                          </Button>
+                        ) : null}
+                        {showCrewButton ? (
+                          <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setCrewMode("contractor")}>
+                            <Plus className="size-3.5" aria-hidden="true" />
+                            Add contractor
+                          </Button>
+                        ) : null}
+                        {/* Only once built ("Ready to send") or sent — a draft is built first. */}
+                        {canPreviewSend ? (
+                          <Button size="sm" disabled={saving || estimateLocked} onClick={sendNow}>
+                            {sendButtonLabel}
+                          </Button>
+                        ) : null}
                       </>
                     )}
-                    {/* Client: jump to the Notes & updates card at the bottom of Summary. */}
-                    {estimate?.id ? (
-                      <Button size="sm" variant="outline" className="gap-1.5" onClick={() => openView(NOTES_VIEW)}>
-                        <MessageSquareText className="size-4" />
-                        Notes &amp; updates
-                      </Button>
-                    ) : null}
+                    {/* Notes & updates moved into More actions (client: too many buttons). Previous: an
+                        outline button here that opened the Notes & updates card on Summary. */}
                     {/* Client: Print is in More; New estimate only in the app sidebar (Estimate → Create estimate). */}
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
@@ -2972,22 +3089,29 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
                         </Button>
                       </DropdownMenuTrigger>
                       <MoreActionsMenuContent align="end" className="w-56">
-                        {crewLocked ? null : (
-                          <>
-                            <DropdownMenuItem onSelect={() => setCrewMode("contractor")}>
-                              <Handshake className="size-4 text-primary" />
-                              {contractorId ? "Change contractor" : "Assign contractor"}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => setCrewMode("technician")}>
-                              <HardHat className="size-4 text-primary" />
-                              {technicianId ? "Change technician" : "Assign technician"}
-                            </DropdownMenuItem>
-                          </>
+                        {/* Not listed twice: when the bar shows the crew buttons, they leave this menu. */}
+                        {crewLocked || showCrewButton ? null : (
+                          <DropdownMenuItem onSelect={() => setCrewMode("technician")}>
+                            <HardHat className="size-4 text-primary" />
+                            Add technician
+                          </DropdownMenuItem>
+                        )}
+                        {crewLocked || showCrewButton ? null : (
+                          <DropdownMenuItem onSelect={() => setCrewMode("contractor")}>
+                            <Handshake className="size-4 text-primary" />
+                            Add contractor
+                          </DropdownMenuItem>
                         )}
                         {!accepted && !estimateLocked ? (
                           <DropdownMenuItem disabled={saving || !estimate?.id} onSelect={() => setPresentOpen(true)}>
                             <Presentation className="size-4 text-primary" />
                             In-person presentation
+                          </DropdownMenuItem>
+                        ) : null}
+                        {estimate?.id ? (
+                          <DropdownMenuItem onSelect={() => openView(NOTES_VIEW)}>
+                            <MessageSquareText className="size-4 text-primary" />
+                            Notes &amp; updates
                           </DropdownMenuItem>
                         ) : null}
                         <DropdownMenuItem
@@ -3191,7 +3315,7 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
                   <ProjectStagesSummary stages={estimate.stages} onSchedule={estimateClosed ? undefined : () => setStagesOpen(true)} />
                 ) : null}
 
-                <div className="grid border-t border-slate-100 lg:grid-cols-[minmax(0,1fr)_360px] dark:border-border-soft">
+                <div className="grid grid-cols-1 border-t border-slate-100 lg:grid-cols-[minmax(0,1fr)_360px] dark:border-border-soft">
                   {/* Cost breakdown + terms */}
                   <div className="px-5 py-4">
                     <div className="flex items-baseline justify-between gap-3">
@@ -3209,7 +3333,7 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
                         ) : null,
                       )}
                     </div>
-                    <ul className="mt-4 grid gap-2.5 sm:grid-cols-3">
+                    <ul className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                       {mixRows.map((row) => (
                         <li key={row.key} className="rounded-xl border border-slate-200/80 px-3.5 py-3 dark:border-border">
                           <p className="flex items-center gap-1.5 text-xs text-slate-500">
@@ -3459,7 +3583,7 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
             ) : null}
             {acceptStep === "job" ? (
               <>
-                <div className="grid w-full gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 w-full gap-3 sm:grid-cols-2">
                   <div className="space-y-1.5 text-left">
                     <Label htmlFor="job-start-at">Start date</Label>
                     <Input
@@ -3617,16 +3741,18 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
           }}
         />
       ) : null}
-      {crewMode ? (
+      {crewEdit ? (
         <EstimateCrewDialog
           open
           onOpenChange={(next) => {
-            if (!next) setCrewMode(null);
+            if (!next) setCrewEdit(null);
           }}
-          mode={crewMode}
+          mode={crewEdit.mode}
           opportunity={opportunity}
-          currentId={crewMode === "technician" ? technicianId : contractorId}
-          currentLabel={crewMode === "technician" ? technicianLabel : contractorLabel}
+          currentId={crewEdit.id}
+          currentLabel={crewEdit.label}
+          crewIds={(crewEdit.mode === "technician" ? technicianCrew : contractorCrew).map((member) => member.id)}
+          leadId={crewEdit.mode === "technician" ? technicianId : contractorId}
           openVisitCount={openVisitCount}
           onSaved={(updated) => setOpportunity((prev) => (prev ? { ...prev, ...updated } : updated))}
         />

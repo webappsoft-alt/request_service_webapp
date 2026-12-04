@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Loader2, MapPin, MapPinOff, Navigation, Pause, Play, Square } from "lucide-react";
+import { CheckCircle2, Loader2, MapPin, MapPinOff, Navigation, Pause, Play, Square } from "lucide-react";
 import { toast } from "sonner";
 import { useRouteMap } from "@/components/portal/route-map-provider";
 import { StatusPill } from "@/components/portal/status-pill";
@@ -29,6 +29,8 @@ import {
 import type { EstimateStatus, JobStatus } from "@/lib/types";
 import { technicianPaths } from "@/lib/technician-paths";
 import { cn } from "@/lib/utils";
+import { formatDateTime } from "@/lib/format";
+import type { TimeEntry } from "@/lib/time-tracking";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { clockInThunk, clockOutThunk, timeEntryReceived } from "@/store/timeTrackingSlice";
 import { techRefreshRequested } from "@/store/technicianSlice";
@@ -273,6 +275,11 @@ export function ClockProblemDialog({
 }
 
 /** Refused for being away from the site: the toast says so plainly. */
+/** Off-site refusals open the dialog (it has Directions); every other refusal is a toast. */
+function isOffSiteMessage(message: string | undefined) {
+  return Boolean(message?.startsWith("You must be at the site location"));
+}
+
 function siteToastTitle(message: string | undefined, fallback: string) {
   return message?.startsWith("You must be at the site location") ? "You must be at the site location to check in/out." : fallback;
 }
@@ -282,9 +289,12 @@ export function ClockControl({
   site,
   disabled,
   disabledReason,
+  history,
   className,
 }: {
   target: ClockTarget;
+  /** This worker's sessions on the record: after clock-out the card shows "Clocked out" with times. */
+  history?: TimeEntry[];
   /** The job / estimate site, for Directions when clocking in or out is refused. */
   site?: ClockSite;
   disabled?: boolean;
@@ -299,12 +309,15 @@ export function ClockControl({
   const [notes, setNotes] = useState("");
   /** Finding the device position / pausing or resuming (clock in & out use `clocking`). */
   const [busy, setBusy] = useState<"locating" | "pause" | "resume" | null>(null);
+  /** The session just closed here, until the refetched history includes it. */
+  const [justClosed, setJustClosed] = useState<TimeEntry | null>(null);
 
   const runningHere =
     active &&
     ((target.kind === "job" && active.job?.id === target.id) ||
       (target.kind === "estimate" && active.estimate?.id === target.id && !active.job));
   const runningElsewhere = active && !runningHere;
+  const summary = sessionSummary(history, justClosed);
   const elsewhereHref = active?.job
     ? technicianPaths.job(active.job.id)
     : active?.estimate
@@ -333,6 +346,11 @@ export function ClockControl({
     if (!location) return;
     const result = await dispatch(clockInThunk({ target, location }));
     if (clockInThunk.rejected.match(result)) {
+      // e.g. "This estimate isn't assigned to you…" / "View only for now…": a toast, not the Directions dialog.
+      if (!isOffSiteMessage(result.payload)) {
+        toast.error(result.payload || "Couldn't clock in. Please try again.");
+        return;
+      }
       setProblem({ title: siteToastTitle(result.payload, "Couldn't clock in"), message: result.payload || "Please try again." });
       return;
     }
@@ -366,10 +384,15 @@ export function ClockControl({
     if (!location) return;
     const result = await dispatch(clockOutThunk({ target, notes: notes.trim() || undefined, location }));
     if (clockOutThunk.rejected.match(result)) {
+      if (!isOffSiteMessage(result.payload)) {
+        toast.error(result.payload || "Couldn't clock out. Please try again.");
+        return;
+      }
       setProblem({ title: siteToastTitle(result.payload, "Couldn't clock out"), message: result.payload || "Please try again." });
       return;
     }
     setNotes("");
+    if (result.payload?.clockOutAt) setJustClosed(result.payload);
     toast.success("Clocked out. Time entry saved.");
     dispatch(techRefreshRequested([target.kind === "job" ? "jobs" : "estimates", "dashboard"]));
   }
@@ -403,11 +426,12 @@ export function ClockControl({
                   </Link>
                   . Clock out there first.
                 </>
-              ) : (
-                "Not clocked in."
+              ) : summary ? null : (
+                "Not clocked in yet."
               )}
             </p>
           )}
+          {!runningHere && !runningElsewhere && summary ? <ClockedOutSummary {...summary} /> : null}
         </div>
         {runningHere ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -468,6 +492,70 @@ export function ClockControl({
         </p>
       ) : null}
       <ClockProblemDialog problem={problem} onClose={() => setProblem(null)} site={site} />
+    </div>
+  );
+}
+
+/** Finished sessions on this record: last check-in / check-out, total worked time, session count. */
+function sessionSummary(history: TimeEntry[] | undefined, justClosed: TimeEntry | null) {
+  const byId = new Map<string, TimeEntry>();
+  for (const entry of history || []) byId.set(entry.id, entry);
+  if (justClosed) byId.set(justClosed.id, { ...byId.get(justClosed.id), ...justClosed });
+  const done = [...byId.values()]
+    .filter((entry) => entry.clockOutAt)
+    .sort((a, b) => new Date(b.clockInAt).getTime() - new Date(a.clockInAt).getTime());
+  if (!done.length) return null;
+  return {
+    lastIn: done[0].clockInAt,
+    lastOut: done[0].clockOutAt as string,
+    totalSeconds: done.reduce((sum, entry) => sum + (Number(entry.seconds) || 0), 0),
+    sessions: done.length,
+  };
+}
+
+/** "42s", "12m 05s", "2h 14m". */
+function workedShort(seconds: number) {
+  if (seconds < 60) return `${seconds}s`;
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  if (hours) return `${hours}h ${String(minutes).padStart(2, "0")}m`;
+  return `${minutes}m ${String(seconds % 60).padStart(2, "0")}s`;
+}
+
+function ClockedOutSummary({
+  lastIn,
+  lastOut,
+  totalSeconds,
+  sessions,
+}: {
+  lastIn: string;
+  lastOut: string;
+  totalSeconds: number;
+  sessions: number;
+}) {
+  return (
+    <div className="mt-1 space-y-1" data-testid="clocked-out-summary">
+      <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+        <CheckCircle2 className="size-4 text-emerald-600" aria-hidden />
+        Clocked out
+      </p>
+      <dl className="flex flex-col gap-0.5 text-xs text-muted-foreground sm:flex-row sm:flex-wrap sm:gap-x-5">
+        <div>
+          <dt className="inline">Checked in: </dt>
+          <dd className="inline font-medium text-foreground tabular-nums">{formatDateTime(lastIn)}</dd>
+        </div>
+        <div>
+          <dt className="inline">Checked out: </dt>
+          <dd className="inline font-medium text-foreground tabular-nums">{formatDateTime(lastOut)}</dd>
+        </div>
+        <div>
+          <dt className="inline">Total: </dt>
+          <dd className="inline font-medium text-foreground tabular-nums">
+            {workedShort(totalSeconds)}
+            {sessions > 1 ? ` · ${sessions} sessions` : ""}
+          </dd>
+        </div>
+      </dl>
     </div>
   );
 }

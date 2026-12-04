@@ -182,7 +182,7 @@ function ReviewContent({
       </DialogHeader>
 
       <div className="flex flex-col gap-4">
-        <div className="grid gap-3 rounded-md border border-input bg-muted/30 p-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 rounded-md border border-input bg-muted/30 p-3 sm:grid-cols-3">
           <Detail label="Job">
             {request.job ? (
               <Link

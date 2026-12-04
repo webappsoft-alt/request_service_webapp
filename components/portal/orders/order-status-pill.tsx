@@ -25,6 +25,7 @@ export function formatOrderStatus(status?: string | null): string {
     CHANGE_ORDER_PENDING: "Change Order Pending",
     WORK_COMPLETED: "Completed",
     INVOICED: "Invoiced",
+    PAYMENT_PENDING: "Payment sent – awaiting Pro",
     PAID: "Paid",
     SETTLED: "Settled",
     CANCELLED: "Cancelled",

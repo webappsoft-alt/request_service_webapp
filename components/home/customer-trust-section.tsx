@@ -54,7 +54,7 @@ export function CustomerTrustSection() {
       </div>
 
       <Container className="relative flex flex-col gap-11 lg:gap-14">
-        <div className="grid items-end gap-8 lg:grid-cols-[minmax(0,1.35fr)_minmax(16rem,20rem)] lg:gap-14">
+        <div className="grid grid-cols-1 items-end gap-8 lg:grid-cols-[minmax(0,1.35fr)_minmax(16rem,20rem)] lg:gap-14">
           <div className="flex max-w-2xl flex-col gap-4">
             <p className="inline-flex w-fit items-center gap-2.5">
               <span className="trust-pulse h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
@@ -93,7 +93,7 @@ export function CustomerTrustSection() {
           </div>
         </div>
 
-        <div data-stagger className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div data-stagger className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {pillars.map((pillar) => {
             const Icon = pillar.icon;
             return (

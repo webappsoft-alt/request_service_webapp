@@ -98,7 +98,7 @@ export function ProAiReceptionist() {
       id="ai-receptionist"
       className="relative scroll-mt-24 overflow-hidden bg-background"
     >
-      <Container className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-14">
+      <Container className="grid grid-cols-1 items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-14">
         {/* Copy */}
         <div className="flex min-w-0 flex-col gap-6">
           <div className="flex flex-col gap-4">

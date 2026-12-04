@@ -6,6 +6,7 @@ import type {
   PublicBlogItem,
   PublicBlogsResponse,
 } from "@/lib/types";
+import { logError } from "@/lib/safe-log";
 
 export const BLOG_CATEGORIES = [
   { label: "All", value: "", slug: "all" },
@@ -170,7 +171,7 @@ export async function fetchPublicBlogs(
 
     return fallback;
   } catch (err) {
-    console.error("fetchPublicBlogs error:", err);
+    logError("fetchPublicBlogs error:", err);
     return fallback;
   }
 }
@@ -223,7 +224,7 @@ export async function fetchPublicBlogBySlug(
 
     return blog;
   } catch (err) {
-    console.error("fetchPublicBlogBySlug error:", err);
+    logError("fetchPublicBlogBySlug error:", err);
     return null;
   }
 }
@@ -312,7 +313,7 @@ export async function submitBlogComment(
       comment: data?.comment,
     };
   } catch (err) {
-    console.error("submitBlogComment error:", err);
+    logError("submitBlogComment error:", err);
     return {
       success: false,
       message: "Network error while submitting comment.",
@@ -371,7 +372,7 @@ export async function submitSupportTicket(
       ticket: data?.ticket,
     };
   } catch (err) {
-    console.error("submitSupportTicket error:", err);
+    logError("submitSupportTicket error:", err);
     return { success: false, message: "Network error while creating ticket." };
   }
 }

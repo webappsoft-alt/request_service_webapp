@@ -41,7 +41,7 @@ export function WhyHireSection({
           </p>
         </div>
 
-        <ul data-stagger className="grid gap-4 md:grid-cols-3">
+        <ul data-stagger className="grid grid-cols-1 gap-4 md:grid-cols-3">
           {reasons.map((reason) => (
             <li
               key={reason.title}

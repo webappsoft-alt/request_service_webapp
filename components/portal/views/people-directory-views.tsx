@@ -1168,7 +1168,7 @@ export function ReminderDetailView({ id }: { id: string }) {
             );
           }
           return (
-            <div className="grid gap-3 rounded-md bg-secondary/40 p-4 text-sm sm:grid-cols-2 sm:p-5">
+            <div className="grid grid-cols-1 gap-3 rounded-md bg-secondary/40 p-4 text-sm sm:grid-cols-2 sm:p-5">
               <Fact label="Due" value={formatDate(reminder.dueAt)} />
               <Fact label="Status" value={overdue ? "Overdue" : crmReminderStatusLabel(reminder.status)} />
               <Fact label="Assigned" value={assignedLabel} />

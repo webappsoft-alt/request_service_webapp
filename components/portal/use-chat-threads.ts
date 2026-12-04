@@ -32,6 +32,7 @@ import {
 } from "@/lib/booking/chat-store";
 import { compareChatThreadsByUnreadThenRecent } from "@/lib/chat-format";
 import { markUnreadChatNotificationsReadForThread } from "@/lib/api/notifications-client";
+import { logError } from "@/lib/safe-log";
 
 const EMPTY: ChatThread[] = [];
 const snapshots = new Map<string, { raw: string; value: ChatThread[] }>();
@@ -206,7 +207,7 @@ export function useChatThreads(options?: {
           });
         }
       } catch (err) {
-        console.error("Failed to load provider chats:", err);
+        logError("Failed to load provider chats:", err);
       } finally {
         if (seq === seqRef.current) inFlightRef.current = false;
         setInitialLoading(false);
@@ -234,7 +235,7 @@ export function useChatThreads(options?: {
       setApiThreads((prev) => mergeThreads(prev, result.items));
       setPaging({ ...current, page: result.page, hasMore: result.hasMore, total: result.total });
     } catch (err) {
-      console.error("Failed to load more chats:", err);
+      logError("Failed to load more chats:", err);
     } finally {
       loadingMoreRef.current = false;
       setLoadingMore(false);
@@ -538,7 +539,7 @@ export function useChatThreads(options?: {
           // Do NOT call crm.refresh() here — the CHAT_MESSAGE socket event
           // already handles appending the message in real-time without an API call.
         } catch (err) {
-          console.error("Failed to send chat message:", err);
+          logError("Failed to send chat message:", err);
           throw err;
         }
         return;

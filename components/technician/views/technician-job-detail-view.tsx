@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Clock3, FilePlus2, Mail, Phone } from "lucide-react";
+import { CheckCircle2, Clock3, FilePlus2, Lock, Mail, Phone } from "lucide-react";
 import { ChangeOrderRequestDialog } from "@/components/contractor/change-order-request-dialog";
 import { RequestStatusPill } from "@/components/contractor/contractor-ui";
 import {
@@ -32,6 +32,7 @@ import { TimeTrackingPanel } from "@/components/time-tracking/time-tracking-pane
 import {
   TechCompleteJobDialog,
   TechCompletionBanner,
+  ClockInFirstNote,
   TechJobTimeLog,
   completionState,
 } from "@/components/technician/tech-job-completion";
@@ -145,6 +146,9 @@ export function TechnicianJobDetailView({ id }: { id: string }) {
   const items = useMemo(() => data?.job.items ?? [], [data]);
   const [changeOpen, setChangeOpen] = useState(false);
   const [completeOpen, setCompleteOpen] = useState(false);
+  // Set on submit to the completion id the page showed then ("" = none): until the refetch brings
+  // the new submission, the page already treats it as pending, so Mark complete can't be pressed twice.
+  const [submittedOver, setSubmittedOver] = useState<string | null>(null);
 
   if (!data) {
     if (!entry || entry.loading) {
@@ -183,7 +187,6 @@ export function TechnicianJobDetailView({ id }: { id: string }) {
   const awaitingMe = fieldOrders.filter((order) => order.requestedByMe && order.acceptance === "pending").length;
   const jobTax = Number(job.tax) || 0;
   const jobTotal = Number(job.total) || undefined;
-  const { canComplete, reason: completeReason } = completionState(job.status, job.completion);
   // Clock-in locks once completion is submitted (pending) or approved; a rejection (re-work) opens it.
   const completionLock =
     job.completion?.status === "pending_pro_approval"
@@ -193,6 +196,24 @@ export function TechnicianJobDetailView({ id }: { id: string }) {
         : "";
   // This job only (the response can include the running session on another record).
   const jobEntries = data.timeEntries.filter((entry) => !entry.job || entry.job.id === job.id);
+  const completion =
+    submittedOver !== null && (job.completion?.id ?? "") === submittedOver
+      ? {
+          id: "submitting",
+          status: "pending_pro_approval",
+          reviewNote: "",
+          submittedAt: new Date().toISOString(),
+          reviewedAt: null,
+        }
+      : job.completion;
+  // Older API without hasClockedIn: this technician's own sessions on the job.
+  const hasClockedIn = job.hasClockedIn ?? jobEntries.length > 0;
+  const {
+    canComplete,
+    needsClockIn,
+    label: completeLabel,
+    reason: completeReason,
+  } = completionState(job.status, completion, hasClockedIn);
 
   const tabs = [
     { id: "summary", label: "Summary" },
@@ -218,10 +239,11 @@ export function TechnicianJobDetailView({ id }: { id: string }) {
               size="sm"
               className="h-8 bg-emerald-600 text-white hover:bg-emerald-700"
               disabled={!canComplete}
+              aria-disabled={!canComplete}
               title={canComplete ? "Send proof photos to the office to close this job" : completeReason}
-              onClick={() => setCompleteOpen(true)}
+              onClick={() => canComplete && setCompleteOpen(true)}
             >
-              <CheckCircle2 className="size-3.5" /> {job.completion?.status === "rejected" ? "Resubmit work" : "Mark complete"}
+              {needsClockIn ? <Lock className="size-3.5" /> : <CheckCircle2 className="size-3.5" />} {completeLabel}
             </Button>
             <TechChatButton side="technician" contextType="job" contextId={job.id} label="Chat with office" className="h-8" />
             <Button size="sm" variant="outline" className="h-8" disabled={closed} onClick={() => setChangeOpen(true)}>
@@ -308,7 +330,7 @@ export function TechnicianJobDetailView({ id }: { id: string }) {
               <div className="space-y-3">
                 {estimate ? (
                   <DetailCard title="Original estimate">
-                    <div className="grid gap-3 sm:grid-cols-4">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
                       <KeyValue label="Estimate #" value={String(estimate.number || "—")} />
                       <KeyValue label="Title" value={String(estimate.title || "—")} />
                       <KeyValue label="Status" value={estimate.status ? <EstimateStatusPill status={String(estimate.status)} /> : "—"} />
@@ -341,12 +363,14 @@ export function TechnicianJobDetailView({ id }: { id: string }) {
           }
           return (
             <div className="space-y-3">
-              <TechCompletionBanner completion={job.completion} />
+              <TechCompletionBanner completion={completion} />
+              {needsClockIn ? <ClockInFirstNote /> : null}
               <ClockControl
                 target={{ kind: "job", id: job.id }}
                 site={{ location, record: { recordType: "job", recordNumber: job.number, customerName: name } }}
                 disabled={closed || Boolean(completionLock)}
                 disabledReason={closed ? `This job is ${job.status}; clocking in is closed.` : completionLock || undefined}
+                history={jobEntries}
               />
               <StageProgressPanel
                 recordKey={job.id}
@@ -355,7 +379,7 @@ export function TechnicianJobDetailView({ id }: { id: string }) {
                 editNote={(noteId, content) => editTechnicianStageNote("job", job.id, noteId, content)}
                 deleteNote={(noteId) => deleteTechnicianStageNote("job", job.id, noteId)}
               />
-              <div className="grid gap-3 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
                 <DetailCard title="Customer">
                   <div className="space-y-2">
                     <p className="text-sm font-semibold">{name}</p>
@@ -375,9 +399,9 @@ export function TechnicianJobDetailView({ id }: { id: string }) {
                   <LocationBlock location={location} record={{ recordType: "job", recordNumber: job.number, customerName: name }} />
                 </DetailCard>
               </div>
-              <div className="grid gap-3 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
                 <DetailCard title="Job information" className="lg:col-span-2">
-                  <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <KeyValue label="Status" value={<JobStatusPill status={job.status} />} />
                     <KeyValue label="Scheduled" value={job.scheduledAt ? formatDate(job.scheduledAt) : "Not scheduled"} />
                     <KeyValue label="Due" value={job.dueAt ? formatDate(job.dueAt) : "—"} />
@@ -444,7 +468,10 @@ export function TechnicianJobDetailView({ id }: { id: string }) {
         job={job}
         open={completeOpen}
         onOpenChange={setCompleteOpen}
-        onSubmitted={() => void dispatch(fetchTechJob(job.id))}
+        onSubmitted={() => {
+          setSubmittedOver(job.completion?.id ?? "");
+          void dispatch(fetchTechJob(job.id));
+        }}
       />
     </div>
   );

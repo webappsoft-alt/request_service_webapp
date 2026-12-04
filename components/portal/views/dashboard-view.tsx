@@ -503,7 +503,7 @@ export function DashboardView() {
         />
 
         {/* Team map + AI call activity: one row on xl screens, stacked below that */}
-        <div className="grid gap-3 xl:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
           {/* Where employees and subcontractors are today (live while on the clock) */}
           <LiveTeamMap />
           {/* What the AI receptionist booked / captured (drafts wait for the Pro to send) */}
@@ -513,7 +513,7 @@ export function DashboardView() {
         <PeriodBar value={period} onChange={setPeriod} />
 
         {/* Pipeline + Incoming */}
-        <div className="grid gap-3 xl:grid-cols-12">
+        <div className="grid grid-cols-1 gap-3 xl:grid-cols-12">
           <DashPanel
             title="Lead pipeline"
             href="/pro/dashboard/requests"
@@ -541,7 +541,7 @@ export function DashboardView() {
                 href="/pro/dashboard/requests"
               />
             </div>
-            <div className="grid gap-4 sm:grid-cols-[auto_1fr] sm:items-center">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-[auto_1fr] sm:items-center">
               <DonutChart
                 rows={leadStatus}
                 total={leadTotal || 1}
@@ -589,7 +589,7 @@ export function DashboardView() {
         </div>
 
         {/* Revenue + Inbox */}
-        <div className="grid gap-3 xl:grid-cols-12">
+        <div className="grid grid-cols-1 gap-3 xl:grid-cols-12">
           <DashPanel
             title="Revenue"
             href="/pro/dashboard/payments"
@@ -702,7 +702,7 @@ export function DashboardView() {
         </div>
 
         {/* Jobs + Schedule */}
-        <div className="grid gap-3 xl:grid-cols-12">
+        <div className="grid grid-cols-1 gap-3 xl:grid-cols-12">
           <DashPanel
             title="Jobs & production"
             href="/pro/dashboard/jobs"
@@ -783,7 +783,7 @@ export function DashboardView() {
         </div>
 
         {/* Money + people row */}
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
           <DashPanel title="Estimates" href="/pro/dashboard/new-estimate" hrefLabel="All">
             <div className="grid grid-cols-2 gap-1">
               <MetricTile
@@ -883,7 +883,7 @@ export function DashboardView() {
         </div>
 
         {/* Work queue */}
-        <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 xl:grid-cols-3">
           <FeedPanel
             title="My day"
             href="/pro/dashboard/tasks"

@@ -157,7 +157,7 @@ export function AiCallActivityCard({
       <div className={cn("min-h-0", besideMap && "xl:relative xl:flex-1")}>
       <div
         className={cn(
-          "grid divide-y divide-input/60 md:grid-cols-3 md:divide-x md:divide-y-0",
+          "grid grid-cols-1 divide-y divide-input/60 md:grid-cols-3 md:divide-x md:divide-y-0",
           besideMap &&
             "xl:absolute xl:inset-0 xl:grid-cols-1 xl:content-start xl:divide-x-0 xl:divide-y xl:overflow-y-auto xl:overscroll-contain",
         )}

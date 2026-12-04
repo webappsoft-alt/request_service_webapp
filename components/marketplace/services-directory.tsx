@@ -1447,7 +1447,7 @@ export function ServicesDirectory({
       />
 
       <section className="bg-[#f5f5f5] py-6 md:py-8">
-        <Container className="grid items-start gap-6 lg:grid-cols-[17.5rem_minmax(0,1fr)] lg:gap-7">
+        <Container className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[17.5rem_minmax(0,1fr)] lg:gap-7">
           <aside
             data-filters-sidebar
             data-lenis-prevent

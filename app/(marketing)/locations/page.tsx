@@ -30,7 +30,7 @@ export default function LocationsHubPage() {
       />
       <Section density="tight">
         <Container>
-          <ul className="grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
             {states.map((state) => (
               <li key={state.slug} className="flex flex-col gap-2">
                 <Link

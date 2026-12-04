@@ -171,7 +171,7 @@ function BotBubble({ message, isLatest, isNewest }: { message: BotMessage; isLat
         <div className="flex max-w-[85%] flex-col gap-1">
           <div
             className={cn(
-              "rounded-2xl rounded-bl-md border bg-card px-3.5 py-2.5 text-[13px] leading-relaxed whitespace-pre-wrap text-card-foreground shadow-sm",
+              "rounded-2xl rounded-bl-md border bg-card px-3.5 py-2.5 text-[13px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] text-card-foreground shadow-sm",
               message.error && "border-destructive/30 bg-destructive/5",
             )}
           >
@@ -296,7 +296,7 @@ function BotBubble({ message, isLatest, isNewest }: { message: BotMessage; isLat
 function UserBubble({ message }: { message: BotMessage }) {
   return (
     <div className="flex flex-col items-end gap-1">
-      <div className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3.5 py-2.5 text-[13px] leading-relaxed whitespace-pre-wrap text-primary-foreground shadow-sm shadow-primary/20">
+      <div className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3.5 py-2.5 text-[13px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] text-primary-foreground shadow-sm shadow-primary/20">
         {message.text}
       </div>
       <span className="pr-1 text-[10px] text-muted-foreground">{timeLabel(message.createdAt)}</span>

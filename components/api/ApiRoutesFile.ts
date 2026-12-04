@@ -2,6 +2,8 @@
 
 export const authApi = {
   login: "auth/login",
+  /** Server sign-out: revokes this session's tokens and closes its live sockets. Body: `{ refreshToken }` */
+  logout: "auth/logout",
   customerRegister: "auth/customer/register",
   providerRegister: "auth/provider/register",
   /** Signup step 0 — is the email free? Sends nothing. */
@@ -126,6 +128,8 @@ export const providerOrdersApi = {
   complete: (id: string) => `provider/orders/${id}/complete`,
   /** PUT provider emergency cancellation */
   cancel: (id: string) => `provider/orders/${id}/cancel`,
+  /** PUT decline the customer's cancellation request (approve = cancel above) */
+  declineCancellation: (id: string) => `provider/orders/${id}/cancellation-request/decline`,
   /** GET crew (employees + contractors) on the order */
   crew: (id: string) => `provider/orders/${id}/crew`,
   /** PUT { employeeIds } — assign / remove employees */

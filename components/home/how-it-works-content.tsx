@@ -137,7 +137,7 @@ export function HowItWorksContent() {
             </Button>
           </div>
 
-          <div className="grid gap-8 lg:grid-cols-2 lg:gap-x-12">
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-2 lg:gap-x-12">
             {[customerSteps.slice(0, 4), customerSteps.slice(4)].map((group, groupIndex) => (
               <ol key={groupIndex} className="relative flex flex-col">
                 <span
@@ -180,7 +180,7 @@ export function HowItWorksContent() {
       {/* Pros — graphic panel, not a 10-step list */}
       <Section tone="muted">
         <Container>
-          <div className="grid overflow-hidden rounded-2xl border border-input bg-card lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+          <div className="grid grid-cols-1 overflow-hidden rounded-2xl border border-input bg-card lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
             <div className="flex flex-col justify-center gap-5 p-6 sm:p-8 lg:p-10">
               <div className="flex flex-col gap-2">
                 <p className="eyebrow text-muted-foreground">For Pros</p>
@@ -240,7 +240,7 @@ export function HowItWorksContent() {
             </p>
           </div>
 
-          <ol className="grid gap-4 md:grid-cols-3">
+          <ol className="grid grid-cols-1 gap-4 md:grid-cols-3">
             {[
               {
                 label: "Estimate",
@@ -279,7 +279,7 @@ export function HowItWorksContent() {
 
       {/* CTA — light surface so it sits apart from the dark footer */}
       <section className="border-t border-border bg-primary/[0.06]">
-        <div className="container-site grid gap-10 py-12 md:grid-cols-2 md:gap-0 md:py-14">
+        <div className="container-site grid grid-cols-1 gap-10 py-12 md:grid-cols-2 md:gap-0 md:py-14">
           <div className="flex flex-col gap-4 md:border-r md:border-border md:pr-10 lg:pr-14">
             <p className="text-xs font-medium tracking-[0.14em] text-primary uppercase">
               Customers

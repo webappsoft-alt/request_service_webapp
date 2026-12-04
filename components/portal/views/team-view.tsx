@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
+import { toastApiError } from "@/components/api/toast-api-error";
 import { PortalDataTable } from "@/components/portal/portal-data-table";
 import { PortalPage } from "@/components/portal/portal-page";
 import { PortalLoginLink } from "@/components/portal/portal-login-link";
@@ -504,7 +505,7 @@ function EmployeeFormDialog({
       reset();
       onOpenChange(false);
     } catch (err) {
-      toast.error(typeof err === "string" ? err : err instanceof Error ? err.message : "Could not save employee.");
+      toastApiError(err, "Could not save employee.");
     } finally {
       setSaving(false);
     }
@@ -529,7 +530,7 @@ function EmployeeFormDialog({
           </DialogDescription>
         </DialogHeader>
         <FieldGroup className="gap-4">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="emp-first">First name</FieldLabel>
               <Input
@@ -607,7 +608,7 @@ function EmployeeFormDialog({
             />
           </Field>
           <PersonAddressFields idPrefix="emp-address" value={address} onChange={setAddress} />
-          <div className="grid gap-4 rounded-md border border-border-soft bg-secondary/40 p-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 rounded-md border border-border-soft bg-secondary/40 p-3 sm:grid-cols-2">
             <p className="text-xs text-muted-foreground sm:col-span-2">
               <span className="font-semibold text-foreground">Technician portal login</span> — optional. They sign in on the
               technician portal to see only their own work and clock in.

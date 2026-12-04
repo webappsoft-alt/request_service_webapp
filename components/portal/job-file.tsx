@@ -151,7 +151,7 @@ export function JobFileChrome({
         ) : null}
       </div>
 
-      <div className="grid gap-x-8 gap-y-3.5 px-1 py-1 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-8 gap-y-3.5 px-1 py-1 sm:grid-cols-2">
         <Detail
           label="Customer"
           value={
@@ -649,7 +649,7 @@ export function JobSummaryTab({
         </section>
       ) : null}
 
-      <div className="grid items-start gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
         <section className="h-auto self-start rounded-md border border-input bg-card">
           <div className="flex items-center justify-between gap-3 rounded-t-md border-b border-input bg-[#f5f5f5] px-4 py-2.5">
             <h3 className="text-sm font-semibold">
@@ -1167,6 +1167,8 @@ export function JobSettingsTab({
         updateJobRecord({
           id: job.id,
           employees,
+          // This save toasts its own error once (e.g. "cannot be in the past").
+          silent: true,
           job: {
             ...job,
             title: next.name.trim() || job.title,
@@ -1269,7 +1271,7 @@ export function JobSettingsTab({
 
   return (
     <>
-    <div className="grid gap-5 lg:grid-cols-[1.4fr_0.9fr]">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.4fr_0.9fr]">
       <div data-job-settings-form className="space-y-4 rounded-md bg-secondary/40 p-4 sm:p-5">
         {hideHeader ? null : (
           <div className="mb-1 flex items-start justify-between gap-3">
@@ -1291,7 +1293,7 @@ export function JobSettingsTab({
             </Button>
           </div>
         )}
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Job name">
             <Input value={draft.name} onChange={(event) => patch({ name: event.target.value })} />
           </Field>

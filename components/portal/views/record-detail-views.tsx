@@ -7,18 +7,18 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   ChevronDown,
   Clock3,
-  Handshake,
-  HardHat,
   Loader2,
   MapPin,
   Pencil,
   Printer,
   Share2,
-  Lock,
+  Plus,
 } from "lucide-react";
 import { RouteLocationMapDialog } from "@/components/portal/route-location-map-dialog";
 import { defaultAddressFirst, locationCoords, locationText } from "@/components/portal/location-cell";
 import { toast } from "sonner";
+import { Checkbox } from "@/components/ui/checkbox";
+import { showApiErrorToast } from "@/components/api/apiFuntions";
 import { ArchiveBadge, ConfirmArchiveDialog } from "@/components/portal/archive-control";
 import {
   NotesPanel,
@@ -130,6 +130,7 @@ import {
   upsertJobItem,
 } from "@/store/jobsSlice";
 import { JobTechnicianCrew } from "@/components/portal/job-technician-crew";
+import { CrewMemberCard } from "@/components/portal/crew-member-card";
 import {
   estimateAsJob,
   filledWorkLines,
@@ -154,6 +155,7 @@ import {
   resolveCrmObjectId,
   isLocalInvoicePortalKey,
   sendInvoice as sendInvoiceApi,
+  setInvoiceWarrantyVisit,
   updateEstimate as updateEstimateApi,
   updateEstimateArchive as updateEstimateArchiveApi,
   updateEstimateSiteVisit,
@@ -747,11 +749,8 @@ export function EstimateDetailView({ id }: { id: string }) {
         `${created.number} created from ${quote.number}. This estimate stays an estimate.`,
       );
     } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Could not convert this estimate.",
-      );
+      // Server message (e.g. 409 "already converted"), not axios's "Request failed with status code".
+      showApiErrorToast(error, "Could not convert this estimate.");
     } finally {
       setConverting(false);
     }
@@ -894,13 +893,7 @@ export function EstimateDetailView({ id }: { id: string }) {
       toast.success(`${draft.number} drafted from ${quote.number}.`);
       router.push(`/pro/dashboard/invoices/${draft.id}`);
     } catch (error) {
-      toast.error(
-        typeof error === "string"
-          ? error
-          : error instanceof Error
-            ? error.message
-            : "Could not convert this estimate to an invoice.",
-      );
+      showApiErrorToast(error, "Could not convert this estimate to an invoice.");
     } finally {
       setConverting(false);
     }
@@ -2008,6 +2001,8 @@ export function JobDetailView({ id }: { id: string }) {
   const records = usePortalRecords();
   const settings = useJobSettings(id);
   const [assignOpen, setAssignOpen] = useState(false);
+  /** Header "Add technician" with a lead already assigned: opens the crew card's add dialog. */
+  const [addTechOpen, setAddTechOpen] = useState(false);
   // Crew clocked in now → Assign / Change / Remove wait until they check out (same as fixed orders).
   const crewOnClock = useJobCrewOnClock(id);
   useEffect(() => {
@@ -2564,7 +2559,7 @@ export function JobDetailView({ id }: { id: string }) {
   const extraTechLocks = Object.fromEntries(
     crewOnClock.filter((row) => row.type === "technician").map((row) => [row.id, onClockHintFor(crewOnClock, row.id) || ""]),
   );
-  const jobContractorRows = job.crewContractors || [];
+  // Previous: jobContractorRows (header said "Assign contractor" when none) — the header always says "Add contractor" now.
   const relatedPayments = invoice
     ? records
         .mergePayments(payments)
@@ -2762,19 +2757,23 @@ export function JobDetailView({ id }: { id: string }) {
                   className="h-8 gap-1.5"
                   onClick={() => setContractorOpen(true)}
                 >
-                  <Handshake className="size-3.5 text-primary" />
-                  {jobContractorRows.length ? "Add contractor" : "Assign contractor"}
+                  <Plus className="size-3.5 text-primary" />
+                  {/* A job takes several contractors: always adds one (previous: "Assign contractor" when none). */}
+                  Add contractor
                 </Button>
+                {/* A job takes several technicians: with a lead already, this adds one more (same dialog as
+                    the card's "Add technician") — previous: "Change technician", which replaced the lead.
+                    Change / Remove for the lead stay on the card. */}
                 <Button
                   size="sm"
                   variant="outline"
                   className="h-8 gap-1.5"
-                  disabled={Boolean(leadClockHint)}
-                  title={leadClockHint}
-                  onClick={() => setAssignOpen(true)}
+                  disabled={!(technician && resolvedEmployeeId) && Boolean(leadClockHint)}
+                  title={technician && resolvedEmployeeId ? undefined : leadClockHint}
+                  onClick={() => (technician && resolvedEmployeeId ? setAddTechOpen(true) : setAssignOpen(true))}
                 >
-                  <HardHat className="size-3.5 text-primary" />
-                  {technician ? "Change technician" : "Assign technician"}
+                  <Plus className="size-3.5 text-primary" />
+                  Add technician
                 </Button>
               </>
             )}
@@ -2830,109 +2829,65 @@ export function JobDetailView({ id }: { id: string }) {
             case "summary":
               return (
                 <div className="space-y-4">
-                  {/* Only once a technician is assigned — "Assign technician" is in the header. */}
+                  {/* Every technician as a card (lead first), then every contractor — same cards as the estimate
+                      and fixed-service order (client). Previous: lead card + name chips for the others. */}
                   {technician ? (
-                    <div
-                      className={
-                        technician
-                          ? "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/15 bg-gradient-to-r from-primary/[0.07] via-primary/[0.03] to-transparent px-4 py-3 shadow-xs"
-                          : "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-input bg-muted/30 px-4 py-3"
-                      }
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span
-                          className={
-                            technician
-                              ? "flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground"
-                              : "flex size-10 shrink-0 items-center justify-center rounded-full border border-dashed border-input bg-background text-muted-foreground"
-                          }
-                          aria-hidden
-                        >
-                          {technician ? (
-                            technician
-                              .split(/\s+/)
-                              .filter(Boolean)
-                              .slice(0, 2)
-                              .map((part) => part[0]?.toUpperCase())
-                              .join("")
-                          ) : (
-                            <HardHat className="size-4" />
-                          )}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
-                            Assigned technician
-                          </p>
-                          <p className="mt-0.5 truncate text-sm font-semibold text-foreground">
-                            {technician || "Unassigned"}
-                          </p>
-                          {start ? (
+                    <div className="space-y-2" aria-label="Job crew">
+                      <CrewMemberCard
+                        kind="technician"
+                        badge="Lead technician"
+                        name={technician}
+                        href={resolvedEmployeeId ? `/pro/dashboard/team/${resolvedEmployeeId}` : undefined}
+                        trade={
+                          (resolvedEmployeeId &&
+                            (employees.find((item) => item.id === resolvedEmployeeId)?.trade ||
+                              job.assignedEmployeeTrades?.[resolvedEmployeeId])) ||
+                          undefined
+                        }
+                        details={
+                          start ? (
                             <p className="mt-0.5 text-xs text-muted-foreground">
                               Scheduled {formatDate(start)}
                               {due && due !== start ? ` → ${formatDate(due)}` : ""}
                             </p>
-                          ) : null}
-                        </div>
-                      </div>
-                      {/* Phones: equal-width Chat / Change / Remove; the lock reason shows as text (no tooltips on touch). */}
-                      <div className="grid w-full auto-cols-fr grid-flow-col items-center gap-2 *:w-full sm:flex sm:w-auto sm:flex-wrap sm:*:w-auto">
-                        {technician && resolvedEmployeeId ? (
-                          <TechChatButton
-                            side="provider"
-                            contextType="job"
-                            contextId={job.id}
-                            employeeId={resolvedEmployeeId}
-                            label="Chat"
-                            variant="default"
-                            className="h-8"
-                          />
-                        ) : null}
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-8 bg-background"
-                          disabled={crewLocked}
-                          title={crewHint}
-                          onClick={() => setAssignOpen(true)}
-                        >
-                          {technician ? "Change" : "Assign"}
-                        </Button>
-                        {technician ? (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-8 border-destructive/30 bg-background text-destructive hover:bg-destructive/10 hover:text-destructive"
-                            disabled={removingAssignee || crewLocked}
-                            title={crewHint}
-                            onClick={() => void removeJobAssignee()}
-                          >
-                            {removingAssignee ? "Removing…" : "Remove"}
-                          </Button>
-                        ) : null}
-                      </div>
-                      {crewLocked && crewHint ? (
-                        <p className="flex basis-full items-center gap-1.5 text-xs text-muted-foreground sm:hidden">
-                          <Lock className="size-3.5 shrink-0" aria-hidden />
-                          {crewHint}
-                        </p>
-                      ) : null}
+                          ) : null
+                        }
+                        chat={
+                          resolvedEmployeeId ? (
+                            <TechChatButton
+                              side="provider"
+                              contextType="job"
+                              contextId={job.id}
+                              employeeId={resolvedEmployeeId}
+                              label="Chat"
+                              variant="default"
+                              className="h-8"
+                            />
+                          ) : null
+                        }
+                        disabled={crewLocked}
+                        lockHint={crewHint}
+                        removing={removingAssignee}
+                        onChange={() => setAssignOpen(true)}
+                        onRemove={() => void removeJobAssignee()}
+                      />
                       {resolvedEmployeeId ? (
-                        <div className="basis-full">
-                          <JobTechnicianCrew
-                            job={job}
-                            leadId={resolvedEmployeeId}
-                            employees={employees}
-                            locked={jobClosed}
-                            lockedHint={closedHint}
-                            lockedIds={extraTechLocks}
-                            onChanged={() => {
-                              if (crm.ready) void crm.refresh({ silent: true });
-                            }}
-                          />
-                        </div>
+                        <JobTechnicianCrew
+                          job={job}
+                          leadId={resolvedEmployeeId}
+                          employees={employees}
+                          locked={jobClosed}
+                          lockedHint={closedHint}
+                          lockedIds={extraTechLocks}
+                          addOpen={addTechOpen}
+                          onAddOpenChange={setAddTechOpen}
+                          onChanged={() => {
+                            if (crm.ready) void crm.refresh({ silent: true });
+                          }}
+                        />
                       ) : null}
                     </div>
-                    ) : null}
+                  ) : null}
                   <JobContractorsCard job={job} onChanged={reloadJobContractors} locked={jobClosed} onClock={crewOnClock} />
                   <JobSummaryTab
                     job={job}
@@ -3442,6 +3397,7 @@ export function InvoiceDetailView({ id }: { id: string }) {
     return fromInvoice || fromEstimate || fromRequest || "Customer";
   })();
   const [sending, setSending] = useState(false);
+  const [savingWarranty, setSavingWarranty] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [resolvingStale, setResolvingStale] = useState(false);
   const [reminderOpen, setReminderOpen] = useState(false);
@@ -3824,6 +3780,34 @@ export function InvoiceDetailView({ id }: { id: string }) {
             <Printer className="size-3.5" />
             Print / PDF
           </Button>
+          {/* $0 draft: only sendable as a warranty / no-charge visit (server rule). */}
+          {useApi && invoice.status === "draft" && !archived && !(Number(invoice.total) > 0) ? (
+            <label className="flex h-8 items-center gap-2 rounded-md border border-border-soft px-2.5 text-xs font-medium">
+              <Checkbox
+                checked={Boolean(invoice.isWarrantyVisit)}
+                disabled={savingWarranty}
+                onCheckedChange={(checked) => {
+                  void (async () => {
+                    setSavingWarranty(true);
+                    try {
+                      await setInvoiceWarrantyVisit(invoice.id, checked === true);
+                      await dispatch(fetchInvoiceDetail(invoice.id));
+                      toast.success(
+                        checked === true
+                          ? "Marked as a warranty / no-charge visit."
+                          : "No longer a warranty visit.",
+                      );
+                    } catch (error) {
+                      showApiErrorToast(error, "Could not update this invoice.");
+                    } finally {
+                      setSavingWarranty(false);
+                    }
+                  })();
+                }}
+              />
+              Warranty / no-charge visit
+            </label>
+          ) : null}
           <Button
             size="sm"
             variant="outline"

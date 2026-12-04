@@ -25,7 +25,9 @@ function dateOnly(value?: string | null) {
 
 function toCalendarEvent(row: TechScheduleRow, employeeId: string): PortalCalendarEvent {
   const kind = KINDS.has(row.kind as PortalEventKind) ? (row.kind as PortalEventKind) : "job";
-  const recordId = row.recordId || row.record?.id || "";
+  // A site visit's recordId is its opportunity, not an estimate: use the estimate the API attached.
+  // Previous: opened /estimates/<opportunity id> → "This estimate isn't assigned to you".
+  const recordId = kind === "visit" ? row.record?.id || "" : row.recordId || row.record?.id || "";
   const href =
     kind === "job" && recordId
       ? technicianPaths.job(recordId)

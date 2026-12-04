@@ -295,7 +295,7 @@ export function RouteLocationMapDialog({
           ) : null}
 
           {/* Route details banner */}
-          <div className="mt-3 grid gap-2.5 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-[1fr_auto_1fr_auto] sm:items-center dark:border-slate-700 dark:bg-slate-800">
+          <div className="mt-3 grid grid-cols-1 gap-2.5 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-[1fr_auto_1fr_auto] sm:items-center dark:border-slate-700 dark:bg-slate-800">
             {/* Origin */}
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">

@@ -1712,6 +1712,17 @@ export function mapJob(raw: unknown): Job | null {
     // Technicians only — contractors live in crewContractors (an id here would be sent back as an employee).
     assignedEmployeeId: mapAssignedEmployeeId(record.assignedEmployees) || undefined,
     assignedEmployeeIds: asArray(record.assignedEmployees).map((entry) => crmIdOf(entry)).filter(Boolean),
+    assignedEmployeeNames: Object.fromEntries(
+      asArray(record.assignedEmployees)
+        .map((entry) => [crmIdOf(entry), displayNameFromRecord(entry)] as const)
+        .filter(([id, name]) => Boolean(id && name)),
+    ),
+    // Trade per technician for the crew cards (populated crew carries it).
+    assignedEmployeeTrades: Object.fromEntries(
+      asArray(record.assignedEmployees)
+        .map((entry) => [crmIdOf(entry), typeof entry === "object" && entry ? String((entry as { trade?: unknown }).trade || "").trim() : ""] as const)
+        .filter(([id, trade]) => Boolean(id && trade)),
+    ),
     crewContractors: mapJobContractors(record),
     scheduledAt: toIsoString(record.scheduledAt) || undefined,
     dueAt: toIsoString(record.dueAt) || undefined,
@@ -1819,6 +1830,7 @@ export function mapInvoice(raw: unknown): Invoice | null {
     changeOrderId: crmIdOf(record.changeOrderId) || undefined,
     changeOrderNumber: trimmed(record.changeOrderNumber) || undefined,
     changeOrderTitle: trimmed(record.changeOrderTitle) || undefined,
+    isWarrantyVisit: record.isWarrantyVisit === true,
     status:
       trimmed(record.status) === "sent" ||
       trimmed(record.status) === "partially_paid" ||

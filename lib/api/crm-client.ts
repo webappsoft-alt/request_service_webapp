@@ -752,6 +752,7 @@ function invoicePayload(invoice: Invoice | Partial<Invoice>) {
   if (invoice.items !== undefined) payload.items = invoiceItemsToApi(invoice.items);
   if (invoice.discount !== undefined) payload.discount = invoice.discount;
   if (invoice.isArchived !== undefined) payload.isArchived = Boolean(invoice.isArchived);
+  if (invoice.isWarrantyVisit !== undefined) payload.isWarrantyVisit = Boolean(invoice.isWarrantyVisit);
   if (invoice.attachments !== undefined) {
     payload.attachments = estimateAttachmentsToApi(invoice.attachments as unknown[]);
   }
@@ -1895,7 +1896,8 @@ export async function convertEstimateToJob(
           dueAt: extras.dueAt,
         }
       : undefined,
-    { silent: false },
+    // Callers toast the error once in their catch (e.g. the 409 "already converted").
+    { silent: true },
   );
   return mapCrmEntity(response, mapJob);
 }
@@ -2117,11 +2119,20 @@ export async function createJob(job: Job, employees: PortalEmployee[]) {
   return mapCrmEntity(response, mapJob);
 }
 
-export async function updateJob(id: string, job: Job, employees: PortalEmployee[]) {
+export async function updateJob(
+  id: string,
+  job: Job,
+  employees: PortalEmployee[],
+  options: { silent?: boolean } = {},
+) {
   // Settings / general updates must not wipe attachments — use updateJobAttachments.
   const payload = jobPayload(job, employees) as Record<string, unknown>;
   delete payload.attachments;
-  const response = await putData(providerCrmApi.job(id), payload);
+  const response = await putData(
+    providerCrmApi.job(id),
+    payload,
+    options.silent ? { silent: true } : undefined,
+  );
   return mapCrmEntity(response, mapJob);
 }
 
@@ -2382,9 +2393,30 @@ function requireInvoiceId(id: string) {
   return resolveCrmObjectId(raw) || raw;
 }
 
-export async function updateInvoice(id: string, invoice: Invoice | Partial<Invoice>) {
+export async function updateInvoice(
+  id: string,
+  invoice: Invoice | Partial<Invoice>,
+  options: { silent?: boolean } = {},
+) {
   const invoiceRef = requireInvoiceId(id);
-  const response = await putData(providerCrmApi.invoice(invoiceRef), invoicePayload(invoice));
+  const response = await putData(
+    providerCrmApi.invoice(invoiceRef),
+    invoicePayload(invoice),
+    options.silent ? { silent: true } : undefined,
+  );
+  invalidateGetCache(providerCrmApi.invoices);
+  invalidateGetCache(providerCrmApi.invoice(invoiceRef));
+  return mapCrmEntity(response, mapInvoice);
+}
+
+/** Warranty / no-charge visit flag only (a $0 invoice can then be sent). The caller shows the toast. */
+export async function setInvoiceWarrantyVisit(id: string, isWarrantyVisit: boolean) {
+  const invoiceRef = requireInvoiceId(id);
+  const response = await putData(
+    providerCrmApi.invoice(invoiceRef),
+    { isWarrantyVisit },
+    { silent: true },
+  );
   invalidateGetCache(providerCrmApi.invoices);
   invalidateGetCache(providerCrmApi.invoice(invoiceRef));
   return mapCrmEntity(response, mapInvoice);
@@ -2419,7 +2451,8 @@ export async function updateInvoiceAttachments(
 
 export async function sendInvoice(id: string) {
   const invoiceRef = requireInvoiceId(id);
-  const response = await postData(providerCrmApi.invoiceSend(invoiceRef), undefined, { silent: false });
+  // Silent: the Send buttons show the one toast (e.g. the $0 / warranty rule).
+  const response = await postData(providerCrmApi.invoiceSend(invoiceRef), undefined, { silent: true });
   invalidateGetCache(providerCrmApi.invoices);
   invalidateGetCache(providerCrmApi.invoice(invoiceRef));
   const data =
@@ -3396,7 +3429,8 @@ export async function updateSchedule(id: string, schedule: Partial<CrmScheduleAs
   if (schedule.employeeId !== undefined) payload.employeeId = schedule.employeeId || null;
   if (schedule.contractorId !== undefined) payload.contractorId = schedule.contractorId || null;
   if (schedule.status !== undefined) payload.status = schedule.status;
-  const response = await putData(providerCrmApi.scheduleItem(id), payload, { silent: false });
+  // Silent like assignSchedule: every caller toasts the error once (e.g. "cannot be in the past").
+  const response = await putData(providerCrmApi.scheduleItem(id), payload, { silent: true });
   return mapCrmEntity(response, mapScheduleEvent);
 }
 

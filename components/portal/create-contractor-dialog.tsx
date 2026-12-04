@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { FileText, KeyRound, Loader2, Paperclip, Upload, X } from "lucide-react";
 import { toast } from "sonner";
+import { toastApiError } from "@/components/api/toast-api-error";
 import { extractUploadedUrl, uploadAnyFile } from "@/components/api/uploadFile";
 import { AuthPhoneInput } from "@/components/auth/auth-phone-input";
 import { PasswordInput } from "@/components/auth/password-input";
@@ -301,7 +302,7 @@ function ContractorForm({
       }
       onOpenChange(false);
     } catch (err) {
-      toast.error(typeof err === "string" ? err : "Could not save contractor.");
+      toastApiError(err, "Could not save contractor.");
     } finally {
       setSaving(false);
     }
@@ -344,7 +345,7 @@ function ContractorForm({
           {touched && errors.company ? <FieldError>{errors.company}</FieldError> : null}
         </Field>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field>
             <FieldLabel htmlFor="con-contact">Contact person</FieldLabel>
             <Input id="con-contact" value={contact} onChange={(event) => setContact(event.target.value)} placeholder="Alex Rivera" />
@@ -364,7 +365,7 @@ function ContractorForm({
           </Field>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field data-invalid={touched && errors.email ? true : undefined}>
             <FieldLabel htmlFor="con-email">Email</FieldLabel>
             <Input
@@ -439,7 +440,7 @@ function ContractorForm({
         />
 
         {useApi ? (
-          <div className="grid gap-4 rounded-md border border-border-soft bg-secondary/40 p-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 rounded-md border border-border-soft bg-secondary/40 p-3 sm:grid-cols-2">
             <div className="flex items-start justify-between gap-2 sm:col-span-2">
               <p className="text-xs text-muted-foreground">
                 <span className="font-semibold text-foreground">Contractor Portal Login</span> — Optional. They sign in to

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { toastApiError } from "@/components/api/toast-api-error";
 import { AuthPhoneInput } from "@/components/auth/auth-phone-input";
 import { CityStateZipFields } from "@/components/shared/city-state-zip-fields";
 import { normalizeUsStateCode } from "@/lib/data/us-states";
@@ -244,7 +245,7 @@ export function CreateCustomerDialog({
         onSaved?.(updated);
         onOpenChange(false);
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not update this customer.");
+        toastApiError(error, "Could not update this customer.");
       } finally {
         setSaving(false);
       }
@@ -319,9 +320,7 @@ export function CreateCustomerDialog({
       onSaved?.(saved);
       onOpenChange(false);
     } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Could not create this customer.",
-      );
+      toastApiError(error, "Could not create this customer.");
     } finally {
       setSaving(false);
     }
@@ -376,7 +375,7 @@ export function CreateCustomerDialog({
               />
             </Field>
           ) : null}
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="cust-first">First name</FieldLabel>
               <Input
@@ -396,7 +395,7 @@ export function CreateCustomerDialog({
               />
             </Field>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="cust-email">Email</FieldLabel>
               <Input
@@ -417,7 +416,7 @@ export function CreateCustomerDialog({
               />
             </Field>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="cust-type">Customer type</FieldLabel>
               <Select
@@ -464,7 +463,7 @@ export function CreateCustomerDialog({
             </Field>
           </div>
           {entityKind === "company" ? (
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field>
                 <FieldLabel htmlFor="cust-ein">EIN</FieldLabel>
                 <Input
@@ -794,7 +793,7 @@ export function CreateVendorDialog({
       reset();
       onOpenChange(false);
     } catch (err) {
-      toast.error(typeof err === "string" ? err : "Could not save vendor.");
+      toastApiError(err, "Could not save vendor.");
     } finally {
       setSaving(false);
     }
@@ -1167,7 +1166,7 @@ export function CreateReminderDialog({
           </DialogDescription>
         </DialogHeader>
         <FieldGroup className="gap-4">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="rem-kind">Link to type</FieldLabel>
               <Select
@@ -1252,7 +1251,7 @@ export function CreateReminderDialog({
               placeholder="Call back after the site visit or check status…"
             />
           </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field>
               <FieldLabel>Assigned</FieldLabel>
               <PaginatedEntitySelect
@@ -1587,7 +1586,7 @@ export function CreateTaskDialog({
           </DialogDescription>
         </DialogHeader>
         <FieldGroup className="gap-4">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="task-kind">Link to type</FieldLabel>
               <Select
@@ -1662,7 +1661,7 @@ export function CreateTaskDialog({
               placeholder="What needs to be done and by when…"
             />
           </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field>
               <FieldLabel>Assigned</FieldLabel>
               <PaginatedEntitySelect
@@ -1710,7 +1709,7 @@ export function CreateTaskDialog({
               </Select>
             </Field>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="task-status">Status</FieldLabel>
               <Select
@@ -1749,7 +1748,7 @@ export function CreateTaskDialog({
               />
             </Field>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="hidden sm:block" />
             <Field>
               <FieldLabel htmlFor="task-due-time">

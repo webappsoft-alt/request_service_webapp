@@ -247,12 +247,36 @@ export interface CustomerOrdersListResult {
 }
 
 /** Detail shape from `GET /api/orders/:id` (populated fields when API returns them). */
+/** A customer's cancel after dispatch, decided by the Pro (approve = cancel, or decline). */
+export interface OrderCancellationRequest {
+  status: "pending" | "approved" | "declined";
+  reason: string;
+  requestedAt?: string;
+  decisionNote?: string;
+}
+
+/** API → OrderCancellationRequest (null when there is none). */
+export function parseCancellationRequest(raw: unknown): OrderCancellationRequest | null {
+  if (!raw || typeof raw !== "object") return null;
+  const row = raw as Record<string, unknown>;
+  const status = String(row.status || "");
+  if (status !== "pending" && status !== "approved" && status !== "declined") return null;
+  return {
+    status,
+    reason: typeof row.reason === "string" ? row.reason : "",
+    requestedAt: typeof row.requestedAt === "string" ? row.requestedAt : undefined,
+    decisionNote: typeof row.decisionNote === "string" ? row.decisionNote : undefined,
+  };
+}
+
 export interface CustomerOrderDetail {
   id: string;
   /** Shown status — follows the invoice like a job: "INVOICED" once sent, "PAID" once paid (else = status). */
   displayStatus?: string;
   /** Fixed order invoice once the Pro sent it — pay it, then sign off. */
   orderInvoice?: import("./provider-order").OrderInvoiceSummary | null;
+  /** Customer asked to cancel after the crew was dispatched: waiting for / answered by the Pro. */
+  cancellationRequest?: OrderCancellationRequest | null;
   /** Pro jobs: the estimate's project stages and the updates shared with the customer. */
   projectStages?: ProjectStage[];
   projectUpdates?: ProjectUpdate[];

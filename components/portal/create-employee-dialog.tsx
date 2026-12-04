@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { toastApiError } from "@/components/api/toast-api-error";
 import { AuthPhoneInput } from "@/components/auth/auth-phone-input";
 import { PasswordInput } from "@/components/auth/password-input";
 import { Button } from "@/components/ui/button";
@@ -144,13 +145,7 @@ export function CreateEmployeeDialog({
       reset();
       onOpenChange(false);
     } catch (err) {
-      toast.error(
-        typeof err === "string"
-          ? err
-          : err instanceof Error
-            ? err.message
-            : "Could not create technician.",
-      );
+      toastApiError(err, "Could not create technician.");
     } finally {
       setSaving(false);
     }
@@ -171,7 +166,7 @@ export function CreateEmployeeDialog({
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 py-1">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="create-emp-first">First name</Label>
               <Input
@@ -254,7 +249,7 @@ export function CreateEmployeeDialog({
                 Optional. They sign in at /technical/login with this username to see only their own jobs, schedule, and time.
               </p>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="create-emp-username">Username</Label>
                 <Input

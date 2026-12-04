@@ -20,7 +20,7 @@ const feed = [
 export function ProJobs() {
   return (
     <Section id="jobs" density="tight" className="scroll-mt-24">
-      <Container className="grid items-center gap-10 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:gap-16">
+      <Container className="grid grid-cols-1 items-center gap-10 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:gap-16">
         <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-3">
             <p className="eyebrow text-primary">Get the work</p>
@@ -33,7 +33,7 @@ export function ProJobs() {
             </p>
           </div>
 
-          <dl className="grid gap-5 border-t pt-6 sm:grid-cols-3">
+          <dl className="grid grid-cols-1 gap-5 border-t pt-6 sm:grid-cols-3">
             {stats.map((stat) => (
               <div key={stat.label} className="flex flex-col gap-1">
                 <dt className="font-mono text-2xl tracking-tight text-primary">{stat.value}</dt>

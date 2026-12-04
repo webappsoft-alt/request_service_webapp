@@ -206,7 +206,7 @@ export default async function KitchenBathDesignPage() {
           />
           <div className="absolute inset-x-0 bottom-0 -z-10 h-32 bg-linear-to-t from-[rgba(4,26,54,0.55)] to-transparent" aria-hidden="true" />
 
-          <Container className="grid gap-10 pt-6 pb-12 md:pt-8 md:pb-14 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:items-center lg:gap-16 lg:py-16 xl:py-20">
+          <Container className="grid grid-cols-1 gap-10 pt-6 pb-12 md:pt-8 md:pb-14 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:items-center lg:gap-16 lg:py-16 xl:py-20">
             <div className="enter-stagger flex flex-col items-start gap-4 text-white">
               <nav aria-label="Breadcrumb">
                 <ol className="flex items-center gap-2 text-[13px] text-white/60">
@@ -349,7 +349,7 @@ export default async function KitchenBathDesignPage() {
               body="No measuring, no design software. Your room's walls and windows stay where they are; only the finishes change."
             />
 
-            <div className="grid gap-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-start lg:gap-14">
+            <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-start lg:gap-14">
               <ol className="flex flex-col pt-1" data-stagger>
                 {HOW_IT_WORKS.map(({ icon: Icon, title, body, status }, index) => {
                   const last = index === HOW_IT_WORKS.length - 1;
@@ -444,7 +444,7 @@ export default async function KitchenBathDesignPage() {
 
         {/* 6. FAQ (admin panel → FAQs, Domain / Category "kitchen-bath-design", audience Customer) */}
         <Section>
-          <Container className="grid items-start gap-12 lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)] lg:gap-20">
+          <Container className="grid grid-cols-1 items-start gap-12 lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)] lg:gap-20">
             <div className="flex flex-col gap-5 lg:sticky lg:top-28">
               <p className="eyebrow text-primary">FAQ</p>
               <h2 className="text-3xl font-semibold tracking-tight md:text-[2.5rem] md:leading-[1.1]">

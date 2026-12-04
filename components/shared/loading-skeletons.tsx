@@ -205,7 +205,7 @@ export function ServiceDetailSkeleton({ className }: { className?: string }) {
           </div>
         </nav>
 
-        <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(18rem,22rem)] lg:gap-12">
+        <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(18rem,22rem)] lg:gap-12">
           <div className="flex flex-col gap-6">
             <div className="overflow-hidden rounded-2xl border border-input bg-card">
               <Skeleton className="aspect-[16/10] w-full rounded-none" />
@@ -227,7 +227,7 @@ export function ServiceDetailSkeleton({ className }: { className?: string }) {
 
             <div className="flex flex-col gap-3">
               <Skeleton className="h-6 w-56" />
-              <div className="grid gap-2.5 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {Array.from({ length: 4 }, (_, i) => (
                   <div key={`svc-point-${i}`} className="flex items-start gap-2.5">
                     <Skeleton className="mt-0.5 size-4 shrink-0 rounded-full" />
@@ -284,7 +284,7 @@ export function ProfessionalDetailSkeleton({ className }: { className?: string }
             </div>
           </nav>
 
-          <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_26rem]">
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_26rem]">
             <div className="flex flex-col gap-8">
               <div className="overflow-hidden rounded-xl border border-input bg-card">
                 <Skeleton className="h-[min(22rem,50svh)] w-full rounded-none md:h-[min(28rem,48svh)] lg:h-[min(32rem,46svh)]" />
@@ -320,7 +320,7 @@ export function ProfessionalDetailSkeleton({ className }: { className?: string }
 
               <section className="flex flex-col gap-3">
                 <Skeleton className="h-7 w-28" />
-                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                   {Array.from({ length: 3 }, (_, i) => (
                     <ProjectCardSkeleton key={`project-sk-${i}`} />
                   ))}
@@ -691,7 +691,7 @@ export function ServicesDirectorySkeleton({
       </div>
 
       <section className="bg-[#f5f5f5] py-6 md:py-8">
-        <Container className="grid items-start gap-6 lg:grid-cols-[17.5rem_minmax(0,1fr)] lg:gap-7">
+        <Container className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[17.5rem_minmax(0,1fr)] lg:gap-7">
           <aside className="max-lg:hidden sticky top-24 self-start rounded-xl border bg-card p-5 shadow-sm">
             <div className="flex items-center justify-between gap-3 border-b pb-3.5">
               <Skeleton className="h-5 w-20" />

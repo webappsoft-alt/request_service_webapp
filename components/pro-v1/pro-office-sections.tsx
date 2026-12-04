@@ -146,7 +146,7 @@ export function ProTeamTimeSection() {
     <Section id="team" className="relative scroll-mt-24 bg-muted/50">
       <Container className="relative flex flex-col gap-8">
         {/* Heading row */}
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-end lg:gap-14">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-end lg:gap-14">
           <div className="flex flex-col gap-3">
             <p className="inline-flex w-fit items-center gap-2 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
               <Users className="size-3.5" aria-hidden="true" />
@@ -171,8 +171,8 @@ export function ProTeamTimeSection() {
           </div>
         </div>
 
-        <div className="grid items-center gap-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-10">
-          <ul className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-10">
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {TEAM_POINTS.map((item) => {
               const Icon = item.icon;
               return (

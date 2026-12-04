@@ -426,7 +426,7 @@ export function DetailsStep({
         </button>
       </div>
 
-      <div className="grid gap-3.5 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
         {/* Placeholders added (previously the fields were empty boxes). */}
         {field("name", "Name", { autoComplete: "name", maxLength: 80, placeholder: "e.g. Jane Smith" })}
         {field("zip", "ZIP Code", { autoComplete: "postal-code", inputMode: "numeric", maxLength: 10, placeholder: "e.g. 80202" })}

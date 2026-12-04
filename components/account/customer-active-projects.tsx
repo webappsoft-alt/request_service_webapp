@@ -80,7 +80,7 @@ export function CustomerActiveProjectCards({ estimates, className }: { estimates
         </Link>
       </div>
       {active.length ? (
-        <div className="grid gap-3 p-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2">
           {active.slice(0, 4).map((estimate) => {
             const stages = estimate.stages || [];
             const stage = currentStage(stages);

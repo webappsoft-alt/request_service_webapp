@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { postData, showApiErrorToast } from "@/components/api/apiFuntions";
-import { showLoginErrorToast } from "@/lib/login-portal-hint";
+import { acceptPortalLogin, showLoginErrorToast } from "@/lib/login-portal-hint";
 import { authApi } from "@/components/api/ApiRoutesFile";
 import { PasswordInput } from "@/components/auth/password-input";
 import { Button } from "@/components/ui/button";
@@ -79,6 +79,8 @@ export function TechnicianLoginView() {
         showApiErrorToast("Login succeeded but session data was incomplete.");
         return;
       }
+      // Safety net: never store a session of another account type on this page.
+      if (!acceptPortalLogin(credentials.user?.role, "technician", (href) => router.push(href))) return;
       dispatch(setCredentials(credentials));
       toast.success("Signed in to your technician portal.");
       router.replace(technicianPaths.dashboard);
@@ -91,7 +93,7 @@ export function TechnicianLoginView() {
   }
 
   return (
-    <div className="technician-theme grid min-h-svh bg-[var(--tech-bg)] lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
+    <div className="technician-theme grid grid-cols-1 min-h-svh bg-[var(--tech-bg)] lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
       {/* Showcase panel */}
       <aside className="relative hidden overflow-hidden bg-gradient-to-br from-[var(--tech-sidebar)] via-[var(--tech-sidebar-2)] to-[#07071a] lg:flex lg:flex-col lg:justify-between lg:p-12">
         <div
@@ -116,7 +118,7 @@ export function TechnicianLoginView() {
               Built for the field team of companies on Request Service.
             </p>
           </div>
-          <ul className="grid max-w-lg gap-4 sm:grid-cols-3">
+          <ul className="grid grid-cols-1 max-w-lg gap-4 sm:grid-cols-3">
             {FEATURES.map(({ icon: Icon, title, text }) => (
               <li key={title} className="flex flex-col gap-2">
                 <span className="flex size-9 items-center justify-center rounded-lg bg-white/[0.08] text-[var(--tech-sidebar-accent)]">

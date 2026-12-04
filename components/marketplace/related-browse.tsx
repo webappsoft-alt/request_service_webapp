@@ -95,7 +95,7 @@ export function RelatedBrowse({
               {category ? `Related to ${category.name}` : "Related categories"}
             </h2>
           </div>
-          <ul data-stagger className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <ul data-stagger className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {relatedCategories.map((item) => {
               const Icon = serviceIcons[item.slug];
               return (

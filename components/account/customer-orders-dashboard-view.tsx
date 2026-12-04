@@ -54,7 +54,7 @@ const STATUS_FILTERS = [
   { value: "IN_TRANSIT", label: "In transit" },
   { value: "ARRIVED", label: "Arrived" },
   { value: "IN_PROGRESS", label: "In progress" },
-  { value: "WORK_COMPLETED", label: "Completed" },
+  { value: "WORK_COMPLETED", label: "Completed / invoiced" },
   { value: "SETTLED", label: "Settled" },
   { value: "CANCELLED", label: "Cancelled" },
 ] as const;
@@ -63,6 +63,7 @@ function orderTone(status: string) {
   const up = String(status || "").toUpperCase();
   if (up === "SETTLED" || up === "WORK_COMPLETED" || up === "PAID") return "success" as const;
   if (up === "INVOICED") return "primary" as const;
+  if (up === "PAYMENT_PENDING") return "warning" as const;
   if (up === "CANCELLED" || up === "DISPUTED") return "danger" as const;
   if (up === "IN_PROGRESS" || up === "IN_TRANSIT" || up === "ARRIVED")
     return "warning" as const;

@@ -299,6 +299,12 @@ export function ProviderRegisterWizard() {
       toast.error("Please complete the verification check.");
       return;
     }
+    // Checked before texting a code, so nobody verifies their phone only to be refused.
+    if (!draft.categoryIds.length) {
+      toast.error("Please select at least one valid service trade.");
+      goTo("services");
+      return;
+    }
 
     const yearsInBusiness = Number(draft.yearsInBusiness);
 
@@ -375,8 +381,9 @@ export function ProviderRegisterWizard() {
       toast.error("Enter your mobile number so we can text you a code.");
       return false;
     }
-    if (draft.password.length < 8) {
-      toast.error("Use at least 8 characters for your password.");
+    // Same rule as the API: 8+ characters, no spaces.
+    if (draft.password.length < 8 || /\s/.test(draft.password)) {
+      toast.error("Use at least 8 characters for your password, with no spaces.");
       return false;
     }
     if (draft.password !== draft.confirmPassword) {
@@ -402,6 +409,11 @@ export function ProviderRegisterWizard() {
       return;
     }
     if (step === "services") {
+      // Same rule as the server (registerProvider): at least one active trade.
+      if (!draft.categoryIds.length) {
+        toast.error("Please select at least one valid service trade.");
+        return;
+      }
       goTo("profile");
       return;
     }
@@ -511,7 +523,7 @@ export function ProviderRegisterWizard() {
       >
         {step === "account" ? (
           <FieldGroup>
-            <div className="grid gap-5 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
               <Field>
                 <FieldLabel htmlFor="pro-first">First name</FieldLabel>
                 <Input
@@ -577,7 +589,7 @@ export function ProviderRegisterWizard() {
               />
               <FieldDescription>We’ll text a 4-digit code here to verify your account.</FieldDescription>
             </Field>
-            <div className="grid gap-5 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
               <Field>
                 <FieldLabel htmlFor="pro-password">Password</FieldLabel>
                 <PasswordInput
@@ -643,7 +655,7 @@ export function ProviderRegisterWizard() {
 
         {step === "services" ? (
           <FieldGroup>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {serviceCategories.map((category) => {
                 const checked = draft.categoryIds.includes(category.id);
                 return (
@@ -684,7 +696,7 @@ export function ProviderRegisterWizard() {
                     <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                       {category.name}
                     </p>
-                    <div className="grid gap-2 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       {jobsFor(category.id, category.commonServices).map((job) => (
                         <label key={job} className="flex items-start gap-2 text-sm">
                           <Checkbox
@@ -718,7 +730,7 @@ export function ProviderRegisterWizard() {
                 rows={4}
               />
             </Field>
-            <div className="grid gap-5 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
               <Field>
                 <FieldLabel htmlFor="years">Years in business</FieldLabel>
                 <Input
@@ -752,7 +764,7 @@ export function ProviderRegisterWizard() {
                 </Select>
               </Field>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="flex items-center gap-2 rounded-xl border p-3 text-sm">
                 <Checkbox
                   checked={draft.licensed}
@@ -768,7 +780,7 @@ export function ProviderRegisterWizard() {
                 Insured
               </label>
             </div>
-            <div className="grid gap-5 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
               <Field>
                 <FieldLabel htmlFor="website">Website</FieldLabel>
                 <Input
@@ -812,7 +824,7 @@ export function ProviderRegisterWizard() {
               <FieldDescription>
                 Select every payment method you accept. You can change this later.
               </FieldDescription>
-              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {PROVIDER_PAYMENT_METHODS.map((method) => {
                   const checked = draft.paymentMethods.includes(method);
                   return (

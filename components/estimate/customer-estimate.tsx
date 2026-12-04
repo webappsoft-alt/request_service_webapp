@@ -1454,7 +1454,7 @@ function CustomerSiteInspectionSection({
         <div className="space-y-6 p-5 sm:p-6">
           {/* Notes & details */}
           {hasDetails ? (
-            <div className="grid gap-3.5 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               {siteVisit?.findings ? (
                 <div className="rounded-lg border border-border bg-muted/20 p-4 sm:col-span-2">
                   <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-foreground">
@@ -1824,7 +1824,7 @@ export function EstimateDocumentSkeleton({
             </div>
 
             {/* Signatures */}
-            <div className="mt-8 grid gap-6 pt-6 sm:grid-cols-2">
+            <div className="mt-8 grid grid-cols-1 gap-6 pt-6 sm:grid-cols-2">
               <div className="space-y-2">
                 <Skeleton className="h-3 w-36" />
                 <Skeleton className="h-20 w-full" />

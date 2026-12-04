@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { extractErrorMessage } from "@/components/api/apiFuntions";
 import { PaginatedEntitySelect } from "@/components/portal/paginated-entity-select";
 import { usePaginatedCrmOptions } from "@/components/portal/use-paginated-crm-options";
 import { TechChatButton } from "@/components/tech-chat/tech-chat-button";
+import { CrewMemberCard } from "@/components/portal/crew-member-card";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -25,8 +25,9 @@ import { ADD_TECHNICIAN_HREF } from "@/lib/crew-links";
 
 /**
  * More than one technician on a job: everyone besides the lead (the person on the calendar row),
- * each with Chat and Remove, plus "Add technician". The server refuses someone already booked at
- * the job's calendar time.
+ * each as a crew card with Chat · Change · Remove. The header's "+ Add technician" opens the add
+ * dialog (appends). The server refuses someone already booked at the job's calendar time.
+ * Previous: name chips with Chat / remove only, and an "Add technician" link in the card.
  */
 export function JobTechnicianCrew({
   job,
@@ -36,6 +37,8 @@ export function JobTechnicianCrew({
   lockedHint,
   lockedIds = {},
   onChanged,
+  addOpen,
+  onAddOpenChange,
 }: {
   job: Job;
   /** The lead technician (shown in the card above). */
@@ -46,16 +49,26 @@ export function JobTechnicianCrew({
   /** Per technician: why they can't be removed right now (e.g. clocked in). Adding is unaffected. */
   lockedIds?: Record<string, string>;
   onChanged?: () => void;
+  /** Optional: the job header's "Add technician" opens the same add dialog (appends, never replaces). */
+  addOpen?: boolean;
+  onAddOpenChange?: (open: boolean) => void;
 }) {
   const dispatch = useAppDispatch();
   const crewIds = Array.from(new Set([leadId, ...(job.assignedEmployeeIds || [])].filter(Boolean)));
   const others = crewIds.filter((id) => id !== leadId);
-  const [adding, setAdding] = useState(false);
+  const [addingLocal, setAddingLocal] = useState(false);
+  const adding = addOpen ?? addingLocal;
+  const setAdding = (open: boolean) => (onAddOpenChange ? onAddOpenChange(open) : setAddingLocal(open));
   const [removing, setRemoving] = useState<string | null>(null);
+  /** Change on a card: the technician being replaced (keeps their place in the crew). */
+  const [replacing, setReplacing] = useState<string | null>(null);
   const nameOf = (id: string) => {
     const member = employees.find((item) => item.id === id);
-    return member ? employeeName(member) : "Technician";
+    // Previous: "Technician" whenever the team list wasn't loaded — the job carries the real names.
+    return member ? employeeName(member) : job.assignedEmployeeNames?.[id] || "Technician";
   };
+  const tradeOf = (id: string) =>
+    employees.find((item) => item.id === id)?.trade || job.assignedEmployeeTrades?.[id] || "";
 
   async function saveCrew(nextIds: string[]) {
     await dispatch(
@@ -72,6 +85,7 @@ export function JobTechnicianCrew({
 
   async function remove(id: string) {
     if (removing) return;
+    if (!window.confirm(`Remove ${nameOf(id)} from ${job.number || "this job"}?`)) return;
     setRemoving(id);
     try {
       await saveCrew(crewIds.filter((item) => item !== id));
@@ -85,50 +99,36 @@ export function JobTechnicianCrew({
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 border-t border-primary/10 pt-2">
-        <p className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
-          {others.length ? "Also on this job" : "Crew"}
-        </p>
-        {others.map((id) => (
-          <span
-            key={id}
-            className="inline-flex items-center gap-1 rounded-full border border-input bg-background py-0.5 pr-1 pl-2.5 text-xs font-medium"
-          >
-            {nameOf(id)}
-            <TechChatButton
-              side="provider"
-              contextType="job"
-              contextId={job.id}
-              employeeId={id}
-              iconOnly
-              variant="ghost"
-              className="size-6"
+      {others.length ? (
+        <div className="space-y-2">
+          {others.map((id) => (
+            <CrewMemberCard
+              key={id}
+              kind="technician"
+              badge="Technician"
+              name={nameOf(id)}
+              href={`/pro/dashboard/team/${id}`}
+              trade={tradeOf(id)}
+              chat={
+                <TechChatButton
+                  side="provider"
+                  contextType="job"
+                  contextId={job.id}
+                  employeeId={id}
+                  label="Chat"
+                  variant="default"
+                  className="h-8"
+                />
+              }
+              disabled={locked || Boolean(lockedIds[id])}
+              lockHint={locked ? lockedHint : lockedIds[id]}
+              removing={removing === id}
+              onChange={() => setReplacing(id)}
+              onRemove={() => void remove(id)}
             />
-            <Button
-              size="icon"
-              variant="ghost"
-              className="size-6 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-              aria-label={`Remove ${nameOf(id)}`}
-              disabled={locked || Boolean(lockedIds[id]) || removing === id}
-              title={locked ? lockedHint : lockedIds[id]}
-              onClick={() => void remove(id)}
-            >
-              {removing === id ? <Loader2 className="size-3 animate-spin" /> : <X className="size-3" />}
-            </Button>
-          </span>
-        ))}
-        <Button
-          size="sm"
-          variant="ghost"
-          className="h-7 gap-1 px-2 text-xs text-primary"
-          disabled={locked}
-          title={locked ? lockedHint : undefined}
-          onClick={() => setAdding(true)}
-        >
-          <Plus className="size-3.5" />
-          Add technician
-        </Button>
-      </div>
+          ))}
+        </div>
+      ) : null}
       {adding ? (
         <AddTechnicianDialog
           job={job}
@@ -140,6 +140,19 @@ export function JobTechnicianCrew({
           }}
         />
       ) : null}
+      {replacing ? (
+        <AddTechnicianDialog
+          job={job}
+          exclude={crewIds}
+          replacingName={nameOf(replacing)}
+          onClose={() => setReplacing(null)}
+          onAdd={async (id) => {
+            const before = nameOf(replacing);
+            await saveCrew(crewIds.map((item) => (item === replacing ? id : item)));
+            toast.success(`${nameOf(id)} replaces ${before} on ${job.number || "this job"}.`);
+          }}
+        />
+      ) : null}
     </>
   );
 }
@@ -147,11 +160,14 @@ export function JobTechnicianCrew({
 function AddTechnicianDialog({
   job,
   exclude,
+  replacingName,
   onClose,
   onAdd,
 }: {
   job: Job;
   exclude: string[];
+  /** Change: the picked technician takes this person's place. */
+  replacingName?: string;
   onClose: () => void;
   onAdd: (employeeId: string) => Promise<void>;
 }) {
@@ -177,9 +193,14 @@ function AddTechnicianDialog({
     <Dialog open onOpenChange={(next) => !next && !saving && onClose()}>
       <DialogContent className="sm:max-w-md" data-lenis-prevent>
         <DialogHeader>
-          <DialogTitle>Add technician · {job.number}</DialogTitle>
+          <DialogTitle>
+            {replacingName ? "Change technician" : "Add technician"} · {job.number}
+          </DialogTitle>
           <DialogDescription>
-            They join the job alongside the current crew and see it on their schedule. Someone already booked at the job&apos;s time can&apos;t be added.
+            {replacingName
+              ? `Choose who replaces ${replacingName}. The rest of the crew stays.`
+              : "They join the job alongside the current crew and see it on their schedule."}{" "}
+            Someone already booked at the job&apos;s time can&apos;t be added.
           </DialogDescription>
         </DialogHeader>
         <Field>
@@ -213,7 +234,7 @@ function AddTechnicianDialog({
             Cancel
           </Button>
           <Button onClick={() => void save()} disabled={!value || saving}>
-            {saving ? "Adding…" : "Add technician"}
+            {saving ? "Saving…" : replacingName ? "Change technician" : "Add technician"}
           </Button>
         </DialogFooter>
       </DialogContent>

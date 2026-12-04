@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Check } from "lucide-react";
 import { toast } from "sonner";
@@ -134,10 +134,9 @@ export function NewEstimateCreateView() {
   const authProvider = useAppSelector(selectAuthProvider);
   const reduxCustomers = useAppSelector((state) => state.customers?.items || []);
 
+  const providerCategoryIds = authProvider?.services?.categoryIds;
   const providerCategories = useMemo(() => {
-    const ids = Array.isArray(authProvider?.services?.categoryIds)
-      ? authProvider.services.categoryIds
-      : [];
+    const ids = Array.isArray(providerCategoryIds) ? providerCategoryIds : [];
     const seen = new Set<string>();
     const list: Array<{ id: string; name: string }> = [];
     for (const id of ids) {
@@ -148,7 +147,8 @@ export function NewEstimateCreateView() {
       list.push({ id, name });
     }
     return list;
-  }, [authProvider?.services?.categoryIds]);
+    // Previous deps: [authProvider?.services?.categoryIds] (React Compiler lint: memo not preserved).
+  }, [providerCategoryIds]);
 
   const [step, setStep] = useState<Step>("customer");
   const [createCustomerOpen, setCreateCustomerOpen] = useState(false);
@@ -181,6 +181,9 @@ export function NewEstimateCreateView() {
   const [categoryName, setCategoryName] = useState("");
   const [subcategoryName, setSubcategoryName] = useState("");
   const [templateCatalog, setTemplateCatalog] = useState<EstimateTemplateCategory[]>([]);
+  const [catalogStatus, setCatalogStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  /** Category names already re-fetched once because the catalog didn't have them. */
+  const catalogRetried = useRef(new Set<string>());
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [internalNotes, setInternalNotes] = useState("");
@@ -251,16 +254,34 @@ export function NewEstimateCreateView() {
   }, [customerParam, customerId]);
 
   // Subcategories (offered jobs) for the picked category — they choose the ready-made template.
+  // Previous: loaded once from a 5-minute cache, errors swallowed → after a failed load (expired
+  // session, API restart) or a service just added in Business profile, the Subcategory picker
+  // stayed disabled with no message. Now: fresh on open, re-fetched once when the picked category
+  // is missing, and a visible Retry when loading fails.
+  const loadTemplateCatalog = useCallback(() => {
+    setCatalogStatus("loading");
+    return getEstimateTemplateCatalog({ force: true })
+      .then((rows) => {
+        setTemplateCatalog(rows);
+        setCatalogStatus("ready");
+      })
+      .catch(() => setCatalogStatus("error"));
+  }, []);
   useEffect(() => {
     if (!useApi) return;
-    getEstimateTemplateCatalog()
-      .then(setTemplateCatalog)
-      .catch(() => setTemplateCatalog([]));
-  }, [useApi]);
+    void loadTemplateCatalog();
+  }, [useApi, loadTemplateCatalog]);
   const subcategoryOptions = useMemo(
     () => findTemplateCategory(templateCatalog, categoryName)?.subcategories || [],
     [templateCatalog, categoryName],
   );
+  useEffect(() => {
+    const name = categoryName.trim().toLowerCase();
+    if (!useApi || !name || catalogStatus !== "ready") return;
+    if (findTemplateCategory(templateCatalog, name) || catalogRetried.current.has(name)) return;
+    catalogRetried.current.add(name);
+    void loadTemplateCatalog();
+  }, [useApi, categoryName, catalogStatus, templateCatalog, loadTemplateCatalog]);
   // A subcategory from another category no longer applies once the category changes.
   const validSubcategory = subcategoryOptions.some((item) => item.name === subcategoryName) ? subcategoryName : "";
 
@@ -629,7 +650,7 @@ export function NewEstimateCreateView() {
       </div>
 
       {step === "customer" ? (
-        <section className="mt-4 grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
+        <section className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[1.1fr_0.9fr]">
           <div className="rounded-xl border border-input bg-card p-4">
             <div className="flex items-center justify-between gap-2">
               <div>
@@ -833,7 +854,7 @@ export function NewEstimateCreateView() {
           <p className="text-xs text-muted-foreground">
             Capture enough detail for the estimate before deciding how to price it.
           </p>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label>Service category</Label>
               <Select
@@ -891,7 +912,15 @@ export function NewEstimateCreateView() {
               >
                 <SelectTrigger className="w-full">
                   <SelectValue
-                    placeholder={categoryName ? "Select subcategory" : "Pick a category first"}
+                    placeholder={
+                      !categoryName
+                        ? "Pick a category first"
+                        : catalogStatus === "loading" && !subcategoryOptions.length
+                          ? "Loading subcategories…"
+                          : subcategoryOptions.length
+                            ? "Select subcategory"
+                            : "No subcategories"
+                    }
                   />
                 </SelectTrigger>
                 <SelectContent>
@@ -902,7 +931,24 @@ export function NewEstimateCreateView() {
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground">Loads the matching ready-made estimate template.</p>
+              {catalogStatus === "error" && categoryName && !subcategoryOptions.length ? (
+                <p className="text-xs text-destructive">
+                  Couldn&apos;t load subcategories.{" "}
+                  <button
+                    type="button"
+                    className="font-semibold underline"
+                    onClick={() => void loadTemplateCatalog()}
+                  >
+                    Retry
+                  </button>
+                </p>
+              ) : categoryName && catalogStatus === "ready" && !subcategoryOptions.length ? (
+                <p className="text-xs text-muted-foreground">
+                  No subcategories for this service yet. You can continue without one.
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground">Loads the matching ready-made estimate template.</p>
+              )}
             </div>
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="opp-title">Request title</Label>
@@ -973,7 +1019,7 @@ export function NewEstimateCreateView() {
               Pick the path that matches this job. Site assessment is optional — not forced.
             </p>
           </div>
-          <div className="grid gap-3 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             {(
               [
                 {

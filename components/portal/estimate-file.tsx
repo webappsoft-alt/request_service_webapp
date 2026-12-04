@@ -93,7 +93,7 @@ export function EstimateFileChrome({
         ) : null}
       </div>
 
-      <div className="grid gap-x-8 gap-y-3.5 px-5 py-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-x-8 gap-y-3.5 px-5 py-4 sm:grid-cols-2 lg:grid-cols-3">
         {customer && customer.entityKind === "company" && contact ? (
           <Detail label="Contact" value={contact} />
         ) : null}
@@ -435,7 +435,7 @@ export function EstimateSettingsTab({
           {saving ? "Saving…" : isLocked ? "Locked" : "Save settings"}
         </Button>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Estimate name">
           <Input disabled={isLocked || saving} value={draft.name} onChange={(event) => patch({ name: event.target.value })} />
         </Field>

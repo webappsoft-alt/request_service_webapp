@@ -126,7 +126,7 @@ export function InvoiceFileChrome({
           </Button>
         ) : null}
       </div>
-      <div className="grid gap-x-8 gap-y-3.5 px-1 py-1 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-8 gap-y-3.5 px-1 py-1 sm:grid-cols-2">
         <div className="min-w-0">
           <p className="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
             Customer
@@ -703,7 +703,7 @@ export function InvoiceSummaryTab({
         </section>
       ) : (
         <>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <MoneyStat label="Price" value={formatMoney(money.total)} />
         <MoneyStat label="Paid" value={formatMoney(money.amountPaid)} />
         <MoneyStat label="Balance" value={formatMoney(money.balanceDue)} emphasize={money.balanceDue > 0} />
@@ -714,10 +714,10 @@ export function InvoiceSummaryTab({
         />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <section className="overflow-hidden rounded-md border border-input bg-card p-4">
           <h2 className="text-sm font-semibold">Invoice</h2>
-          <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+          <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Detail label="Invoice type" value={kind} />
             <Detail
               label="Status"
@@ -729,7 +729,7 @@ export function InvoiceSummaryTab({
         </section>
         <section className="overflow-hidden rounded-md border border-input bg-card p-4">
           <h2 className="text-sm font-semibold">Job / site</h2>
-          <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+          <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Detail
               label="Job no."
               value={
@@ -1022,7 +1022,7 @@ export function InvoiceSettingsTab({ invoice, job }: { invoice: Invoice; job?: J
           Save settings
         </Button>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Status">
           <Select
             value={draft.status}

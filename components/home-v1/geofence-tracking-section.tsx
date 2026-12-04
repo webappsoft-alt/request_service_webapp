@@ -68,7 +68,7 @@ export function GeofenceTrackingSection({ tone = "default" }: { tone?: "default"
 
   return (
     <Section density={clean ? "tight" : "default"} className={clean ? undefined : "bg-muted/50"}>
-      <Container className={cn("grid items-center lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.9fr)]", clean ? "gap-8 lg:gap-12" : "gap-12 lg:gap-16")}>
+      <Container className={cn("grid grid-cols-1 items-center lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.9fr)]", clean ? "gap-8 lg:gap-12" : "gap-12 lg:gap-16")}>
         {/* Illustration (left on desktop, below the copy on phones) */}
         <div ref={panelRef} className="order-2 min-w-0 lg:order-1">
           <div
@@ -95,7 +95,7 @@ export function GeofenceTrackingSection({ tone = "default" }: { tone?: "default"
               </span>
             </div>
 
-            <div className="grid sm:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+            <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
               {/* Map */}
               <div className={cn("relative bg-[#eef3f9] dark:bg-slate-900", !clean && "border-b border-border sm:border-r sm:border-b-0")}>
                 <svg viewBox="0 0 320 220" className={cn("block h-full min-h-[14rem] w-full", clean ? "lg:min-h-[19rem]" : "lg:min-h-[24rem]")} role="img" aria-label="Illustration: a pro's marker entering the 200 metre site radius around the home">

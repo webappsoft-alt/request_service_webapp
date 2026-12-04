@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, ArrowLeft, CheckCircle2, Clock3, FilePlus2, MapPin, Phone } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, Clock3, FilePlus2, Lock, MapPin, Phone } from "lucide-react";
+import { ClockInFirstNote, completionState } from "@/components/technician/tech-job-completion";
 import { ChangeOrderRequestDialog } from "@/components/contractor/change-order-request-dialog";
 import { CompleteJobDialog } from "@/components/contractor/complete-job-dialog";
 import { ContractorChatButton, ContractorMapButton } from "@/components/contractor/contractor-job-actions";
@@ -113,9 +114,16 @@ export function ContractorJobDetailView({ id }: { id: string }) {
 
   const { job, completions, changeRequests, pay, payments } = detail;
   const closed = CLOSED_STATUSES.includes(job.status);
-  const awaiting = job.completion?.status === "pending_pro_approval";
-  const approved = job.completion?.status === "approved";
-  const canComplete = !closed && !awaiting && !approved;
+  // Same rules and wording as the technician portal: locked until the first clock-in on this job,
+  // and "Pending office approval" once submitted (the store marks it pending as soon as Send is
+  // pressed). Previous: any open job could be marked complete without ever clocking in.
+  const hasClockedIn = job.hasClockedIn ?? detail.timeEntries.length > 0;
+  const {
+    canComplete,
+    needsClockIn,
+    label: completeLabel,
+    reason: completeReason,
+  } = completionState(job.status, job.completion, hasClockedIn);
 
   return (
     <PortalPage
@@ -137,8 +145,12 @@ export function ContractorJobDetailView({ id }: { id: string }) {
           <Button variant="outline" onClick={() => setChangeOpen(true)} disabled={closed}>
             <FilePlus2 /> Request scope change
           </Button>
-          <Button onClick={() => setCompleteOpen(true)} disabled={!canComplete}>
-            <CheckCircle2 /> Mark as complete
+          <Button
+            onClick={() => canComplete && setCompleteOpen(true)}
+            disabled={!canComplete}
+            title={canComplete ? "Send proof photos to the office to close this job" : completeReason}
+          >
+            {needsClockIn ? <Lock /> : <CheckCircle2 />} {completeLabel === "Mark complete" ? "Mark as complete" : completeLabel}
           </Button>
         </div>
       }
@@ -150,8 +162,9 @@ export function ContractorJobDetailView({ id }: { id: string }) {
       */}
 
       <CompletionBanner job={job} onResubmit={() => setCompleteOpen(true)} />
+      {needsClockIn ? <ClockInFirstNote /> : null}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-4">
           <DetailCard title="Your scope">
             {job.assignment.title ? (

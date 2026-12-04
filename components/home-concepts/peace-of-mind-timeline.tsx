@@ -68,7 +68,7 @@ export function PeaceOfMindTimeline() {
             </span>
           </div>
 
-          <ol className="grid gap-0 pt-4 sm:pt-6 xl:grid-cols-7 xl:gap-4">
+          <ol className="grid grid-cols-1 gap-0 pt-4 sm:pt-6 xl:grid-cols-7 xl:gap-4">
             {customerWorkflow.map((item, index) => {
               const { icon: Icon, status } = STEP_DETAILS[index];
               const last = index === customerWorkflow.length - 1;

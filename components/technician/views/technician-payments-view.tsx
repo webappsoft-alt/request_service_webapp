@@ -58,7 +58,7 @@ export function TechnicianPaymentsView() {
       {ledger.error ? (
         <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{ledger.error}</p>
       ) : null}
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         {tiles.map((tile) => (
           <div key={tile.label} className="rounded-lg border border-input bg-card px-4 py-3">
             <p className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">{tile.label}</p>

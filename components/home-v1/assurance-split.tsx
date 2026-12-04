@@ -65,7 +65,7 @@ export function AssuranceSplit() {
   return (
     <>
       <Section className="bg-background">
-        <Container className="grid gap-12 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-24">
+        <Container className="grid grid-cols-1 gap-12 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-24">
           <div className="flex flex-col gap-4 lg:sticky lg:top-28 lg:self-start">
             <p className="eyebrow text-primary">Peace of mind</p>
             <h2 className="text-balance text-3xl font-semibold tracking-tight md:text-[3rem] md:leading-[1.08]">

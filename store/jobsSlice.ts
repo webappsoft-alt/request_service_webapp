@@ -184,11 +184,12 @@ export const createJobRecord = createAsyncThunk<
 
 export const updateJobRecord = createAsyncThunk<
   Job,
-  { id: string; job: Job; employees: PortalEmployee[] },
+  /** silent: the screen toasts the error itself (no second toast from the API helper). */
+  { id: string; job: Job; employees: PortalEmployee[]; silent?: boolean },
   { rejectValue: string }
->("jobs/update", async ({ id, job, employees }, { rejectWithValue }) => {
+>("jobs/update", async ({ id, job, employees, silent }, { rejectWithValue }) => {
   try {
-    const updated = await updateJob(id, job, employees);
+    const updated = await updateJob(id, job, employees, { silent });
     if (!updated) return rejectWithValue("Job was updated but could not be read.");
     return updated;
   } catch (error) {

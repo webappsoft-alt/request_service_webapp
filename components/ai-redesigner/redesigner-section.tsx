@@ -112,7 +112,7 @@ export function RedesignerSection({
                 : "pointer-events-none absolute -left-40 top-1/3 size-[40rem] rounded-full bg-[radial-gradient(circle,rgba(56,189,248,0.16),transparent_65%)]"
             }
           />
-          <div className="relative grid lg:grid-cols-2">
+          <div className="relative grid grid-cols-1 lg:grid-cols-2">
             <div
               className={
                 light
@@ -287,7 +287,7 @@ export function RedesignerSection({
   return (
     <Section density="tight">
       <Container>
-        <div className="relative grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+        <div className="relative grid grid-cols-1 items-center gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
           <div className="relative flex flex-col gap-5">
             <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
               <Sparkles className="size-3.5" aria-hidden="true" />

@@ -106,6 +106,10 @@ export type ContractorJob = {
   changeOrders: ContractorJobChangeOrder[];
   /** Site coordinates [lng, lat] when the office geocoded the address. */
   coordinates: [number, number] | null;
+  /** Ever clocked in on this job (detail only) — "Mark complete" stays locked until then. */
+  hasClockedIn?: boolean;
+  /** Last change on the job (list order + "Last update" column). */
+  updatedAt?: string | null;
 };
 
 export type ContractorJobChangeOrder = {
@@ -451,6 +455,8 @@ function mapJob(value: unknown): ContractorJob {
     scheduledAt: row.scheduledAt ? str(row.scheduledAt) : null,
     dueAt: row.dueAt ? str(row.dueAt) : null,
     notes: row.notes !== undefined ? str(row.notes) : undefined,
+    hasClockedIn: typeof row.hasClockedIn === "boolean" ? row.hasClockedIn : undefined,
+    updatedAt: row.updatedAt ? str(row.updatedAt) : null,
     site: { address: str(site.address), city: str(site.city), state: str(site.state), zip: str(site.zip) },
     customer: { name: str(customer.name), phone: str(customer.phone) },
     requirements: mapRequirements(row.requirements),

@@ -294,6 +294,10 @@ export function ApprovalStatus({
           ? "The customer declined this estimate."
           : status === "expired"
             ? "This estimate expired before the customer signed it."
+            : status === "finalized"
+              ? estimate?.shareToken
+                ? "Edited after sending. Send the update so the customer can approve this version."
+                : "Built and ready to send. Use Preview & send when you're ready."
             : estimate?.id
               ? "Not sent to the customer yet."
               : leadStatus === "assessment_scheduled"
@@ -926,7 +930,7 @@ function CustomerPanel({
       <p className="text-[15px] font-semibold tracking-tight text-slate-900 dark:text-foreground">
         {customer.name}
       </p>
-      <dl className="mt-3 grid gap-2.5 text-sm sm:grid-cols-2">
+      <dl className="mt-3 grid grid-cols-1 gap-2.5 text-sm sm:grid-cols-2">
         {customer.email ? (
           <div className="flex items-center gap-2 text-slate-700 dark:text-foreground">
             <Mail className="size-4 shrink-0 text-slate-400" />
@@ -1186,7 +1190,7 @@ function RequestPanel({
           </div>
         </div>
 
-        <div className="grid lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_20rem]">
           {/* Left: the request in the customer's words, then their answers. */}
           <div className="space-y-6 px-5 py-5">
             <div>
@@ -1207,7 +1211,7 @@ function RequestPanel({
                   {answers.map((answer, i) => (
                     <div
                       key={answer.id || i}
-                      className="grid gap-1 px-4 py-2.5 text-sm sm:grid-cols-2 sm:gap-4"
+                      className="grid grid-cols-1 gap-1 px-4 py-2.5 text-sm sm:grid-cols-2 sm:gap-4"
                     >
                       <dt className="text-slate-500 dark:text-muted-foreground">
                         {answer.label}
@@ -1483,7 +1487,7 @@ function SelectionsPanel({
 
   return (
     <Panel label="Selections" aside={`${optional.length} optional`}>
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <Stat label="Included in the total" value={formatMoney(included)} />
         <Stat
           label="Optional (not in the total)"
@@ -1596,7 +1600,7 @@ function BudgetPanel({
 
   return (
     <Panel label="Budget" aside="Internal · never shown to the customer">
-      <div className="grid gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
         <Stat label="Price" value={formatMoney(price)} />
         <Stat
           label="Your cost"
@@ -1935,7 +1939,7 @@ function ProgressPanel({
           />
         </div>
         {/* Was a grid of boxes (client asked for a table):
-        <dl className="grid gap-px border-t border-slate-200 bg-slate-200 sm:grid-cols-2 lg:grid-cols-3 dark:border-border-soft dark:bg-border-soft">
+        <dl className="grid grid-cols-1 gap-px border-t border-slate-200 bg-slate-200 sm:grid-cols-2 lg:grid-cols-3 dark:border-border-soft dark:bg-border-soft">
           <Fact icon={CalendarClock} label="Scheduled">
             {job.scheduledAt ? formatDateTime(job.scheduledAt) : "Not scheduled yet"}
           </Fact>
@@ -2245,7 +2249,7 @@ function InvoicesPanel({
       label="Invoices"
       aside={`${rows.length} invoice${rows.length === 1 ? "" : "s"}`}
     >
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <Stat label="Invoiced" value={formatMoney(total)} />
         <Stat
           label="Paid"

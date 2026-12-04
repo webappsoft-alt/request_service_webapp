@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
+import axios from "axios";
+import { toast } from "sonner";
+import { extractErrorMessage } from "@/components/api/extractErrorMessage";
 import { AlertCircle, ArrowLeft, ArrowUpRight, Briefcase, Check, CheckCheck, Clock3, FileText, Loader2, MessageSquare, SendHorizontal, ShieldCheck, Wallet } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -241,6 +244,10 @@ export function TechChatConversation({
   async function send(retry?: LocalMessage) {
     const text = (retry?.text ?? draft).trim();
     if (!text) return;
+    if (text.length > 5000) {
+      toast.error("Message cannot exceed 5,000 characters.");
+      return;
+    }
     const tempId = retry?.id ?? `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const optimistic: LocalMessage = {
       id: tempId,
@@ -277,7 +284,9 @@ export function TechChatConversation({
           : current.messages.map((msg) => (msg.id === tempId ? result.message : msg));
         return { ...current, ...result.thread, messages };
       });
-    } catch {
+    } catch (err) {
+      // A refusal with a reason (e.g. too long) is toasted once; the bubble still offers retry.
+      if (axios.isAxiosError(err) && err.response && err.response.status < 500) toast.error(extractErrorMessage(err));
       setThread((current) =>
         current
           ? {

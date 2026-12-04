@@ -30,6 +30,7 @@ import {
   selectIsAuthenticated,
 } from "@/store/authSlice";
 import type { PublicBlogComment } from "@/lib/types";
+import { logError } from "@/lib/safe-log";
 
 interface BlogCommentsProps {
   slug: string;
@@ -307,7 +308,7 @@ export function BlogComments({
         }
       })
       .catch((err) => {
-        console.error("Failed to refresh public comments:", err);
+        logError("Failed to refresh public comments:", err);
       })
       .finally(() => {
         if (!cancelled) setLoadingComments(false);
@@ -495,7 +496,7 @@ export function BlogComments({
         toast.error(res.message || "Failed to submit comment.");
       }
     } catch (err) {
-      console.error(err);
+      logError("Error:", err);
       toast.error("An unexpected error occurred. Please try again.");
     } finally {
       setSubmitting(false);
@@ -682,7 +683,7 @@ export function BlogComments({
                 <strong className="font-semibold text-foreground">{loggedInName}</strong>
               </p>
             ) : (
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label htmlFor="comment-author-name" className="sr-only">
                     Name
@@ -948,7 +949,7 @@ export function BlogComments({
                   </div>
 
                   {!isAuthenticated ? (
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div>
                         <label
                           htmlFor="ticket-name"

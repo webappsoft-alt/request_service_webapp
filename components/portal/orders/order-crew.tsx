@@ -6,16 +6,13 @@ import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
   FileText,
-  Handshake,
   HardHat,
   Loader2,
-  ArrowLeftRight,
-  Lock,
   LogIn,
   LogOut,
   MapPin,
   Pencil,
-  Trash2,
+  Plus,
   UserPlus,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -25,6 +22,7 @@ import { PaginatedEntitySelect } from "@/components/portal/paginated-entity-sele
 import { StatusPill } from "@/components/portal/status-pill";
 import { usePaginatedCrmOptions } from "@/components/portal/use-paginated-crm-options";
 import { TechChatButton } from "@/components/tech-chat/tech-chat-button";
+import { CrewMemberCard } from "@/components/portal/crew-member-card";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -68,17 +66,6 @@ const CREW_LOCKED = new Set(["WORK_COMPLETED", "SETTLED", "CANCELLED"]);
 function errorText(error: unknown, fallback: string) {
   const message = extractErrorMessage(error);
   return message && message !== "Something went wrong. Please try again." ? message : fallback;
-}
-
-function initials(name: string) {
-  return (
-    name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase())
-      .join("") || "?"
-  );
 }
 
 function timeLabel(value?: string | null) {
@@ -302,9 +289,9 @@ function AssignEmployeeForm({
   const label = order.orderNumber || "this order";
 
   const error = !employeeId
-    ? "Choose an employee."
+    ? "Choose a technician."
     : current.includes(employeeId)
-      ? "This employee is already on the order."
+      ? "This technician is already on the order."
       : null;
 
   async function save() {
@@ -314,17 +301,18 @@ function AssignEmployeeForm({
     try {
       await setOrderEmployees(
         order.id,
-        replacing ? [...current.filter((id) => id !== replacing.employeeId), employeeId] : [...current, employeeId],
+        // Change keeps the place in the crew (was: removed + appended at the end).
+        replacing ? current.map((id) => (id === replacing.employeeId ? employeeId : id)) : [...current, employeeId],
       );
       toast.success(
         replacing
-          ? `${employeeLabel || "Employee"} replaced ${replacing.name} on ${label}.`
-          : `${employeeLabel || "Employee"} assigned to ${label}.`,
+          ? `${employeeLabel || "Technician"} replaces ${replacing.name} on ${label}.`
+          : `${employeeLabel || "Technician"} added to ${label}.`,
       );
       await onSaved();
       onOpenChange(false);
     } catch (err) {
-      toast.error(errorText(err, "Could not assign the employee."));
+      toast.error(errorText(err, "Could not assign the technician."));
     } finally {
       setSaving(false);
     }
@@ -333,7 +321,7 @@ function AssignEmployeeForm({
   return (
     <DialogContent className="sm:max-w-md" data-lenis-prevent onInteractOutside={(event) => saving && event.preventDefault()}>
       <DialogHeader>
-        <DialogTitle>{replacing ? `Replace ${replacing.name}` : current.length ? "Add employee" : "Assign employee"} · {label}</DialogTitle>
+        <DialogTitle>{replacing ? "Change technician" : "Add technician"} · {label}</DialogTitle>
         <DialogDescription>
           They get the order in their technician portal (with a notification and email), and can depart,
           check in on site, raise change orders and submit completion proof.
@@ -341,14 +329,14 @@ function AssignEmployeeForm({
       </DialogHeader>
       <FieldGroup>
         <Field data-invalid={touched && error ? true : undefined}>
-          <FieldLabel htmlFor="order-employee">Employee</FieldLabel>
+          <FieldLabel htmlFor="order-employee">Technician</FieldLabel>
           <PaginatedEntitySelect
             id="order-employee"
             value={employeeId}
             selectedLabel={employeeLabel}
             options={paging.options.filter((option) => !current.includes(option.id))}
-            placeholder="Select employee"
-            emptyLabel={paging.search ? "No employees match." : "No employees yet."}
+            placeholder="Select technician"
+            emptyLabel={paging.search ? "No team members match." : "No technicians yet."}
             loading={paging.loading}
             loadingMore={paging.loadingMore}
             hasMore={paging.hasMore}
@@ -356,7 +344,7 @@ function AssignEmployeeForm({
             searchable
             searchValue={paging.search}
             onSearchChange={paging.setSearch}
-            searchPlaceholder="Search employees…"
+            searchPlaceholder="Search team…"
             onChange={(id, option) => {
               setEmployeeId(id);
               setEmployeeLabel(option?.label || "");
@@ -372,7 +360,8 @@ function AssignEmployeeForm({
         </Button>
         <Button onClick={() => void save()} disabled={saving}>
           {saving ? <Loader2 className="animate-spin" /> : <UserPlus />}
-          {replacing ? "Replace employee" : current.length ? "Add employee" : "Assign employee"}
+          {/* Same wording as estimates / jobs (was: Assign / Add / Replace employee). */}
+          {replacing ? "Change technician" : "Add technician"}
         </Button>
       </DialogFooter>
     </DialogContent>
@@ -382,7 +371,7 @@ function AssignEmployeeForm({
 /* ───────────────────────────── Header buttons (Pro) ───────────────────────────── */
 
 /**
- * "Assign / Add contractor" + "Assign / Add employee" for the order header — same as a job. Orders
+ * "Add contractor" + "Add technician" for the order header — same as a job. Orders
  * take several employees and contractors; adding a helper is never blocked (even while someone is
  * working). Replacing / removing a person is on their row in the crew card.
  */
@@ -390,17 +379,17 @@ export function OrderCrewActions({ order, onChanged }: { order: ProviderOrder; o
   const [employeeOpen, setEmployeeOpen] = useState(false);
   const [contractorOpen, setContractorOpen] = useState(false);
   if (CREW_LOCKED.has(order.status)) return null;
-  const employees = order.crew?.employees || [];
-  const contractors = order.crew?.contractors || [];
   return (
     <>
       <Button size="sm" variant="outline" className="h-8 gap-1.5 border-border-soft text-xs" onClick={() => setContractorOpen(true)}>
-        <Handshake className="size-3.5 text-primary" />
-        {contractors.length ? "Add contractor" : "Assign contractor"}
+        <Plus className="size-3.5 text-primary" />
+        {/* Same wording as a job: always adds (previous: "Assign contractor" when none). */}
+        Add contractor
       </Button>
       <Button size="sm" variant="outline" className="h-8 gap-1.5 border-border-soft text-xs" onClick={() => setEmployeeOpen(true)}>
-        <HardHat className="size-3.5 text-primary" />
-        {employees.length ? "Add employee" : "Assign employee"}
+        <Plus className="size-3.5 text-primary" />
+        {/* Previous: "Assign employee" / "Add employee". */}
+        Add technician
       </Button>
       <AssignOrderEmployeeDialog order={order} open={employeeOpen} onOpenChange={setEmployeeOpen} onSaved={onChanged} />
       <AssignContractorDialog
@@ -495,143 +484,81 @@ export function OrderCrewCard({
     );
   }
 
+  // Every technician and contractor as the same crew card used on estimates and jobs (client).
+  // Previous: technician cards, then contractors as a list with pencil / swap / bin icons.
   return (
     <div className="space-y-3">
       {employees.map((row) => (
-        <div
+        <CrewMemberCard
           key={row.employeeId}
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/15 bg-gradient-to-r from-primary/[0.07] via-primary/[0.03] to-transparent px-4 py-3 shadow-xs"
-        >
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground" aria-hidden>
-              {initials(row.name)}
-            </span>
-            <div className="min-w-0">
-              <p className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
-                Assigned technician
-              </p>
-              <div className="mt-0.5 flex flex-wrap items-center gap-2">
-                {isPro ? (
-                  <Link href={`/pro/dashboard/team/${row.employeeId}`} className="truncate text-sm font-semibold text-foreground hover:underline">
-                    {row.name}
-                  </Link>
-                ) : (
-                  <span className="truncate text-sm font-semibold text-foreground">{row.name}</span>
-                )}
-                <WorkState member={row} />
-              </div>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                {[row.trade || row.role, row.phone, row.hasPortalAccess ? "" : "No portal login yet"].filter(Boolean).join(" · ")}
-              </p>
-            </div>
-          </div>
-          {isPro ? (
-            <div className="flex flex-wrap items-center gap-2">
-              {row.hasPortalAccess ? (
-                <TechChatButton side="provider" contextType="general" employeeId={row.employeeId} label="Chat" variant="default" className="h-8" />
+          kind="technician"
+          badge="Technician"
+          name={row.name}
+          href={isPro ? `/pro/dashboard/team/${row.employeeId}` : undefined}
+          trade={[row.trade || row.role, row.phone].filter(Boolean).join(" · ")}
+          status={<WorkState member={row} />}
+          chat={
+            isPro && row.hasPortalAccess ? (
+              <TechChatButton side="provider" contextType="general" employeeId={row.employeeId} label="Chat" variant="default" className="h-8" />
+            ) : null
+          }
+          chatUnavailable={isPro && !row.hasPortalAccess ? "No portal login yet" : undefined}
+          disabled={!row.removable}
+          lockHint={removeLockHint(row, locked)}
+          removing={removing === row.employeeId}
+          onChange={isPro ? () => setReplacingEmployee(row) : undefined}
+          onRemove={isPro ? () => void removeEmployee(row) : undefined}
+        />
+      ))}
+
+      {contractors.map((row) => (
+        <CrewMemberCard
+          key={row.contractorId}
+          kind="contractor"
+          badge="Contractor"
+          name={row.name}
+          href={isPro ? `/pro/dashboard/contractors/${row.contractorId}` : undefined}
+          trade={row.trade}
+          status={<WorkState member={row} />}
+          details={
+            <>
+              {[row.title, windowLabel(row), isPro ? termsLabel(row) : ""].filter(Boolean).length ? (
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {[row.title, windowLabel(row), isPro ? termsLabel(row) : ""].filter(Boolean).join(" · ")}
+                </p>
               ) : null}
+              {row.instructions ? <p className="line-clamp-2 text-xs text-muted-foreground">{row.instructions}</p> : null}
+            </>
+          }
+          chat={
+            isPro && row.hasPortalAccess ? (
+              <TechChatButton side="provider" contextType="general" contractorId={row.contractorId} label="Chat" variant="default" className="h-8" />
+            ) : null
+          }
+          chatUnavailable={isPro && !row.hasPortalAccess ? "No contractor portal login yet" : undefined}
+          actions={
+            isPro ? (
               <Button
                 size="sm"
                 variant="outline"
                 className="h-8 bg-background"
-                disabled={!row.removable || removing === row.employeeId}
-                title={removeLockHint(row, locked)}
-                onClick={() => setReplacingEmployee(row)}
+                aria-label={`Edit ${row.name}`}
+                disabled={locked}
+                title={locked ? removeLockHint(row, locked) : "Edit scope, time and pay"}
+                onClick={() => setEditing(row)}
               >
-                {!row.removable ? <Lock className="size-3.5" /> : null}
-                Change
+                <Pencil className="size-3.5" />
+                Edit
               </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                disabled={!row.removable || removing === row.employeeId}
-                title={removeLockHint(row, locked)}
-                onClick={() => void removeEmployee(row)}
-              >
-                {removing === row.employeeId ? (
-                  <Loader2 className="animate-spin" />
-                ) : !row.removable ? (
-                  <Lock className="size-3.5" />
-                ) : null}
-                {removing === row.employeeId ? "Removing…" : "Remove"}
-              </Button>
-            </div>
-          ) : null}
-        </div>
+            ) : null
+          }
+          disabled={!row.removable}
+          lockHint={removeLockHint(row, locked)}
+          removing={removing === row.contractorId}
+          onChange={isPro ? () => setReplacingContractor(row) : undefined}
+          onRemove={isPro ? () => void removeContractor(row) : undefined}
+        />
       ))}
-
-      {contractors.length ? (
-        <div className="rounded-lg border border-input bg-background px-4 py-3">
-          <div className="flex items-center gap-2">
-            <Handshake className="size-4 text-muted-foreground" aria-hidden />
-            <p className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
-              Contractors · {contractors.length}
-            </p>
-          </div>
-          <ul className="mt-2 flex flex-col divide-y divide-border-soft">
-            {contractors.map((row) => (
-              <li key={row.contractorId} className="flex flex-col gap-1 py-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  {isPro ? (
-                    <Link href={`/pro/dashboard/contractors/${row.contractorId}`} className="text-sm font-semibold hover:underline">
-                      {row.name}
-                    </Link>
-                  ) : (
-                    <span className="text-sm font-semibold">{row.name}</span>
-                  )}
-                  {row.title ? <span className="text-sm text-foreground">· {row.title}</span> : null}
-                  <WorkState member={row} />
-                  {isPro ? (
-                    <span className="ml-auto flex items-center gap-1.5">
-                      {row.hasPortalAccess ? (
-                        <TechChatButton side="provider" contextType="general" contractorId={row.contractorId} label="Chat" className="h-7" />
-                      ) : null}
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="size-7"
-                        aria-label={`Edit ${row.name}`}
-                        disabled={locked}
-                        title={locked ? removeLockHint(row, locked) : undefined}
-                        onClick={() => setEditing(row)}
-                      >
-                        <Pencil />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="size-7"
-                        aria-label={`Replace ${row.name}`}
-                        disabled={!row.removable}
-                        title={removeLockHint(row, locked) || `Replace ${row.name}`}
-                        onClick={() => setReplacingContractor(row)}
-                      >
-                        <ArrowLeftRight />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="size-7 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                        aria-label={`Remove ${row.name}`}
-                        disabled={!row.removable || removing === row.contractorId}
-                        title={removeLockHint(row, locked)}
-                        onClick={() => void removeContractor(row)}
-                      >
-                        {removing === row.contractorId ? <Loader2 className="animate-spin" /> : row.removable ? <Trash2 /> : <Lock />}
-                      </Button>
-                    </span>
-                  ) : null}
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {[row.trade, windowLabel(row), isPro ? termsLabel(row) : ""].filter(Boolean).join(" · ")}
-                </p>
-                {row.instructions ? <p className="line-clamp-2 text-xs text-muted-foreground">{row.instructions}</p> : null}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
 
       {lastActor && lastActor.type !== "provider" ? (
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">

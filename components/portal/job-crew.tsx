@@ -1,13 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
-import { Handshake, Loader2, Pencil, Trash2, Wallet } from "lucide-react";
+import { Handshake, Loader2, Pencil, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { PaginatedEntitySelect } from "@/components/portal/paginated-entity-select";
 import { StatusPill } from "@/components/portal/status-pill";
 import { usePaginatedCrmOptions } from "@/components/portal/use-paginated-crm-options";
 import { TechChatButton } from "@/components/tech-chat/tech-chat-button";
+import { CrewMemberCard } from "@/components/portal/crew-member-card";
 import { subscribeRealtime } from "@/components/realtime/realtime-provider";
 import { Button } from "@/components/ui/button";
 import {
@@ -307,7 +307,7 @@ function AssignContractorForm({
           />
         </Field>
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field data-invalid={touched && errors.start ? true : undefined}>
             <FieldLabel htmlFor="job-contractor-start">Start</FieldLabel>
             <Input id="job-contractor-start" type="datetime-local" value={startAt} onChange={(event) => setStartAt(event.target.value)} />
@@ -444,7 +444,7 @@ function PayForm({
         </DialogDescription>
       </DialogHeader>
       <FieldGroup className="gap-4">
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field data-invalid={amountError ? true : undefined}>
             <FieldLabel htmlFor="pay-amount">Amount</FieldLabel>
             <Input id="pay-amount" type="number" min={0.01} step="0.01" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
@@ -472,7 +472,7 @@ function PayForm({
             </Select>
           </Field>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field>
             <FieldLabel htmlFor="pay-date">Paid on</FieldLabel>
             <Input id="pay-date" type="date" value={paidAt} onChange={(event) => setPaidAt(event.target.value)} />
@@ -530,6 +530,8 @@ export function JobContractorsCard({
 }) {
   const contractors = job.crewContractors || [];
   const [editing, setEditing] = useState<JobContractorAssignment | null>(null);
+  /** Change on a card: this contractor is swapped for another (same as on a fixed-service order). */
+  const [replacing, setReplacing] = useState<JobContractorAssignment | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [payRows, setPayRows] = useState<Array<ContractorPayRow & { contractorId: string }>>([]);
   const [paying, setPaying] = useState<{ contractorId: string; name: string; row: ContractorPayRow } | null>(null);
@@ -570,60 +572,96 @@ export function JobContractorsCard({
 
   if (!contractors.length) return null;
 
+  // One crew card per contractor (client: same cards as technicians / estimates / orders). Previous: a
+  // "Contractors · n" list with pencil / bin icons and no Change.
   return (
-    <div className="rounded-lg border border-input bg-background px-4 py-3">
-      <div className="flex items-center gap-2">
-        <Handshake className="size-4 text-muted-foreground" aria-hidden />
-        <p className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
-          Contractors · {contractors.length}
-        </p>
-      </div>
-      <ul className="mt-2 flex flex-col divide-y divide-border-soft">
+    <div className="space-y-2" aria-label="Job contractors">
         {contractors.map((row) => {
           const pay = payRows.find((item) => item.contractorId === row.contractorId);
           const clockHint = onClockHintFor(onClock, row.contractorId);
           return (
-            <li key={row.contractorId} className="flex flex-col gap-1 py-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <Link href={`/pro/dashboard/contractors/${row.contractorId}`} className="text-sm font-semibold hover:underline">
-                  {row.name}
-                </Link>
-                {row.title ? <span className="text-sm text-foreground">· {row.title}</span> : null}
-                <PayChip row={pay} />
-                <span className="ml-auto flex items-center gap-1.5">
-                  {row.hasPortalAccess ? (
-                    <TechChatButton side="provider" contextType="job" contextId={job.id} contractorId={row.contractorId} label="Chat" className="h-7" />
+            <CrewMemberCard
+              key={row.contractorId}
+              kind="contractor"
+              badge="Contractor"
+              name={row.name}
+              href={`/pro/dashboard/contractors/${row.contractorId}`}
+              trade={row.trade}
+              status={<PayChip row={pay} />}
+              details={
+                <>
+                  {[row.title, windowLabel(row), termsLabel(row)].filter(Boolean).length ? (
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {[row.title, windowLabel(row), termsLabel(row)].filter(Boolean).join(" · ")}
+                    </p>
                   ) : null}
+                  {row.instructions ? (
+                    <p className="line-clamp-2 text-xs text-muted-foreground">{row.instructions}</p>
+                  ) : null}
+                </>
+              }
+              chat={
+                row.hasPortalAccess ? (
+                  <TechChatButton
+                    side="provider"
+                    contextType="job"
+                    contextId={job.id}
+                    contractorId={row.contractorId}
+                    label="Chat"
+                    variant="default"
+                    className="h-8"
+                  />
+                ) : null
+              }
+              chatUnavailable={row.hasPortalAccess ? undefined : "No contractor portal login yet"}
+              actions={
+                <>
                   {pay?.payable ? (
-                    <Button size="sm" className="h-7" onClick={() => setPaying({ contractorId: row.contractorId, name: row.name, row: pay })}>
+                    <Button size="sm" className="h-8" onClick={() => setPaying({ contractorId: row.contractorId, name: row.name, row: pay })}>
                       <Wallet /> Pay
                     </Button>
                   ) : null}
-                  <Button size="icon" variant="ghost" className="size-7" aria-label={`Edit ${row.name}`} disabled={locked} title={locked ? "This job is completed" : undefined} onClick={() => setEditing(row)}>
-                    <Pencil />
-                  </Button>
                   <Button
-                    size="icon"
-                    variant="ghost"
-                    className="size-7 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                    aria-label={`Remove ${row.name}`}
-                    disabled={locked || Boolean(clockHint) || removing === row.contractorId}
-                    title={locked ? "This job is completed" : clockHint}
-                    onClick={() => void remove(row)}
+                    size="sm"
+                    variant="outline"
+                    className="h-8 bg-background"
+                    aria-label={`Edit ${row.name}`}
+                    disabled={locked}
+                    title={locked ? "This job is completed" : "Edit scope, time and pay"}
+                    onClick={() => setEditing(row)}
                   >
-                    {removing === row.contractorId ? <Loader2 className="animate-spin" /> : <Trash2 />}
+                    <Pencil className="size-3.5" />
+                    Edit
                   </Button>
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {[row.trade, windowLabel(row), termsLabel(row)].filter(Boolean).join(" · ")}
-              </p>
-              {row.instructions ? <p className="line-clamp-2 text-xs text-muted-foreground">{row.instructions}</p> : null}
-            </li>
+                </>
+              }
+              disabled={locked || Boolean(clockHint)}
+              lockHint={locked ? "This job is completed" : clockHint}
+              removing={removing === row.contractorId}
+              onChange={() => setReplacing(row)}
+              onRemove={() => void remove(row)}
+            />
           );
         })}
-      </ul>
 
+      <AssignContractorDialog
+        job={job}
+        changing
+        open={Boolean(replacing)}
+        onOpenChange={(next) => !next && setReplacing(null)}
+        assign={async (input) => {
+          // Swap this one contractor: assign the new one, then take the old one off.
+          const result = await assignJobContractor(job.id, input);
+          if (replacing && replacing.contractorId !== input.contractorId) {
+            await removeJobContractor(job.id, replacing.contractorId);
+          }
+          return result;
+        }}
+        onSaved={async () => {
+          await onChanged();
+          reloadPay();
+        }}
+      />
       <AssignContractorDialog
         job={job}
         open={Boolean(editing)}

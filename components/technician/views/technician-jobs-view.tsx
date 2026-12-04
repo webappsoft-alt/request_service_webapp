@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   CrewWorkTable,
+  lastUpdate,
   loadAllPages,
   orderWorkRow,
   useCrewOrderRows,
@@ -86,7 +87,7 @@ export function TechnicianJobsView() {
       phone: row.customer?.phone || "",
       address: [row.location?.address || row.location?.street, row.location?.city].filter(Boolean).join(", "),
       scheduledAt: row.scheduledAt,
-      at: new Date(row.createdAt || row.scheduledAt || 0).getTime() || 0,
+      ...lastUpdate(row.updatedAt, row.createdAt),
       status: <JobStatusPill status={row.status} />,
       statusText: row.status,
       done: false,

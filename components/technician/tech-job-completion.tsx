@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, Clock3, LogIn, LogOut } from "lucide-react";
+import { CheckCircle2, Clock3, Lock, LogIn, LogOut } from "lucide-react";
 import { toast } from "sonner";
 import { PhotoDropzone } from "@/components/contractor/contractor-ui";
 import { DetailCard } from "@/components/technician/tech-ui";
@@ -29,15 +29,42 @@ type Completion = TechJobDetail["job"]["completion"];
 /** Job statuses where "Mark complete" is closed. */
 export const COMPLETION_CLOSED_STATUSES = ["completed", "invoiced", "paid", "cancelled"];
 
+/** Shown (and returned by the API as a 400) while the worker has never clocked in on the record. */
+export const CLOCK_IN_FIRST = "Clock in on site first to unlock Mark complete.";
+
 /**
- * When the technician can press "Mark complete": the job is still open, and they have no
- * submission waiting for the office or already approved. A rejected one (re-work) can be resent.
+ * When the technician / contractor can press "Mark complete": the job is still open, they have
+ * clocked in on it at least once, and they have no submission waiting for the office or already
+ * approved. A rejected one (re-work) can be resent. `label` is the button text, so a submitted job
+ * reads "Pending office approval" (also after a refresh) instead of an active Mark complete.
+ * Previous: no clock-in check, and the button kept saying "Mark complete" while disabled.
  */
-export function completionState(status: string, completion: Completion) {
-  if (COMPLETION_CLOSED_STATUSES.includes(status)) return { canComplete: false, reason: `This job is ${status}.` };
-  if (completion?.status === "pending_pro_approval") return { canComplete: false, reason: "Waiting for the office to review your proof." };
-  if (completion?.status === "approved" || completion?.status === "accepted") return { canComplete: false, reason: "The office approved your work." };
-  return { canComplete: true, reason: "" };
+export function completionState(status: string, completion: Completion, hasClockedIn = true) {
+  if (COMPLETION_CLOSED_STATUSES.includes(status)) {
+    return { canComplete: false, needsClockIn: false, label: "Mark complete", reason: `This job is ${status}.` };
+  }
+  if (completion?.status === "pending_pro_approval") {
+    return { canComplete: false, needsClockIn: false, label: "Pending office approval", reason: "Waiting for the office to review your proof." };
+  }
+  if (completion?.status === "approved" || completion?.status === "accepted") {
+    return { canComplete: false, needsClockIn: false, label: "Work approved", reason: "The office approved your work." };
+  }
+  const label = completion?.status === "rejected" ? "Resubmit work" : "Mark complete";
+  if (!hasClockedIn) return { canComplete: false, needsClockIn: true, label, reason: CLOCK_IN_FIRST };
+  return { canComplete: true, needsClockIn: false, label, reason: "" };
+}
+
+/** Note under the actions while Mark complete waits for the first clock-in (tooltips don't show on phones). */
+export function ClockInFirstNote({ className = "" }: { className?: string }) {
+  return (
+    <p
+      className={`flex items-center gap-1.5 rounded-md border border-dashed border-input bg-muted/40 px-3 py-2 text-xs text-muted-foreground ${className}`}
+      data-testid="clock-in-first"
+    >
+      <Lock className="size-3.5 shrink-0" aria-hidden />
+      {CLOCK_IN_FIRST}
+    </p>
+  );
 }
 
 /** Where the completion stands: waiting, re-work asked for, or approved. */

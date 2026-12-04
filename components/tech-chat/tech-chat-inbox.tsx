@@ -227,7 +227,7 @@ export function TechChatInbox({
   return (
     <div
       className={cn(
-        "grid h-[calc(100svh-9rem)] min-h-[28rem] overflow-hidden rounded-xl border border-input bg-white md:grid-cols-[20rem_1fr] lg:grid-cols-[23rem_1fr]",
+        "grid grid-cols-1 h-[calc(100svh-9rem)] min-h-[28rem] overflow-hidden rounded-xl border border-input bg-white md:grid-cols-[20rem_1fr] lg:grid-cols-[23rem_1fr]",
         className,
       )}
     >

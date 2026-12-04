@@ -107,6 +107,37 @@ export function readChatGuest(): ChatGuest | null {
   }
 }
 
+/**
+ * Guest chat token (from the API when this browser starts a website chat). The public chat API and
+ * the guest socket need it to act for the e-mail — the e-mail alone is no longer accepted.
+ */
+const GUEST_TOKEN_KEY = "rs-chat-guest-token:";
+
+export function readChatGuestToken(email?: string | null): string | null {
+  const key = String(email || "").trim().toLowerCase();
+  if (typeof window === "undefined" || !key) return null;
+  try {
+    return window.localStorage.getItem(GUEST_TOKEN_KEY + key);
+  } catch {
+    return null;
+  }
+}
+
+export function writeChatGuestToken(email: string, token: string) {
+  const key = String(email || "").trim().toLowerCase();
+  if (typeof window === "undefined" || !key || !token) return;
+  try {
+    window.localStorage.setItem(GUEST_TOKEN_KEY + key, token);
+  } catch {
+    /* private mode — the chat still works for this page view via the socket reconnect below */
+  }
+  window.dispatchEvent(
+    new CustomEvent("rs-socket-auth", {
+      detail: { guestEmail: key, guestToken: token },
+    }),
+  );
+}
+
 export function writeChatGuest(guest: ChatGuest) {
   window.localStorage.setItem(GUEST_KEY, JSON.stringify(guest));
   window.dispatchEvent(

@@ -117,7 +117,7 @@ function ProfileForm({ data }: { data: TechProfile }) {
       }
     >
       <DetailCard title="Your details">
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="First name">
             <Input value={draft.firstName} onChange={(e) => setDraft({ ...draft, firstName: e.target.value })} />
           </Field>
@@ -148,7 +148,7 @@ function ProfileForm({ data }: { data: TechProfile }) {
       </DetailCard>
 
       <DetailCard title="Set by your company">
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <KeyValue label="Username" value={user.username ? `@${user.username}` : "—"} />
           <KeyValue label="Email" value={employee.email || (String(user.email || "").endsWith("@technician.local") ? "—" : user.email)} />
           <KeyValue label="Role" value={employeeRoleLabel(employee.role as PortalEmployeeRole)} />
@@ -160,7 +160,7 @@ function ProfileForm({ data }: { data: TechProfile }) {
       </DetailCard>
 
       <DetailCard title="Change password">
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Field label="Current password">
             <PasswordInput
               value={passwords.currentPassword}

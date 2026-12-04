@@ -115,7 +115,7 @@ export function CreateNewMenu({ className }: { className?: string }) {
               It lands on the pipeline in the right column.
             </DialogDescription>
           </DialogHeader>
-          <div className="grid gap-3 pt-1 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-3">
             {CHOICES.map(({ id, title, text, icon: Icon }) => (
               <button
                 key={id}

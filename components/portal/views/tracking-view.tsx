@@ -206,7 +206,7 @@ export function TrackingView() {
         ) : null}
       </div>
 
-      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="relative h-[460px] overflow-hidden rounded-2xl border border-[#94a3b8] bg-card xl:h-[600px]">
           <WorkerMap
             workers={workerId ? (liveSelected && dateKey === today ? [liveSelected] : []) : live.items}

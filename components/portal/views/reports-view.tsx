@@ -120,7 +120,7 @@ export function ReportsView() {
     >
       <div
         className={cn(
-          "grid gap-3 sm:grid-cols-2 xl:grid-cols-4",
+          "grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4",
           loading && !data && "opacity-60",
         )}
       >
@@ -150,7 +150,7 @@ export function ReportsView() {
         />
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[1.4fr_0.9fr]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.4fr_0.9fr]">
         <Card className="border-input">
           <CardHeader className="gap-1">
             <CardTitle className="text-sm font-medium text-muted-foreground">Monthly volume</CardTitle>
@@ -229,7 +229,7 @@ export function ReportsView() {
         </Card>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card className="border-input">
           <CardHeader>
             <CardTitle className="text-sm font-medium">Request mix</CardTitle>

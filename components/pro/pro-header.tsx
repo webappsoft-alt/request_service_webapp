@@ -211,7 +211,7 @@ function NavTrigger({
 function IndustriesMega() {
   return (
     <div className="flex flex-col gap-5">
-      <ul className="grid gap-x-6 gap-y-5 sm:grid-cols-2 xl:grid-cols-5">
+      <ul className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2 xl:grid-cols-5">
         {industries.map((item) => (
           <li key={item.label}>
             <Link href={item.href} className="flex items-center gap-2.5 rounded-lg px-1 py-1 hover:bg-muted">
@@ -243,7 +243,7 @@ function IndustriesMega() {
 
 function ResourcesMega() {
   return (
-    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(16rem,0.85fr)]">
+    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(16rem,0.85fr)]">
       {proResourceGroups.map((group) => (
         <div key={group.title}>
           <p className="mb-3 text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
@@ -290,7 +290,7 @@ function MegaGrid({
 }) {
   return (
     <div className="flex flex-col gap-5">
-      <ul className="grid gap-1 sm:grid-cols-2 xl:grid-cols-3">
+      <ul className="grid grid-cols-1 gap-1 sm:grid-cols-2 xl:grid-cols-3">
         {links.map((item) => (
           <li key={item.label}>
             <Link

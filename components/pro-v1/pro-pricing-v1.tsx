@@ -152,7 +152,7 @@ export function ProPricingV1() {
         </div>
 
         {state === "loading" ? (
-          <div className="grid gap-5 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-4">
             {Array.from({ length: 4 }, (_, index) => (
               <div key={index} className={cn("flex flex-col gap-4 rounded-2xl border border-border bg-background p-7", index > 0 && "hidden lg:flex")}>
                 <Skeleton className="h-6 w-24" />

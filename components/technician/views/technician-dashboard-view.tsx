@@ -37,6 +37,8 @@ const LEDGER_QUERY = { technician: true } as const;
 function scheduleHref(row: TechScheduleRow) {
   if (row.kind === "job" && row.recordId) return technicianPaths.job(row.recordId);
   if (row.kind === "estimate" && row.recordId) return technicianPaths.estimate(row.recordId);
+  // Site visit (estimate-v2): recordId is the opportunity — open the estimate the API attached.
+  if (row.kind === "visit" && row.record?.id) return technicianPaths.estimate(row.record.id);
   return technicianPaths.schedule;
 }
 
@@ -172,7 +174,7 @@ export function TechnicianDashboardView() {
         </section>
 
         {/* Today's schedule + clock / pay */}
-        <div className="grid gap-3 xl:grid-cols-12">
+        <div className="grid grid-cols-1 gap-3 xl:grid-cols-12">
           <ActionPanel
             tone="today"
             icon={
@@ -265,7 +267,7 @@ export function TechnicianDashboardView() {
         </div>
 
         {/* Job feeds */}
-        <div className="grid gap-3 xl:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
           <FeedPanel
             title="Today's jobs"
             href={technicianPaths.schedule}

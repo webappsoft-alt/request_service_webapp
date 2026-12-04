@@ -894,7 +894,7 @@ export function SiteVisitsPanel({
             </p>
           ) : (
             <>
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <Label htmlFor="visit-tech">Assigned technician</Label>
@@ -1116,7 +1116,7 @@ export function SiteVisitsPanel({
               </ul>
             ) : null}
             {canEditCapture ? (
-              <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_5.5rem_8.5rem_auto] sm:items-center">
+              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_5.5rem_8.5rem_auto] sm:items-center">
                 <div className="min-w-0 space-y-1">
                   <Label className="text-xs text-slate-700 dark:text-foreground">What are you measuring?</Label>
                   <Input
@@ -1264,7 +1264,7 @@ export function SiteVisitsPanel({
               estimate. Photos and measurements stay on each visit separately.
             </DialogDescription>
           </DialogHeader>
-          <div className="grid gap-4 py-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 py-2 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="follow-up-type">Visit type</Label>
               <Select

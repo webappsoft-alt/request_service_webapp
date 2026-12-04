@@ -91,7 +91,7 @@ export function CategoryLinkGrid({
           <p className="eyebrow text-muted-foreground">{eyebrow}</p>
           <h2 className="text-2xl font-semibold md:text-3xl">{title}</h2>
         </div>
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {categories.map((category) => {
             const Icon = serviceIcons[category.slug];
             return (
@@ -126,7 +126,7 @@ export function LiveProsList({ title, pros }: { title: string; pros: PublicProfe
           <p className="eyebrow text-muted-foreground">Local professionals</p>
           <h2 className="text-2xl font-semibold md:text-3xl">{title}</h2>
         </div>
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {pros.map((pro) => (
             <li key={pro.slug}>
               <Link

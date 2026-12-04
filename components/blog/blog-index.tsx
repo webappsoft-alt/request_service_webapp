@@ -12,6 +12,7 @@ import {
   slugToCategoryName,
 } from "@/lib/data/public-blogs";
 import type { PublicBlogItem } from "@/lib/types";
+import { logError } from "@/lib/safe-log";
 
 interface BlogIndexProps {
   initialCategorySlug?: string;
@@ -76,7 +77,7 @@ export function BlogIndex({ initialCategorySlug, site = "customer" }: BlogIndexP
       })
       .catch((err) => {
         if (cancelled) return;
-        console.error("Failed to fetch public blogs:", err);
+        logError("Failed to fetch public blogs:", err);
         setBlogs([]);
         setTotalCount(0);
         setTotalPages(1);
@@ -120,7 +121,7 @@ export function BlogIndex({ initialCategorySlug, site = "customer" }: BlogIndexP
         });
       }
     } catch (err) {
-      console.error("Failed to load more blogs:", err);
+      logError("Failed to load more blogs:", err);
     } finally {
       setLoadingMore(false);
     }
@@ -216,7 +217,7 @@ export function BlogIndex({ initialCategorySlug, site = "customer" }: BlogIndexP
       {/* Grid of Articles or Skeletons or Empty State */}
       {loading ? (
         <div
-          className="grid gap-4 md:grid-cols-2 xl:grid-cols-3"
+          className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
           aria-busy="true"
           aria-label="Loading articles"
         >
@@ -226,7 +227,7 @@ export function BlogIndex({ initialCategorySlug, site = "customer" }: BlogIndexP
         </div>
       ) : blogs.length > 0 ? (
         <div className="flex flex-col gap-8">
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {blogs.map((post) => (
               <BlogCard key={post._id || post.slug} post={post} site={site} />
             ))}

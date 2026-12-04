@@ -116,7 +116,7 @@ export function ProjectDetail({
 
           <ProjectPortfolioGallery photos={photos} title={title} />
 
-          <div className="mt-1 grid gap-8 border-t border-input pt-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+          <div className="mt-1 grid grid-cols-1 gap-8 border-t border-input pt-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
             <div className="flex flex-col gap-6">
               <header className="flex flex-col gap-1.5">
                 <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">
@@ -209,7 +209,7 @@ export function ProjectDetail({
           {related.length ? (
             <section className="flex flex-col gap-4 border-t border-input pt-8">
               <h2 className="text-xl font-semibold">Other projects</h2>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {related.map((item) => (
                   <ProviderProjectCard
                     key={item.slug}

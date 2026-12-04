@@ -47,7 +47,7 @@ export function CustomerAssuranceSection() {
           </p>
         </div>
 
-        <div data-stagger className="grid gap-4 md:grid-cols-3">
+        <div data-stagger className="grid grid-cols-1 gap-4 md:grid-cols-3">
           {assurances.map((item) => {
             const Icon = item.icon;
             return (
@@ -66,7 +66,7 @@ export function CustomerAssuranceSection() {
         </div>
 
         <div className="overflow-hidden rounded-[1.75rem] bg-[#003F7D] px-6 py-8 text-primary-foreground sm:px-10 sm:py-10 dark:bg-[linear-gradient(135deg,#0b3a6e,#0a2a52)] dark:text-white">
-          <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_auto]">
+          <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-[minmax(0,1fr)_auto]">
             <div className="flex flex-col gap-3">
               <p className="inline-flex w-fit items-center gap-2 rounded-full bg-white/12 px-3 py-1 text-[11px] font-medium tracking-[0.14em] uppercase dark:text-sky-100">
                 <Sparkles className="size-3.5" aria-hidden="true" />

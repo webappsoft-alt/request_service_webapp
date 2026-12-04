@@ -6,6 +6,7 @@ import { CompletionStatePill, RequirementSummary, siteLine } from "@/components/
 import { useContractorSectionSeen } from "@/components/contractor/use-contractor-section-seen";
 import {
   CrewWorkTable,
+  lastUpdate,
   loadAllPages,
   orderMatchesJobStatus,
   orderWorkRow,
@@ -87,7 +88,8 @@ export function ContractorJobsView() {
       phone: row.customer.phone,
       address: siteLine(row),
       scheduledAt: row.scheduledAt,
-      at: new Date(row.assignment.startAt || row.scheduledAt || 0).getTime() || 0,
+      // Latest change first (was: by the contractor's start date).
+      ...lastUpdate(row.updatedAt),
       status: (
         <div className="flex flex-wrap gap-1.5">
           <JobStatusPill status={row.status} />

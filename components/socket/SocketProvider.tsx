@@ -9,7 +9,7 @@ import React, {
   type ReactNode,
 } from "react";
 import { io, type Socket } from "socket.io-client";
-import { readChatGuest } from "@/lib/booking/chat-store";
+import { readChatGuest, readChatGuestToken } from "@/lib/booking/chat-store";
 import {
   bindSharedSocket,
   SOCKET_AUTH_EVENT,
@@ -77,7 +77,14 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     return normalizeGuestEmail(readChatGuest()?.email) || null;
   }, [guestEmailOverride, token]);
 
-  const authKey = `${token || ""}|${guestEmail || ""}`;
+  // Guest chat token for that e-mail; bumped when the chat stores a new one so the socket reconnects.
+  const [guestTokenVersion, setGuestTokenVersion] = useState(0);
+  const guestToken = useMemo(
+    () => (guestEmail ? readChatGuestToken(guestEmail) : null),
+    [guestEmail, guestTokenVersion],
+  );
+
+  const authKey = `${token || ""}|${guestEmail || ""}|${guestToken || ""}`;
 
   useEffect(() => {
     const onSocketAuth = (event: Event) => {
@@ -89,6 +96,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       if ("guestEmail" in detail) {
         setGuestEmailOverride(normalizeGuestEmail(detail.guestEmail) || null);
       }
+      if (detail.guestToken) setGuestTokenVersion((v) => v + 1);
     };
 
     const onStorage = () => {
@@ -107,7 +115,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!auth.hydrated) return;
 
-    if (!token && !guestEmail) {
+    // A guest socket needs the chat's guest token (the server refuses a bare e-mail).
+    if (!token && !(guestEmail && guestToken)) {
       bindSharedSocket(null);
       setSocket(null);
       setIsConnected(false);
@@ -133,6 +142,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       auth: {
         ...(token ? { token, Authorization: `Bearer ${token}` } : {}),
         ...(guestEmail ? { guestEmail, email: guestEmail } : {}),
+        ...(guestEmail && guestToken ? { guestToken } : {}),
       },
       query: {
         ...(token ? { token } : {}),
@@ -149,7 +159,16 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 
     const onConnect = () => setIsConnected(true);
     const onDisconnect = () => setIsConnected(false);
-    const onConnectError = () => setIsConnected(false);
+    const onConnectError = (err: Error & { data?: { code?: string } }) => {
+      setIsConnected(false);
+      // Expired access token (e.g. reconnecting after sleep): refresh it; the new token
+      // re-runs this effect with a fresh socket. Other errors keep the normal retry.
+      // Loaded on demand: a static import of apiFuntions here changed the store's module
+      // evaluation order and broke pages that load a CRM slice first (circular store imports).
+      if (token && err?.data?.code === "TokenExpiredError") {
+        void import("@/components/api/apiFuntions").then((m) => m.refreshTokenForSocket());
+      }
+    };
 
     nextSocket.on("connect", onConnect);
     nextSocket.on("disconnect", onDisconnect);
@@ -165,7 +184,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       setSocket(null);
       setIsConnected(false);
     };
-  }, [auth.hydrated, authKey, guestEmail, token]);
+  }, [auth.hydrated, authKey, guestEmail, guestToken, token]);
 
   const value = useMemo<SocketContextValue>(
     () => ({

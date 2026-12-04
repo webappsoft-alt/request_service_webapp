@@ -1,4 +1,5 @@
 import CryptoJS from "crypto-js";
+import { logError } from "@/lib/safe-log";
 
 function getSecretKey(): string {
   const key = process.env.NEXT_PUBLIC_ENCRYPTION_KEY;
@@ -16,7 +17,7 @@ export function encryptData(data: unknown): string | null {
   try {
     return CryptoJS.AES.encrypt(JSON.stringify(data), getSecretKey()).toString();
   } catch (error) {
-    console.error("Error encrypting data:", error);
+    logError("Error encrypting data:", error);
     return null;
   }
 }

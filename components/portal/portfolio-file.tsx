@@ -473,7 +473,7 @@ export function PortfolioFormView({
           required={!deferSubmit}
         />
       </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field>
           <FieldLabel htmlFor="pf-category">Category</FieldLabel>
           <PaginatedCategorySelect
@@ -761,7 +761,7 @@ export function PortfolioFormView({
         </div>
       }
     >
-      <div className="grid items-start gap-6 px-4 pb-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(20rem,24rem)]">
+      <div className="grid grid-cols-1 items-start gap-6 px-4 pb-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(20rem,24rem)]">
         <form
           className="flex flex-col gap-4"
           onSubmit={(event) => {

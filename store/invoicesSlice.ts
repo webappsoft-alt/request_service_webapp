@@ -290,7 +290,8 @@ export const patchInvoiceStatus = createAsyncThunk<
     if (!current) {
       return rejectWithValue("Invoice not found. Refresh and try again.");
     }
-    const updated = await updateInvoice(id, { ...current, status });
+    // Silent: the screen shows the one error toast.
+    const updated = await updateInvoice(id, { ...current, status }, { silent: true });
     if (!updated) {
       return rejectWithValue("Invoice status was updated but could not be read.");
     }

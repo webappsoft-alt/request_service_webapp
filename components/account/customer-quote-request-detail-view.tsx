@@ -741,7 +741,7 @@ export function CustomerQuoteRequestDetailView() {
       ) : null}
 
       {/* Main Grid: Content (Left) & Sidebar (Right) */}
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="space-y-6">
           {/* SECTION 1: Received Estimates Spotlight (If Any) */}
           {consolidatedEstimates.length > 0 ? (
@@ -949,7 +949,7 @@ export function CustomerQuoteRequestDetailView() {
               </p>
             </div>
 
-            <dl className="mt-5 grid gap-4 sm:grid-cols-2 text-sm">
+            <dl className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 text-sm">
               <div className="flex items-start gap-3 rounded-lg border border-input bg-muted/30 p-3.5">
                 <Sparkles className="mt-0.5 size-4 shrink-0 text-primary" />
                 <div>
@@ -1024,7 +1024,7 @@ export function CustomerQuoteRequestDetailView() {
                           <p className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
                             Answers
                           </p>
-                          <dl className="mt-2.5 grid gap-2 sm:grid-cols-2">
+                          <dl className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
                             {parsed.answers.map((item, index) => (
                               <div
                                 key={`${item.label}-${index}`}

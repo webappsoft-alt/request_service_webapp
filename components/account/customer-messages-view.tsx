@@ -785,9 +785,9 @@ export function CustomerMessagesView({
       if (!updated) throw new Error("Unable to send the message.");
       setThreads((current) => upsertThread(current, updated));
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Unable to send the message.",
-      );
+      // ChatPanel toasts the reason once and marks the message failed (Retry).
+      // Previous: toasted here too, with axios's "Request failed…" text, and the bubble looked sent.
+      throw err;
     }
   }
 

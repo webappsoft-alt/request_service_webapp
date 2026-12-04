@@ -47,7 +47,6 @@ export type { PlaceAddress };
 /** @deprecated Prefer PlaceAddress — kept for existing call sites. */
 export type MapboxAddress = PlaceAddress;
 
-const LOG = "[Google Autocomplete]";
 
 type GooglePlaceResult = {
   formatted_address?: string;
@@ -143,18 +142,6 @@ function streetDisplayFromParsed(parsed: PlaceAddress): string {
   );
 }
 
-function logParsedFields(parsed: PlaceAddress, source: string) {
-  console.log(`${LOG} Parsed fields (${source}):`, {
-    Address: parsed.streetAddress,
-    City: parsed.city,
-    State: parsed.state,
-    ZIP: parsed.zipCode,
-    Country: parsed.country,
-    Latitude: parsed.latitude,
-    Longitude: parsed.longitude,
-    FormattedAddress: parsed.formattedAddress,
-  });
-}
 
 /**
  * Shared Google address autocomplete.
@@ -393,10 +380,7 @@ export function GoogleAddressAutocomplete({
     return streetLine;
   }
 
-  function applyResolvedAddress(address: PlaceAddress, source: string) {
-    console.log(`${LOG} Resolved address (${source}):`, address);
-    logParsedFields(address, source);
-
+  function applyResolvedAddress(address: PlaceAddress) {
     const display = displayFromParsed(address);
     if (inputRef.current) inputRef.current.value = display;
     onChangeRef.current(display);
@@ -436,7 +420,6 @@ export function GoogleAddressAutocomplete({
 
     service.getPlacePredictions(request, (predictions, status) => {
       setLoadingSuggestions(false);
-      console.log(`${LOG} Suggestions status:`, status);
       if (status !== "OK" || !predictions?.length) {
         setSuggestions([]);
         setOpen(trimmed.length >= 2);
@@ -461,7 +444,6 @@ export function GoogleAddressAutocomplete({
   }
 
   function handleInputChange(next: string) {
-    console.log(`${LOG} User typing:`, next);
     onChange(next);
     setError(null);
 
@@ -480,7 +462,6 @@ export function GoogleAddressAutocomplete({
     }
     setSelecting(true);
     setError(null);
-    console.log(`${LOG} Suggestion clicked:`, prediction);
 
     try {
       const place = await new Promise<GooglePlaceResult>((resolve, reject) => {
@@ -521,11 +502,10 @@ export function GoogleAddressAutocomplete({
         setError("Could not read that place — try another suggestion.");
         return;
       }
-      applyResolvedAddress(parsed, "suggestion_select");
+      applyResolvedAddress(parsed);
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "Could not select that address.";
-      console.log(`${LOG} Select error:`, message, err);
       setError(message);
     } finally {
       selectingRef.current = false;
@@ -606,10 +586,10 @@ export function GoogleAddressAutocomplete({
           },
         });
         if (!parsed) throw new Error("Could not resolve current location.");
-        applyResolvedAddress(parsed, "current_location");
+        applyResolvedAddress(parsed);
       } else {
         const address = await reverseGeocodeCoordinates(latitude, longitude);
-        applyResolvedAddress(address, "current_location_rest");
+        applyResolvedAddress(address);
       }
     } catch (err) {
       if (
@@ -834,7 +814,7 @@ export function GoogleAddressAutocomplete({
               onChange={setManualLocation}
               onSelect={(address) => {
                 setLocationBlocked(false);
-                applyResolvedAddress(address, "manual_after_blocked_location");
+                applyResolvedAddress(address);
               }}
               placeholder="City / ZIP Code"
               preferCityDisplay

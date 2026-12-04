@@ -153,7 +153,7 @@ export function CustomerJourneySection() {
       <Container className="relative">
         <div className="flex flex-col gap-8 lg:gap-10">
           {/* Header */}
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:items-end">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:items-end">
             <div className="flex flex-col gap-3">
               <p className="eyebrow text-primary">Your project, on the record</p>
               <h2 className="text-balance text-3xl font-semibold tracking-tight md:text-[2.5rem] md:leading-[1.12]">
@@ -217,7 +217,7 @@ export function CustomerJourneySection() {
             id="journey-panel"
             role="tabpanel"
             aria-labelledby={`journey-tab-${current.id}`}
-            className="grid items-start gap-6 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,2.2fr)] lg:gap-10"
+            className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,2.2fr)] lg:gap-10"
           >
             <div className="flex flex-col gap-3 lg:sticky lg:top-28 lg:pt-1">
               <p

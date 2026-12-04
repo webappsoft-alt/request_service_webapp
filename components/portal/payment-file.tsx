@@ -73,7 +73,7 @@ export function PaymentFileChrome({
           </Button>
         ) : null}
       </div>
-      <div className="grid gap-x-8 gap-y-3.5 px-1 py-1 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-8 gap-y-3.5 px-1 py-1 sm:grid-cols-2">
         <Detail
           label="Customer"
           value={
@@ -207,7 +207,7 @@ export function PaymentSummaryTab({
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <MoneyStat label="Amount" value={formatMoney(payment.amount)} emphasize />
         <MoneyStat label="Method" value={paymentMethodLabel(payment.method)} />
         <MoneyStat label="Status" value={paymentStatusLabel(payment.status)} />
@@ -218,10 +218,10 @@ export function PaymentSummaryTab({
         />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <section className="overflow-hidden rounded-md border border-border-soft bg-card p-4">
           <h2 className="text-sm font-semibold">Received from</h2>
-          <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+          <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Detail
               label="Customer"
               value={
@@ -253,7 +253,7 @@ export function PaymentSummaryTab({
         </section>
         <section className="overflow-hidden rounded-md border border-border-soft bg-card p-4">
           <h2 className="text-sm font-semibold">Applied to</h2>
-          <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+          <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Detail label="Invoice no." value={invoiceLink} />
             <Detail
               label="Job no."
@@ -299,7 +299,7 @@ export function PaymentSummaryTab({
 
       <section className="overflow-hidden rounded-md border border-border-soft bg-card p-4">
         <h2 className="text-sm font-semibold">Payment details</h2>
-        <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+        <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Detail label="Paid by" value={customerLabel} />
           <Detail label="Recorded by" value={recordedByLabel} />
           <Detail label="Method" value={paymentMethodLabel(payment.method)} />

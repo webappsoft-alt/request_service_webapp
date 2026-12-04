@@ -783,7 +783,7 @@ export function ProAssistant() {
                     changing anything.
                   </p>
                 </div>
-                <div className="grid w-full gap-2.5 sm:grid-cols-2 lg:grid-cols-3" role="list" aria-label="Starter prompts">
+                <div className="grid grid-cols-1 w-full gap-2.5 sm:grid-cols-2 lg:grid-cols-3" role="list" aria-label="Starter prompts">
                   {heroPrompts.map((prompt) => {
                     const Icon = prompt.icon === "estimate" ? FileText : prompt.icon === "money" ? Receipt : prompt.icon === "team" ? UserCheck : TrendingUp;
                     return (
@@ -838,7 +838,7 @@ export function ProAssistant() {
                       </div>
                     ) : null}
                     {m.text ? (
-                      <p className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-sm whitespace-pre-wrap text-primary-foreground shadow-sm">
+                      <p className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-sm whitespace-pre-wrap [overflow-wrap:anywhere] text-primary-foreground shadow-sm">
                         {m.text}
                       </p>
                     ) : null}
@@ -856,7 +856,7 @@ export function ProAssistant() {
                       ) : (
                         <p
                           className={cn(
-                            "w-fit max-w-[92%] rounded-2xl rounded-tl-md border bg-card px-3.5 py-2 text-sm whitespace-pre-wrap shadow-sm",
+                            "w-fit max-w-[92%] rounded-2xl rounded-tl-md border bg-card px-3.5 py-2 text-sm whitespace-pre-wrap [overflow-wrap:anywhere] shadow-sm",
                             m.error && "border-rose-200 bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300",
                           )}
                         >

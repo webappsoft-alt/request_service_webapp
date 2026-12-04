@@ -405,8 +405,9 @@ export function AccountSettingsView({
       toast.error("Enter your current password.");
       return;
     }
-    if (newPassword.length < 8) {
-      toast.error("New password must be at least 8 characters.");
+    // Same rule as signup and the server (/user/update-password).
+    if (newPassword.length < 8 || /\s/.test(newPassword)) {
+      toast.error("Password must be at least 8 characters and can't contain spaces");
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -526,7 +527,7 @@ export function AccountSettingsView({
               <TabsContent value="profile" className="mt-2 outline-none">
                 <form onSubmit={onSaveProfile} className="grid gap-6">
                   <FieldGroup>
-                    <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <Field>
                         <FieldLabel htmlFor="settings-first-name">
                           First name

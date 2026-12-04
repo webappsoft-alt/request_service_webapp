@@ -923,7 +923,7 @@ export function ProfileView() {
                 </div>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field>
                   <FieldLabel htmlFor="owner-first">First name</FieldLabel>
                   <Input
@@ -943,7 +943,7 @@ export function ProfileView() {
                   />
                 </Field>
               </div>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field>
                   <FieldLabel
                     htmlFor="phone"
@@ -987,7 +987,7 @@ export function ProfileView() {
         ) : null}
 
         {step === "business" ? (
-          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
             <section className="rounded-xl border border-input bg-card p-5">
               <p className="text-sm font-semibold">Business</p>
               <p className="mt-1 text-xs text-muted-foreground">
@@ -1108,7 +1108,7 @@ export function ProfileView() {
                   placeholder="Optional — what you do, how you work, and who you serve."
                 />
               </Field>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field>
                   <FieldLabel htmlFor="years">Years in business</FieldLabel>
                   <Input
@@ -1163,7 +1163,7 @@ export function ProfileView() {
                 <FieldDescription>
                   Select every payment method you accept.
                 </FieldDescription>
-                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {PROVIDER_PAYMENT_METHODS.map((method) => {
                     const checked = paymentMethods.includes(method);
                     return (
@@ -1193,7 +1193,7 @@ export function ProfileView() {
                   })}
                 </div>
               </Field>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field>
                   <FieldLabel htmlFor="website">Website</FieldLabel>
                   <Input
@@ -1262,7 +1262,7 @@ export function ProfileView() {
               Choose the categories that appear on your public profile.
             </p>
             <FieldGroup className="mt-4">
-              <div className="grid gap-3 lg:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                 {serviceCategories.map((category) => {
                   const checked = categoryIds.includes(category.id);
                   return (
@@ -1319,7 +1319,7 @@ export function ProfileView() {
                             {selectedCount} of {categoryJobs.length} selected
                           </p>
                         </div>
-                        <div className="grid gap-2 sm:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                           {categoryJobs.map((job) => {
                             const checked = jobs.includes(job);
                             return (

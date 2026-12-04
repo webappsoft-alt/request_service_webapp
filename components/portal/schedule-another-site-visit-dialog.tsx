@@ -230,7 +230,7 @@ export function ScheduleAnotherSiteVisitDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3 py-1">
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="Visit date">
               <Input
                 type="date"
@@ -439,7 +439,7 @@ export function SiteVisitDetailsDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-1 py-3">
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="Visit date">
               <Input
                 type="date"
@@ -521,7 +521,7 @@ export function SiteVisitDetailsDialog({
               </div>
             </label>
             {photos.length ? (
-              <ul className="grid gap-2 sm:grid-cols-2">
+              <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {photos.map((photo) => (
                   <li
                     key={photo.id}

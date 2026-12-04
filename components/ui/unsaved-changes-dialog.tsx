@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { logError } from "@/lib/safe-log";
 
 export type UnsavedChangesDialogProps = {
   open: boolean;
@@ -49,7 +50,7 @@ export function UnsavedChangesDialog({
       await onSave();
       onOpenChange?.(false);
     } catch (err) {
-      console.error(err);
+      logError("Error:", err);
     } finally {
       setInternalSaving(false);
     }

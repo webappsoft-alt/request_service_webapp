@@ -352,7 +352,7 @@ export async function BlogArticle({ slug, site }: { slug: string; site: BlogSite
         </Container>
 
         <div className="mt-8 pb-10 md:mt-10 md:pb-14">
-          <Container className="grid gap-12 lg:grid-cols-12 lg:gap-10 xl:gap-14">
+          <Container className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-10 xl:gap-14">
             <div className="flex min-w-0 flex-col gap-12 lg:col-span-8">
               <div className="blog-content ck-content max-w-[46rem]">
                 {isHtml ? (

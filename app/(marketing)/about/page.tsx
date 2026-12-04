@@ -35,7 +35,7 @@ export default function AboutPage() {
         ]}
       />
       <Section>
-        <Container className="grid gap-6 md:grid-cols-2">
+        <Container className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <Card>
             <CardHeader>
               <CardTitle>Mission</CardTitle>

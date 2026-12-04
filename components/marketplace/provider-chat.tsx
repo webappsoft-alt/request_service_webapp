@@ -311,7 +311,8 @@ export function ProviderChat({ provider }: { provider: Provider }) {
                   setThreads(nextThreads);
                   setThread(updated);
                 } catch (error) {
-                  toast.error(error instanceof Error ? error.message : "Unable to send the message.");
+                  // ChatPanel shows the server's reason once and offers Retry.
+                  throw error;
                 }
               }}
             />

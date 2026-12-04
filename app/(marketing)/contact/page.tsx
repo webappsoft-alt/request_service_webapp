@@ -81,7 +81,7 @@ export default function ContactPage() {
       </section>
 
       <section className="pb-14 md:pb-16">
-        <Container className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(18rem,0.95fr)]">
+        <Container className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(18rem,0.95fr)]">
           <div className="rounded-xl border bg-card p-6 shadow-sm md:p-8">
             <h2 className="text-2xl font-semibold">Send us a message</h2>
             <p className="mt-2 mb-7 text-muted-foreground">
@@ -95,7 +95,7 @@ export default function ContactPage() {
       </section>
 
       <section className="bg-muted/60 py-14 md:py-16">
-        <Container className="grid items-start gap-10 lg:grid-cols-[17.5rem_minmax(0,1fr)] lg:gap-14">
+        <Container className="grid grid-cols-1 items-start gap-10 lg:grid-cols-[17.5rem_minmax(0,1fr)] lg:gap-14">
           <div>
             <h2 className="text-2xl font-semibold leading-tight md:text-[1.7rem]">
               Frequently Asked Questions

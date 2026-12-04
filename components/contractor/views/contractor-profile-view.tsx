@@ -119,7 +119,7 @@ function ProfileForm({ data }: { data: ContractorProfile }) {
       }
     >
       <DetailCard title="Your details">
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Company name" className="sm:col-span-2">
             <Input
               value={draft.companyName}
@@ -164,7 +164,7 @@ function ProfileForm({ data }: { data: ContractorProfile }) {
       </DetailCard>
 
       <DetailCard title="Set by your company">
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <KeyValue label="Email (sign-in)" value={data.email} />
           <KeyValue label="Username (sign-in)" value={data.username ? `@${data.username}` : "—"} />
           <KeyValue label="Trade" value={data.trade} />
@@ -179,7 +179,7 @@ function ProfileForm({ data }: { data: ContractorProfile }) {
 
       {data.provider ? (
         <DetailCard title="Working with">
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <KeyValue label="Company" value={data.provider.name} />
             <KeyValue label="Phone" value={data.provider.phone} />
             <KeyValue label="Email" value={data.provider.email} />
@@ -188,7 +188,7 @@ function ProfileForm({ data }: { data: ContractorProfile }) {
       ) : null}
 
       <DetailCard title="Change password">
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Field label="Current password">
             <PasswordInput
               value={passwords.currentPassword}

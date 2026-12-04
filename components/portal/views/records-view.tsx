@@ -383,13 +383,7 @@ export function EstimatesView() {
       }
       router.push(`/pro/dashboard/invoices/${dest}`);
     } catch (err) {
-      toast.error(
-        typeof err === "string"
-          ? err
-          : err instanceof Error
-            ? err.message
-            : "Could not convert this estimate to an invoice.",
-      );
+      showApiErrorToast(err, "Could not convert this estimate to an invoice.");
     } finally {
       setConvertingId(null);
     }
@@ -1703,7 +1697,8 @@ export function InvoicesView() {
       }
       toast.success(`Invoice marked ${next.replaceAll("_", " ")}.`);
     } catch (err) {
-      toast.error(typeof err === "string" ? err : "Failed to update invoice status.");
+      // Thunk errors (strings) are toasted once by the invoices error effect above.
+      if (typeof err !== "string") toast.error("Failed to update invoice status.");
     } finally {
       setBusyIds((prev) => prev.filter((id) => id !== row.id));
     }

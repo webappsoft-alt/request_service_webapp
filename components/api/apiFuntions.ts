@@ -25,6 +25,7 @@ import {
   type AuthUser,
 } from "@/store/authSlice";
 import { decryptData } from "./encrypted";
+import { apiErrorToastId } from "./toast-api-error";
 import { authApi, userApi } from "./ApiRoutesFile";
 import {
   PHONE_VERIFICATION_REQUIRED,
@@ -52,6 +53,8 @@ export type RequestOptions = {
 export type LogoutOptions = {
   silent?: boolean;
   skipRedirect?: boolean;
+  /** Another tab already signed out (and revoked the session): clear this tab only, no server call. */
+  localOnly?: boolean;
 };
 
 const API_BASE_URL = String(process.env.NEXT_PUBLIC_API_BASE_URL || "").trim();
@@ -263,11 +266,36 @@ export function showApiErrorToast(
   return message;
 }
 
+/**
+ * Tell the server this session is over (tokens revoked, live sockets closed). Fire-and-forget
+ * with keepalive so it still goes out while the page navigates to the login screen; plain fetch,
+ * so a 401 here (already signed out / session replaced) never re-enters the logout flow.
+ * Previous: logout only cleared this browser — the tokens kept working until they expired.
+ */
+function revokeSessionOnServer(): void {
+  if (!isBrowser()) return;
+  const token = getAuthToken();
+  if (!token) return;
+  const refreshToken = getRefreshToken();
+  try {
+    void fetch(buildUrl(authApi.logout), {
+      method: "POST",
+      keepalive: true,
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+    }).catch(() => undefined);
+  } catch {
+    /* offline: the token still expires on its own */
+  }
+}
+
 export function handleUserLogout(options: LogoutOptions = {}): void {
   if (logoutInFlight) return;
   logoutInFlight = true;
 
   try {
+    // Read the tokens before the store is cleared below.
+    if (!options.localOnly) revokeSessionOnServer();
     clearAuthMeCache();
     clearRequestCaches();
     if (isBrowser()) {
@@ -355,8 +383,9 @@ function errorCodeOf(error: unknown): string {
  * The account itself lost access (deleted by an admin, or set inactive /
  * suspended / banned). Refreshing can't help, so the session ends.
  */
+// Crew deactivated by their company get their own text (backend utils/crewStatus.js).
 const ACCOUNT_BLOCKED_MESSAGE =
-  /^(This account has been deleted\.?|User account is (inactive|suspended|banned|deleted))$/;
+  /^(This account has been deleted\.?|User account is (inactive|suspended|banned|deleted)|Your (technician|contractor) account is inactive\..*)$/;
 
 function isAccountBlocked(error: unknown): boolean {
   if (!axios.isAxiosError(error)) return false;
@@ -377,15 +406,19 @@ function notifyRequestError(error: unknown, silent?: boolean): void {
     endReplacedSession(axios.isAxiosError(error) ? error.response?.data : null);
     return;
   }
-  if (isAccountBlocked(error)) {
+  // Only an open session is ended here. A refused sign-in ("Your technician account is inactive…",
+  // "This account has been deleted") is shown once by the login screen's own toast.
+  // Previous: toasted here too, so the login page showed the message twice.
+  if (isAccountBlocked(error) && getAuthToken()) {
     // One toast however many requests were in flight.
     toast.error(extractErrorMessage(error), { id: "account-blocked" });
-    // Only an existing session ends; a refused login attempt has none.
-    if (getAuthToken()) handleUserLogout({ silent: true });
+    handleUserLogout({ silent: true });
     return;
   }
   if (silent) return;
-  toast.error(extractErrorMessage(error));
+  const message = extractErrorMessage(error);
+  // Same id as toastApiError(): a form that shows this error too doesn't stack a second toast.
+  toast.error(message, { id: apiErrorToastId(message) });
 }
 
 /** Exact backend messages that mean the access token should be refreshed. */
@@ -504,6 +537,14 @@ async function attemptTokenRefresh(): Promise<boolean> {
   })();
 
   return refreshInFlight;
+}
+
+/**
+ * The realtime socket was refused because the access token expired (connect_error code
+ * "TokenExpiredError", WS-021). Refresh it over HTTP once; the new token re-creates the socket.
+ */
+export function refreshTokenForSocket(): Promise<boolean> {
+  return attemptTokenRefresh();
 }
 
 function handleHttpError(

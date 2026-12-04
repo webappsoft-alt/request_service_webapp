@@ -35,7 +35,7 @@ export function ProPreview() {
               Sample desk
             </span>
           </div>
-          <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
             {stats.map((stat) => (
               <div key={stat.label} className="rounded-lg border bg-background px-4 py-4">
                 <p className="text-xs text-muted-foreground">{stat.label}</p>

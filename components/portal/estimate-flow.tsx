@@ -460,7 +460,7 @@ export function EstimateSiteVisitTab({
                         Images ({photos.length})
                       </p>
                       {photos.length ? (
-                        <ul className="mt-2 grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
+                        <ul className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3 lg:grid-cols-5">
                           {photos.map((file, photoIndex) => {
                             const src = photoUrl(file);
                             if (!src) return null;

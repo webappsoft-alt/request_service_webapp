@@ -35,6 +35,9 @@ type DailyAlertSettings = {
   attendance: boolean;
   graceMinutes: number;
   employeeReminder: boolean;
+  digest: boolean;
+  crewStartReminder: boolean;
+  crewStartLeadMinutes: number;
 };
 
 type TodayItem = {
@@ -69,6 +72,7 @@ type DailyAlerts = {
     officeOpens: string | null;
     briefingAt: string;
     briefingSent: boolean;
+    digestSent?: boolean;
     items: TodayItem[];
     changeOrders: Array<{
       id: string;
@@ -85,6 +89,7 @@ type DailyAlerts = {
 
 const LEAD_OPTIONS = [15, 30, 45, 60, 90, 120];
 const GRACE_OPTIONS = [5, 10, 15, 20, 30, 45, 60];
+const START_LEAD_OPTIONS = [15, 30, 45, 60, 90, 120];
 
 /** Daily alerts: morning briefing, customer reminders and missed check-in alerts (+ today's preview). */
 export function RemindersAlertsView() {
@@ -157,7 +162,7 @@ export function RemindersAlertsView() {
       ) : !data ? (
         <RemindersSkeleton />
       ) : (
-        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
           <div className="space-y-5">
             <SettingsCard
               icon={<CalendarClock className="size-4" />}
@@ -173,6 +178,12 @@ export function RemindersAlertsView() {
                 checked={data.settings.briefing}
                 busy={saving === "briefing"}
                 onChange={(value) => void save("briefing", value)}
+              />
+              <ToggleRow
+                label="Also send me one summary of the day"
+                checked={data.settings.digest}
+                busy={saving === "digest"}
+                onChange={(value) => void save("digest", value)}
               />
               <ToggleRow
                 label="Send each employee their own items"
@@ -200,6 +211,28 @@ export function RemindersAlertsView() {
                 checked={data.settings.customerReminders}
                 busy={saving === "customerReminders"}
                 onChange={(value) => void save("customerReminders", value)}
+              />
+            </SettingsCard>
+
+            <SettingsCard
+              icon={<Clock3 className="size-4" />}
+              title="Start-time reminders"
+              description="An in-app notification to each employee and contractor on a job, site visit or fixed-price order shortly before it starts — also for work booked after the morning briefing. Skipped for anyone already clocked in."
+            >
+              <ToggleRow
+                label="Remind the crew before they start"
+                checked={data.settings.crewStartReminder}
+                busy={saving === "crewStartReminder"}
+                onChange={(value) => void save("crewStartReminder", value)}
+              />
+              <SelectRow
+                label="Remind them"
+                value={data.settings.crewStartLeadMinutes}
+                options={START_LEAD_OPTIONS}
+                format={(minutes) => `${minutes} min before start`}
+                busy={saving === "crewStartLeadMinutes"}
+                disabled={!data.settings.crewStartReminder}
+                onChange={(value) => void save("crewStartLeadMinutes", value)}
               />
             </SettingsCard>
 
@@ -549,7 +582,7 @@ function TodayPanel({ data }: { data: DailyAlerts }) {
 function RemindersSkeleton() {
   return (
     <div
-      className="grid items-start gap-5 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]"
+      className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]"
       aria-busy="true"
       aria-label="Loading"
     >

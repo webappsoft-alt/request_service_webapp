@@ -823,7 +823,7 @@ export function RedesignerWizard({
       ) : null}
       <div
         className={cn(
-          "grid lg:grid-cols-[minmax(0,1.5fr)_minmax(24rem,1fr)]",
+          "grid grid-cols-1 lg:grid-cols-[minmax(0,1.5fr)_minmax(24rem,1fr)]",
           !studio && "overflow-hidden rounded-[28px] border border-input bg-card shadow-[0_30px_70px_-50px_rgba(0,0,0,0.45)]",
         )}
       >

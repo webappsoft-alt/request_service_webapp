@@ -277,7 +277,7 @@ export function EstimateShareTab({
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
         <div className="space-y-3 rounded-lg border border-border-soft bg-card p-4 lg:col-span-3">
           <div>
             <p className="text-[11px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">

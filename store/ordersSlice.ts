@@ -1,5 +1,6 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { parseOrderInvoice } from "@/lib/types/provider-order";
+import { parseCancellationRequest } from "@/lib/types/order-booking";
 import { extractErrorMessage } from "@/components/api/extractErrorMessage";
 import { getData, postData } from "@/components/api/sliceHttp";
 import { bookingsApi, ordersApi } from "@/components/api/ApiRoutesFile";
@@ -577,6 +578,7 @@ function parseOrderDetail(response: unknown): CustomerOrderDetail {
   return {
     id: pickId(data),
     orderInvoice: parseOrderInvoice(data.invoice),
+    cancellationRequest: parseCancellationRequest(data.cancellationRequest),
     displayStatus: typeof data.displayStatus === "string" ? data.displayStatus : undefined,
     orderNumber: typeof data.orderNumber === "string" ? data.orderNumber : "",
     status:

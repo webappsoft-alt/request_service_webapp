@@ -3,7 +3,7 @@
 import type { ReactElement } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu } from "lucide-react";
+import { ArrowUpRight, LayoutDashboard, Menu } from "lucide-react";
 import {
   formatPendingBadgeCount,
   useCustomerPendingBadge,
@@ -263,13 +263,21 @@ function HeaderActions({
 
     return (
       <div className="flex items-center gap-2">
+        {/* Round pill, same style as the dashboard's "Back to site" button (icon disc + label + ↗).
+            Previous: a plain outlined "Dashboard" text button. */}
         {!isProvider ? (
-          <Button asChild variant="outline" size="sm" className="relative">
-            <Link href={customerPaths.dashboard} className="relative pr-1">
-              Dashboard
-              <PendingCountBadge count={pendingCount} />
-            </Link>
-          </Button>
+          <Link
+            href={customerPaths.dashboard}
+            aria-label={pendingCount > 0 ? `Dashboard, ${pendingCount} pending` : "Dashboard"}
+            className="group relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-primary/10 pr-3 pl-1 text-xs font-semibold text-primary transition-colors hover:bg-primary hover:text-primary-foreground dark:bg-primary/20"
+          >
+            <span className="flex size-6 items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors group-hover:bg-primary-foreground group-hover:text-primary">
+              <LayoutDashboard className="size-3.5" aria-hidden />
+            </span>
+            Dashboard
+            <ArrowUpRight className="size-3.5 opacity-70" aria-hidden />
+            <PendingCountBadge count={pendingCount} />
+          </Link>
         ) : null}
         {/* One badge in the site header: the Dashboard button carries it. */}
         <UserAccountMenu user={user} hideAvatarBadge />

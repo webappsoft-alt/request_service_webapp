@@ -236,7 +236,7 @@ export function ProPricingView() {
               One system from the first call to the paid invoice
             </h2>
           </div>
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
             {highlights.map((item) => (
               <li key={item.title} className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-5">
                 <span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -251,7 +251,7 @@ export function ProPricingView() {
       </Section>
 
       <Section id="faq" density="tight">
-        <Container className="grid items-start gap-12 lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)] lg:gap-20">
+        <Container className="grid grid-cols-1 items-start gap-12 lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)] lg:gap-20">
           <div className="flex flex-col gap-5 lg:sticky lg:top-28">
             <p className="eyebrow text-primary">FAQ</p>
             <h2 className="text-3xl font-semibold tracking-tight md:text-[2.5rem]">

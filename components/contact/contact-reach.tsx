@@ -58,7 +58,7 @@ export function ContactConnectCards() {
   const branding = useAppSelector(selectSiteBranding);
 
   return (
-    <div className="mx-auto grid w-full max-w-3xl gap-6 md:grid-cols-2">
+    <div className="mx-auto grid grid-cols-1 w-full max-w-3xl gap-6 md:grid-cols-2">
       <article className="flex items-center gap-5 rounded-xl border bg-card px-6 py-7 shadow-sm">
         <Mail className="size-10 shrink-0 text-primary" aria-hidden="true" />
         <div className="min-w-0">

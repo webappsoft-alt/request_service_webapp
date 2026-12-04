@@ -344,7 +344,7 @@ export function AiCallTestHarness() {
   const busy = status === "connecting" || status === "live";
 
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[22rem_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[22rem_minmax(0,1fr)]">
       <Card className="rounded-xl border-border-soft">
         <CardContent className="flex flex-col items-center gap-5 pt-6 text-center">
           <div className="relative">

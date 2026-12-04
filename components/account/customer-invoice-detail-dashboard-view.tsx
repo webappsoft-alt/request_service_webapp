@@ -381,7 +381,7 @@ export function CustomerInvoiceDetailDashboardView({ id }: { id: string }) {
       </div>
 
       {/* Main 2-Column Grid */}
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         {/* Left Column:  Table & Breakdown */}
         <div className="space-y-6">
           <section className="overflow-hidden rounded-xl border border-input bg-card shadow-xs">

@@ -81,7 +81,7 @@ export function ServiceDashboardView() {
           title="Jobs needing action"
           description="Unscheduled, unassigned, in the field, or held up."
         >
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <StatCell
               label="Unscheduled jobs"
               value={String(jobs?.unscheduled ?? 0)}
@@ -110,7 +110,7 @@ export function ServiceDashboardView() {
         </DashboardSection>
 
         <DashboardSection title="Jobs overview" description="Opened vs finished and status mix.">
-          <div className="grid gap-4 xl:grid-cols-[1.4fr_0.9fr]">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.4fr_0.9fr]">
             <Card className="border-input">
               <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
@@ -180,7 +180,7 @@ export function ServiceDashboardView() {
                   {jobs?.total ?? 0}
                 </p>
               </CardHeader>
-              <CardContent className="grid gap-4 sm:grid-cols-[auto_1fr] sm:items-center">
+              <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-[auto_1fr] sm:items-center">
                 <StatusMixChart rows={statusMix} total={jobs?.total ?? 0} />
                 <ul className="space-y-2 text-sm">
                   {statusMix.map((item, index) => (

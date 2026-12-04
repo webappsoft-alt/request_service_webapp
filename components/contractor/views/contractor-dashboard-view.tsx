@@ -145,7 +145,7 @@ export function ContractorDashboardView() {
             </div>
           ) : null}
 
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
             <section className="rounded-2xl border border-[var(--ct-border)] bg-white">
               <div className="flex items-center justify-between border-b border-[var(--ct-divider)] px-4 py-3">
                 <h2 className="text-sm font-semibold text-slate-900">Up next</h2>

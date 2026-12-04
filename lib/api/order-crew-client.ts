@@ -145,8 +145,10 @@ export type CrewOrderListRow = {
   customerPhone: string;
   address: string;
   scheduledAt: string | null;
-  /** When this worker was assigned (newest first in the merged list). */
+  /** When this worker was assigned. */
   assignedAt: string | null;
+  /** Last change on the order (the merged list orders by the later of this and assignedAt). */
+  updatedAt: string | null;
 };
 
 function text(value: unknown) {
@@ -176,6 +178,7 @@ export async function listCrewOrders(portal: CrewPortal, limit = 50): Promise<Cr
         .join(", "),
       scheduledAt: text(booking.startTime) || null,
       assignedAt: text(row.crewAssignedAt) || text(row.createdAt) || null,
+      updatedAt: text(row.updatedAt) || null,
     };
   });
 }

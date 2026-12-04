@@ -22,6 +22,7 @@ import type {
   OrderActor,
 } from "@/lib/types/provider-order";
 import { parseOrderInvoice } from "@/lib/types/provider-order";
+import { parseCancellationRequest } from "@/lib/types/order-booking";
 
 /**
  * Which portal's order API the thunks call. The Pro uses /provider/orders; the technician and
@@ -401,6 +402,10 @@ function normalizeOrder(raw: unknown): ProviderOrder {
     }),
     invoice: parseOrderInvoice(record.invoice),
     displayStatus: typeof record.displayStatus === "string" ? record.displayStatus : undefined,
+    viewerClock: (() => {
+      const vc = asRecord(record.viewerClock);
+      return vc ? { hasClockedIn: Boolean(vc.hasClockedIn), checkedIn: Boolean(vc.checkedIn) } : undefined;
+    })(),
     crewCompletion: (() => {
       const cc = asRecord(record.crewCompletion);
       if (!cc) return undefined;
@@ -495,6 +500,7 @@ function normalizeOrder(raw: unknown): ProviderOrder {
       typeof record.cancellationReason === "string"
         ? record.cancellationReason
         : undefined,
+    cancellationRequest: parseCancellationRequest(record.cancellationRequest),
     createdAt:
       typeof record.createdAt === "string"
         ? record.createdAt
@@ -877,6 +883,32 @@ export const cancelProviderOrder = createAsyncThunk<
   }
 });
 
+/** 11. Decline the customer's cancellation request (the order carries on). */
+export const declineCancellationRequest = createAsyncThunk<
+  { id: string; message: string },
+  { id: string; note?: string },
+  { rejectValue: string }
+>("providerOrders/declineCancellation", async (payload, { rejectWithValue }) => {
+  const trimmed = String(payload.id || "").trim();
+  try {
+    const response = await putData(
+      providerOrdersApi.declineCancellation(trimmed),
+      { note: payload.note || "" },
+      { silent: true },
+    );
+    const root = asRecord(response) ?? {};
+    return {
+      id: trimmed,
+      message:
+        typeof root.message === "string"
+          ? root.message
+          : "Cancellation request declined. The customer has been notified.",
+    };
+  } catch (error) {
+    return rejectWithValue(extractErrorMessage(error));
+  }
+});
+
 const providerOrdersSlice = createSlice({
   name: "providerOrders",
   initialState,
@@ -1217,6 +1249,19 @@ const providerOrdersSlice = createSlice({
         handleActionFulfilled(state, action.payload.id, action.payload.status);
       })
       .addCase(cancelProviderOrder.rejected, (state, action) => {
+        handleActionRejected(state, action.meta.arg.id, action.payload);
+      });
+
+    // 11. Decline cancellation request (status unchanged)
+    builder
+      .addCase(declineCancellationRequest.pending, (state, action) => {
+        handleActionPending(state, action.meta.arg.id);
+      })
+      .addCase(declineCancellationRequest.fulfilled, (state, action) => {
+        delete state.actionLoading[action.payload.id];
+        state.mutating = false;
+      })
+      .addCase(declineCancellationRequest.rejected, (state, action) => {
         handleActionRejected(state, action.meta.arg.id, action.payload);
       });
   },

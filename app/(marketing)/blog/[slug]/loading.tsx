@@ -37,7 +37,7 @@ export default function BlogDetailsLoading() {
 
       {/* Content Space */}
       <div className="section-space">
-        <Container className="grid gap-10 lg:grid-cols-[minmax(0,42rem)_minmax(0,16rem)] lg:justify-between">
+        <Container className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,42rem)_minmax(0,16rem)] lg:justify-between">
           {/* Main Article Body Skeleton */}
           <div className="flex flex-col gap-6">
             {/* Lead paragraph */}

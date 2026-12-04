@@ -90,6 +90,14 @@ export type EstimateV2Opportunity = {
   /** Technician / contractor assigned on the estimate page (or by the AI receptionist). */
   assignedEmployeeId?: string | null;
   assignedContractorId?: string | null;
+  /** Real names + trade of the assigned crew (GET opportunity; read-only). */
+  assignedEmployeeName?: string;
+  assignedEmployeeTrade?: string;
+  assignedContractorName?: string;
+  assignedContractorTrade?: string;
+  /** Whole estimate crew in order (first = lead technician / primary contractor), with names. */
+  assignedEmployees?: EstimateCrewMember[];
+  assignedContractors?: EstimateCrewMember[];
   followUpAt?: string | null;
   followUpNotes?: string;
   siteAssessments?: EstimateV2SiteAssessment[];
@@ -334,9 +342,32 @@ export async function updateEstimateV2Opportunity(
  * Assign technician / contractor on an estimate (null clears). With applyToVisits (default),
  * every open site visit and its calendar row get the same crew.
  */
+/** One person on an estimate's crew (GET opportunity). */
+export type EstimateCrewMember = {
+  id: string;
+  name: string;
+  trade?: string;
+  role: "lead" | "technician" | "primary" | "contractor";
+};
+
+/**
+ * Estimate crew changes. `add…Id` appends; `replace…Id` + `employeeId` / `contractorId` swaps that
+ * person in place; `remove…Id` takes one off; `employeeId` / `contractorId` alone sets (or, null,
+ * clears) the lead / primary as before.
+ */
 export async function assignEstimateV2Crew(
   id: string,
-  input: { employeeId?: string | null; contractorId?: string | null; applyToVisits?: boolean },
+  input: {
+    employeeId?: string | null;
+    contractorId?: string | null;
+    addEmployeeId?: string;
+    replaceEmployeeId?: string;
+    removeEmployeeId?: string;
+    addContractorId?: string;
+    replaceContractorId?: string;
+    removeContractorId?: string;
+    applyToVisits?: boolean;
+  },
 ) {
   const response = await putData(providerCrmApi.estimateV2OpportunityCrew(id), input);
   bustEstimateV2Cache();

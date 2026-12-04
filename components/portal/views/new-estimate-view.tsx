@@ -147,7 +147,7 @@ export function NewEstimateView() {
                 </Badge>
               </div>
 
-              <dl className="mt-4 grid gap-3 sm:grid-cols-2 text-sm">
+              <dl className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 text-sm">
                 <div className="flex items-start gap-2.5 rounded-lg border border-border/60 bg-muted/20 p-3">
                   <User className="mt-0.5 size-4 shrink-0 text-primary" />
                   <div>

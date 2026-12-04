@@ -13,7 +13,7 @@ export function ServicesHero({ query, onSearch }: ServicesHeroProps) {
   return (
     <section className="bg-[#f5f5f5]">
       <Container className="pt-4 pb-1 md:pt-5">
-        <div className="grid items-center gap-3 rounded-xl border bg-card px-4 py-3 shadow-sm sm:px-5 lg:grid-cols-[auto_minmax(0,48rem)_1fr] lg:gap-4">
+        <div className="grid grid-cols-1 items-center gap-3 rounded-xl border bg-card px-4 py-3 shadow-sm sm:px-5 lg:grid-cols-[auto_minmax(0,48rem)_1fr] lg:gap-4">
           <div className="min-w-0 max-w-56 text-left">
             <p className="text-xs font-semibold tracking-[0.14em] text-primary uppercase">
               Directory

@@ -132,7 +132,7 @@ export function LiveTeamMap({ className }: { className?: string } = {}) {
         </Button>
       </div>
 
-      <div className="grid lg:grid-cols-[minmax(0,1fr)_280px] xl:grid-cols-[minmax(0,1fr)_240px]">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_280px] xl:grid-cols-[minmax(0,1fr)_240px]">
         <div className="relative h-[320px] lg:h-[360px]">
           <WorkerMap
             workers={items}

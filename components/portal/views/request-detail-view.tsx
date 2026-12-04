@@ -1568,7 +1568,7 @@ export function RequestDetailView({ id }: { id: string }) {
                         </p>
                       </div>
 
-                      <div className="grid gap-x-10 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+                      <div className="grid grid-cols-1 gap-x-10 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
                         <InfoRow
                           label="Source"
                           value={
@@ -2448,7 +2448,7 @@ export function RequestDetailView({ id }: { id: string }) {
                           {request.photoUrls.length === 1 ? "" : "s"} from the customer
                           request.
                         </p>
-                        <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                           {request.photoUrls.map((src) => (
                             <a
                               key={src}

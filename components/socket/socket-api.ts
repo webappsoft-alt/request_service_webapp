@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
 import type { Socket } from "socket.io-client";
@@ -315,6 +316,8 @@ export const SOCKET_AUTH_EVENT = "rs-socket-auth";
 export type SocketAuthDetail = {
   token?: string | null;
   guestEmail?: string | null;
+  /** Guest chat token for guestEmail (the socket refuses a guest e-mail without it). */
+  guestToken?: string | null;
   disconnect?: boolean;
 };
 

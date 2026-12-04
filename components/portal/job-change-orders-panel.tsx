@@ -3,10 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { FileText, Loader2, Plus, Send } from "lucide-react";
+import { FileText, Loader2, PackagePlus, Plus, Send } from "lucide-react";
 import { toast } from "sonner";
 import { extractErrorMessage } from "@/components/api/extractErrorMessage";
 import { JobChangeOrderDialog } from "@/components/portal/job-change-order-dialog";
+import { PoFromMaterialsDialog } from "@/components/portal/purchase-orders/po-from-materials-dialog";
 import { StatusPill } from "@/components/portal/status-pill";
 import {
   createJobChangeOrderInvoice,
@@ -99,6 +100,8 @@ export function JobChangeOrdersPanel({
   const searchParams = useSearchParams();
   const [open, setOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  /** Approved change order whose extra materials are being ordered from a vendor. */
+  const [orderingCoId, setOrderingCoId] = useState<string | null>(null);
   const consumedCreateParam = useRef(false);
   const orders = useMemo(() => job.changeOrders || [], [job.changeOrders]);
   // Totals are customer billing only; internal scope updates are never billed.
@@ -328,6 +331,19 @@ export function JobChangeOrdersPanel({
                     Create invoice
                   </Button>
                 ) : null}
+                {co.status === "approved" &&
+                (co.items || []).some((item) => item.kind === "materials" || item.kind === "equipment") ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-8"
+                    onClick={() => setOrderingCoId(co.id)}
+                    data-testid="co-order-materials"
+                  >
+                    <PackagePlus className="size-3.5" />
+                    Order materials
+                  </Button>
+                ) : null}
                 {co.status === "draft" && !co.requestedBy ? (
                   <Button
                     size="sm"
@@ -367,6 +383,17 @@ export function JobChangeOrdersPanel({
         invoiceId={invoiceId}
         onSaved={onJobUpdated}
       />
+      {orderingCoId ? (
+        <PoFromMaterialsDialog
+          open
+          onOpenChange={(next) => {
+            if (!next) setOrderingCoId(null);
+          }}
+          sourceType="change_order"
+          sourceId={job.id}
+          changeOrderId={orderingCoId}
+        />
+      ) : null}
     </div>
   );
 }

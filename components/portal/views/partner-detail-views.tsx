@@ -15,6 +15,7 @@ import {
   Upload,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { VendorPurchasing } from "@/components/portal/purchase-orders/vendor-purchasing";
 import { toast } from "sonner";
 import { toastApiError } from "@/components/api/toast-api-error";
 import {
@@ -76,7 +77,6 @@ import {
   crmStatusLabel,
   type CrmDirectoryStatus,
   type PortalVendor,
-  type PortalVendorPurchaseOrder,
 } from "@/lib/data/crm-people";
 import { getPortalCustomerName } from "@/lib/data/portal";
 import { formatMoney } from "@/lib/format";
@@ -84,20 +84,13 @@ import { cn } from "@/lib/utils";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
   addVendorMemberAttachment,
-  addVendorPurchaseOrder,
-  addVendorSku,
   bindVendorDetail,
   clearVendorDetail,
   deleteVendorRecord,
   fetchVendorDetail,
   fetchVendorInventory,
   fetchVendorJobs,
-  fetchVendorOrders,
-  patchVendorPurchaseOrder,
-  receiveVendorSku,
   removeVendorMemberAttachment,
-  removeVendorPurchaseOrder,
-  removeVendorSku,
   selectVendorsTabRows,
   selectVendorsTabShowLoader,
   updateVendorRecord,
@@ -105,43 +98,7 @@ import {
 } from "@/store/vendorsSlice";
 
 const DIRECTORY_STATUSES: CrmDirectoryStatus[] = ["active", "inactive", "on_stop"];
-const ORDER_STATUSES: PortalVendorPurchaseOrder["status"][] = [
-  "draft",
-  "issued",
-  "partially_received",
-  "received",
-  "cancelled",
-];
 
-function orderStatusLabel(status: PortalVendorPurchaseOrder["status"]) {
-  switch (status) {
-    case "draft":
-      return "Draft";
-    case "issued":
-      return "Issued";
-    case "partially_received":
-      return "Partially received";
-    case "received":
-      return "Received";
-    case "cancelled":
-      return "Cancelled";
-    default: {
-      const _never: never = status;
-      return _never;
-    }
-  }
-}
-
-function inventoryStatusLabel(status?: string) {
-  switch (status) {
-    case "out_of_stock":
-      return "Out of stock";
-    case "low_stock":
-      return "Low stock";
-    default:
-      return "In stock";
-  }
-}
 
 export function VendorDetailView({ id }: { id: string }) {
   const dispatch = useAppDispatch();
@@ -257,7 +214,10 @@ export function VendorDetailView({ id }: { id: string }) {
           { id: "settings", label: "Settings" },
           { id: "account", label: "Account" },
           { id: "inventory", label: "Inventory" },
-          { id: "orders", label: "Orders" },
+          // Purchasing (own PO collection). Previous: { id: "orders", label: "Orders" } (embedded POs).
+          { id: "purchase-orders", label: "Purchase orders" },
+          { id: "items", label: "Items & deliveries" },
+          { id: "payments", label: "Payments" },
           { id: "jobs", label: "Jobs" },
           { id: "notes", label: "Notes" },
           { id: "attachments", label: "Attachments" },
@@ -339,7 +299,7 @@ export function VendorDetailView({ id }: { id: string }) {
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-foreground">Attachments</p>
                   <p className="text-xs text-muted-foreground">
-                    Invoices, catalogs, and vendor documents.
+                    Purchase order bills and payment receipts, plus your own vendor documents.
                   </p>
                 </div>
               </div>
@@ -402,8 +362,13 @@ export function VendorDetailView({ id }: { id: string }) {
               );
             case "inventory":
               return <VendorInventoryTab vendor={vendor} />;
+            case "purchase-orders":
             case "orders":
-              return <VendorOrdersTab vendorId={vendor.id} />;
+              return <VendorPurchasing vendorId={vendor.id} vendorName={vendor.name} view="orders" />;
+            case "items":
+              return <VendorPurchasing vendorId={vendor.id} vendorName={vendor.name} view="items" />;
+            case "payments":
+              return <VendorPurchasing vendorId={vendor.id} vendorName={vendor.name} view="payments" />;
             case "jobs":
               return (
                 <VendorJobsTab
@@ -431,7 +396,13 @@ export function VendorDetailView({ id }: { id: string }) {
                 />
               );
             case "attachments":
-              return <VendorAttachmentsTab vendor={vendor} hideHeader />;
+              return (
+                <div className="space-y-4">
+                  {/* PO bills (Receive) and payment receipts (Record payment), listed on their own. */}
+                  <VendorPurchasing vendorId={vendor.id} vendorName={vendor.name} view="documents" />
+                  <VendorAttachmentsTab vendor={vendor} hideHeader />
+                </div>
+              );
             default:
               return (
                 <VendorSettingsTab
@@ -869,6 +840,7 @@ function VendorAccountTab({
 }) {
   const [draft, setDraft] = useState({
     accountNumber: vendor.accountNumber,
+    taxId: vendor.taxId || "",
     terms: vendor.terms,
     balance: vendor.balance,
   });
@@ -877,10 +849,11 @@ function VendorAccountTab({
   useEffect(() => {
     setDraft({
       accountNumber: vendor.accountNumber,
+      taxId: vendor.taxId || "",
       terms: vendor.terms,
       balance: vendor.balance,
     });
-  }, [vendor.id, vendor.accountNumber, vendor.terms, vendor.balance]);
+  }, [vendor.id, vendor.accountNumber, vendor.taxId, vendor.terms, vendor.balance]);
 
   async function save() {
     if (saving) return;
@@ -937,7 +910,7 @@ function VendorAccountTab({
           </Button>
         </div>
       )}
-      <div className="grid grid-cols-1 gap-3 rounded-md bg-secondary/40 p-4 sm:p-5 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 rounded-md bg-secondary/40 p-4 sm:p-5 sm:grid-cols-2 lg:grid-cols-4">
         <Field label="Account #">
           <Input
             value={draft.accountNumber}
@@ -945,14 +918,30 @@ function VendorAccountTab({
             onChange={(event) => setDraft({ ...draft, accountNumber: event.target.value })}
           />
         </Field>
-        <Field label="Terms">
+        <Field label="Payment terms">
+          <Select value={draft.terms || "Net 30"} onValueChange={(value) => setDraft({ ...draft, terms: value })}>
+            <SelectTrigger aria-label="Payment terms" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {/* An older free-text value stays selectable until it is changed. */}
+              {[...new Set(["COD", "Net 15", "Net 30", "Net 60", draft.terms || "Net 30"])].map((term) => (
+                <SelectItem key={term} value={term}>
+                  {term}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field label="Tax ID / EIN">
           <Input
-            value={draft.terms}
-            placeholder="Net 30"
-            onChange={(event) => setDraft({ ...draft, terms: event.target.value })}
+            value={draft.taxId}
+            placeholder="12-3456789"
+            maxLength={40}
+            onChange={(event) => setDraft({ ...draft, taxId: event.target.value })}
           />
         </Field>
-        <Field label="Balance">
+        <Field label="Opening / other balance">
           <Input
             type="number"
             min="0"
@@ -968,467 +957,61 @@ function VendorAccountTab({
   );
 }
 
+/**
+ * Vendor → Inventory: the vendor's catalog as you buy it — items and average / last unit cost from
+ * your purchase orders, with Reorder (VendorPurchasing view="catalog"). A vendor is an outside
+ * supplier, so there is no manual SKU stock form any more. Stock rows entered with the old form are
+ * listed read-only underneath (kept, not counted anywhere).
+ */
 function VendorInventoryTab({ vendor }: { vendor: PortalVendor }) {
   const dispatch = useAppDispatch();
   const filterKey = vendorsTabFilterKey({});
   const tab = useAppSelector((state) => state.vendors?.inventory);
-  const [sku, setSku] = useState("");
-  const [name, setName] = useState("");
-  const [unit, setUnit] = useState("ea");
-  const [onHand, setOnHand] = useState("");
-  const [reorderAt, setReorderAt] = useState("");
-  const [unitCost, setUnitCost] = useState("");
-  const [location, setLocation] = useState("");
-  const [adding, setAdding] = useState(false);
-  const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => {
     void dispatch(fetchVendorInventory({ vendorId: vendor.id, force: true }));
   }, [dispatch, vendor.id]);
 
-  const items = selectVendorsTabRows(tab, vendor.id, filterKey, vendor.inventory ?? []);
-  const listLoading = selectVendorsTabShowLoader(tab, vendor.id, filterKey);
-  const stockValue =
-    tab?.stats?.totalOnHandValue ??
-    vendor.inventoryOnHandValue ??
-    items.reduce((sum, item) => sum + item.onHandCount * item.unitCost, 0);
-  const skuCount = tab?.stats?.totalSkus ?? vendor.totalSkus ?? items.length;
-  const reorderCount = items.filter(
-    (item) => item.onHandCount <= item.reorderPoint,
-  ).length;
-
-  async function addSku() {
-    if (adding || (!sku.trim() && !name.trim())) return;
-    setAdding(true);
-    try {
-      await dispatch(
-        addVendorSku({
-          vendorId: vendor.id,
-          item: {
-            sku: sku.trim() || `SKU-${items.length + 1}`,
-            name: name.trim() || "Stock item",
-            unit: unit.trim() || "ea",
-            onHandCount: Number(onHand) || 0,
-            reorderPoint: Number(reorderAt) || 0,
-            unitCost: Number(unitCost) || 0,
-            location: location.trim(),
-          },
-        }),
-      ).unwrap();
-      setSku("");
-      setName("");
-      setOnHand("");
-      setReorderAt("");
-      setUnitCost("");
-      setLocation("");
-      toast.success("SKU added.");
-      void dispatch(fetchVendorInventory({ vendorId: vendor.id, force: true }));
-    } catch (error) {
-      toast.error(typeof error === "string" ? error : "Could not add SKU.");
-    } finally {
-      setAdding(false);
-    }
-  }
-
-  async function receiveOne(skuId: string, label: string) {
-    if (busyId) return;
-    setBusyId(skuId);
-    try {
-      await dispatch(receiveVendorSku({ vendorId: vendor.id, skuId, quantity: 1 })).unwrap();
-      toast.success(`Received 1 of ${label}.`);
-      void dispatch(fetchVendorInventory({ vendorId: vendor.id, force: true }));
-    } catch (error) {
-      toast.error(typeof error === "string" ? error : "Could not receive stock.");
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function removeSku(skuId: string) {
-    if (busyId) return;
-    setBusyId(skuId);
-    try {
-      await dispatch(removeVendorSku({ vendorId: vendor.id, skuId })).unwrap();
-      toast.success("SKU removed.");
-      void dispatch(fetchVendorInventory({ vendorId: vendor.id, force: true }));
-    } catch (error) {
-      toast.error(typeof error === "string" ? error : "Could not remove SKU.");
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  if (listLoading) {
-    return (
-      <div className="rounded-md border border-border-soft" aria-busy="true">
-        <CenteredSpinner label="Loading inventory" className="min-h-[16rem]" />
-      </div>
-    );
-  }
+  const legacy = selectVendorsTabRows(tab, vendor.id, filterKey, vendor.inventory ?? []);
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-base font-semibold">Inventory from {vendor.name}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            SKUs this vendor stocks for the shop. Reorder warnings show until you receive stock.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2 text-xs">
-          <StatusPill label={`${skuCount} SKUs`} />
-          <StatusPill label={`${formatMoney(stockValue)} on hand`} />
-          {reorderCount ? (
-            <StatusPill label={`${reorderCount} to reorder`} className="bg-amber-50 text-amber-900" />
-          ) : null}
-        </div>
-      </div>
-      <div className="grid grid-cols-1 gap-3 rounded-md bg-secondary/40 p-4 sm:p-5 sm:grid-cols-2 lg:grid-cols-3">
-        <Field label="SKU">
-          <Input value={sku} placeholder="WH-50G" onChange={(event) => setSku(event.target.value)} />
-        </Field>
-        <Field label="Item">
-          <Input
-            value={name}
-            placeholder="50-gal water heater"
-            onChange={(event) => setName(event.target.value)}
-          />
-        </Field>
-        <Field label="Unit">
-          <Input value={unit} placeholder="ea" onChange={(event) => setUnit(event.target.value)} />
-        </Field>
-        <Field label="On hand">
-          <Input
-            type="number"
-            min="0"
-            value={onHand}
-            placeholder="0"
-            onChange={(event) => setOnHand(event.target.value)}
-          />
-        </Field>
-        <Field label="Reorder at">
-          <Input
-            type="number"
-            min="0"
-            value={reorderAt}
-            placeholder="2"
-            onChange={(event) => setReorderAt(event.target.value)}
-          />
-        </Field>
-        <Field label="Unit cost">
-          <Input
-            type="number"
-            min="0"
-            value={unitCost}
-            placeholder="0"
-            onChange={(event) => setUnitCost(event.target.value)}
-          />
-        </Field>
-        <Field label="Address" className="sm:col-span-2 lg:col-span-2">
-          <Input
-            value={location}
-            placeholder="Aisle 3"
-            onChange={(event) => setLocation(event.target.value)}
-          />
-        </Field>
-        <Button
-          size="sm"
-          className="justify-self-start self-end"
-          disabled={adding || (!sku.trim() && !name.trim())}
-          onClick={() => void addSku()}
-        >
-          {adding ? (
-            <>
-              <Loader2 className="mr-1.5 size-4 animate-spin" />
-              Adding…
-            </>
-          ) : (
-            "Add SKU"
-          )}
-        </Button>
-      </div>
-      {items.length ? (
-        <div className="overflow-x-auto rounded-md border border-border-soft">
-          <table className="w-full min-w-[720px] text-left text-sm">
-            <thead className="bg-[#eef1f5] text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
-              <tr>
-                <th className="px-3 py-2">SKU</th>
-                <th className="px-3 py-2">Item</th>
-                <th className="px-3 py-2">On hand</th>
-                <th className="px-3 py-2">Reorder</th>
-                <th className="px-3 py-2">Cost</th>
-                <th className="px-3 py-2">Value</th>
-                <th className="px-3 py-2">Status</th>
-                <th className="px-3 py-2" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-input">
-              {items.map((item) => {
-                const low = item.onHandCount <= item.reorderPoint;
-                return (
-                  <tr key={item.id} className={low ? "bg-amber-50/70" : undefined}>
-                    <td className="px-3 py-2 font-medium">{item.sku}</td>
-                    <td className="px-3 py-2">
-                      <p className="font-medium">{item.name}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {item.unit}
-                        {item.location ? ` · ${item.location}` : ""}
-                      </p>
+      <VendorPurchasing vendorId={vendor.id} vendorName={vendor.name} view="catalog" />
+      {legacy.length ? (
+        <section className="rounded-md border border-border-soft bg-card" data-testid="vendor-legacy-stock">
+          <div className="border-b border-border-soft px-4 py-3">
+            <h2 className="text-sm font-bold">Stock entered earlier (read-only)</h2>
+            <p className="text-xs text-muted-foreground">
+              Added with the old inventory form. Kept for reference; new items come from purchase orders.
+            </p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[520px] text-sm">
+              <thead className="text-left text-[11px] tracking-wider text-muted-foreground uppercase">
+                <tr>
+                  <th className="px-4 py-2 font-semibold">SKU</th>
+                  <th className="px-2 py-2 font-semibold">Item</th>
+                  <th className="px-2 py-2 text-right font-semibold">On hand</th>
+                  <th className="px-4 py-2 text-right font-semibold">Unit cost</th>
+                </tr>
+              </thead>
+              <tbody>
+                {legacy.map((item) => (
+                  <tr key={item.id} className="border-t border-border-soft">
+                    <td className="px-4 py-2 font-medium">{item.sku || "—"}</td>
+                    <td className="px-2 py-2">
+                      {item.name}
+                      <span className="text-xs text-muted-foreground"> · {item.unit}</span>
                     </td>
-                    <td className="px-3 py-2 tabular-nums">{item.onHandCount}</td>
-                    <td className="px-3 py-2 tabular-nums">{item.reorderPoint}</td>
-                    <td className="px-3 py-2 tabular-nums">{formatMoney(item.unitCost)}</td>
-                    <td className="px-3 py-2 tabular-nums">
-                      {formatMoney(item.totalValue ?? item.onHandCount * item.unitCost)}
-                    </td>
-                    <td className="px-3 py-2">
-                      <StatusPill
-                        label={inventoryStatusLabel(item.status)}
-                        tone={
-                          item.status === "out_of_stock"
-                            ? "danger"
-                            : item.status === "low_stock" || low
-                              ? "warning"
-                              : "success"
-                        }
-                      />
-                    </td>
-                    <td className="px-3 py-2">
-                      <div className="flex justify-end gap-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busyId === item.id}
-                          onClick={() => void receiveOne(item.id, item.name)}
-                        >
-                          {busyId === item.id ? "…" : "+ Receive"}
-                        </Button>
-                        <button
-                          type="button"
-                          className="text-destructive disabled:opacity-50"
-                          aria-label={`Delete ${item.name}`}
-                          disabled={busyId === item.id}
-                          onClick={() => void removeSku(item.id)}
-                        >
-                          <Trash2 className="size-4" />
-                        </button>
-                      </div>
-                    </td>
+                    <td className="px-2 py-2 text-right tabular-nums">{item.onHandCount}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{formatMoney(item.unitCost)}</td>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <p className="text-sm text-muted-foreground">No inventory SKUs yet for this vendor.</p>
-      )}
-    </div>
-  );
-}
-
-function VendorOrdersTab({ vendorId }: { vendorId: string }) {
-  const dispatch = useAppDispatch();
-  const filterKey = vendorsTabFilterKey({});
-  const tab = useAppSelector((state) => state.vendors?.orders);
-  const jobsTab = useAppSelector((state) => state.vendors?.jobs);
-  const [number, setNumber] = useState("");
-  const [description, setDescription] = useState("");
-  const [amount, setAmount] = useState("");
-  const [jobId, setJobId] = useState("");
-  const [adding, setAdding] = useState(false);
-  const [busyId, setBusyId] = useState<string | null>(null);
-
-  useEffect(() => {
-    void dispatch(fetchVendorOrders({ vendorId, force: true }));
-    void dispatch(fetchVendorJobs({ vendorId, force: true }));
-  }, [dispatch, vendorId]);
-
-  const orders = selectVendorsTabRows(tab, vendorId, filterKey, []);
-  const jobs = selectVendorsTabRows(jobsTab, vendorId, vendorsTabFilterKey({}), []);
-  const listLoading = selectVendorsTabShowLoader(tab, vendorId, filterKey);
-
-  async function addOrder() {
-    if (adding || (!number.trim() && !description.trim())) return;
-    setAdding(true);
-    try {
-      await dispatch(
-        addVendorPurchaseOrder({
-          vendorId,
-          order: {
-            poNumber: number.trim() || undefined,
-            description: description.trim() || "Materials",
-            amount: Number(amount) || 0,
-            jobId: jobId || undefined,
-            status: "issued",
-          },
-        }),
-      ).unwrap();
-      setNumber("");
-      setDescription("");
-      setAmount("");
-      setJobId("");
-      toast.success("Purchase order added.");
-      void dispatch(fetchVendorOrders({ vendorId, force: true }));
-      void dispatch(fetchVendorJobs({ vendorId, force: true }));
-    } catch (error) {
-      toast.error(typeof error === "string" ? error : "Could not add order.");
-    } finally {
-      setAdding(false);
-    }
-  }
-
-  async function setStatus(orderId: string, status: PortalVendorPurchaseOrder["status"]) {
-    if (busyId) return;
-    setBusyId(orderId);
-    try {
-      await dispatch(patchVendorPurchaseOrder({ vendorId, orderId, patch: { status } })).unwrap();
-      void dispatch(fetchVendorOrders({ vendorId, force: true }));
-    } catch (error) {
-      toast.error(typeof error === "string" ? error : "Could not update order.");
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function removeOrder(orderId: string) {
-    if (busyId) return;
-    setBusyId(orderId);
-    try {
-      await dispatch(removeVendorPurchaseOrder({ vendorId, orderId })).unwrap();
-      toast.success("Order removed.");
-      void dispatch(fetchVendorOrders({ vendorId, force: true }));
-    } catch (error) {
-      toast.error(typeof error === "string" ? error : "Could not remove order.");
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  if (listLoading) {
-    return (
-      <div className="rounded-md border border-border-soft" aria-busy="true">
-        <CenteredSpinner label="Loading orders" className="min-h-[16rem]" />
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-4">
-      <div>
-        <h2 className="text-base font-semibold">Purchase orders</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Materials ordered from this vendor, optionally against a job.
-        </p>
-      </div>
-      <div className="grid grid-cols-1 gap-3 rounded-md bg-secondary/40 p-4 sm:p-5 sm:grid-cols-2">
-        <Field label="PO number">
-          <Input
-            value={number}
-            placeholder="PO-1042"
-            onChange={(event) => setNumber(event.target.value)}
-          />
-        </Field>
-        <Field label="Amount">
-          <Input
-            type="number"
-            min="0"
-            value={amount}
-            placeholder="0"
-            onChange={(event) => setAmount(event.target.value)}
-          />
-        </Field>
-        <Field label="What was ordered" className="sm:col-span-2">
-          <Input
-            value={description}
-            placeholder="50-gal heater, fittings…"
-            onChange={(event) => setDescription(event.target.value)}
-          />
-        </Field>
-        <Field label="Job (optional)" className="sm:col-span-2">
-          <Select value={jobId || "__none__"} onValueChange={(value) => setJobId(value === "__none__" ? "" : value)}>
-            <SelectTrigger className="w-full">
-              <SelectValue placeholder="Not tied to a job" />
-            </SelectTrigger>
-            <SelectContent position="popper">
-              <SelectItem value="__none__">Not tied to a job</SelectItem>
-              {jobs.map((job) => (
-                <SelectItem key={job.id} value={job.id}>
-                  {job.number || job.id}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-        <Button
-          size="sm"
-          className="justify-self-start"
-          disabled={adding || (!number.trim() && !description.trim())}
-          onClick={() => void addOrder()}
-        >
-          {adding ? (
-            <>
-              <Loader2 className="mr-1.5 size-4 animate-spin" />
-              Adding…
-            </>
-          ) : (
-            "Add order"
-          )}
-        </Button>
-      </div>
-      {orders.length ? (
-        <ul className="divide-y divide-border-soft overflow-hidden rounded-md border border-border-soft">
-          {orders.map((order) => {
-            const job = jobs.find((item) => item.id === order.jobId);
-            return (
-              <li key={order.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold">{order.poNumber}</p>
-                  <p className="text-sm text-muted-foreground">{order.description}</p>
-                  {job ? (
-                    <Link
-                      href={`/pro/dashboard/jobs/${job.id}`}
-                      className="text-xs font-semibold text-primary hover:underline"
-                    >
-                      {job.number}
-                    </Link>
-                  ) : null}
-                </div>
-                <p className="text-sm font-medium tabular-nums">{formatMoney(order.amount)}</p>
-                <Select
-                  value={order.status}
-                  disabled={busyId === order.id}
-                  onValueChange={(value) =>
-                    void setStatus(order.id, value as PortalVendorPurchaseOrder["status"])
-                  }
-                >
-                  <SelectTrigger className="w-40">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent position="popper">
-                    {ORDER_STATUSES.map((status) => (
-                      <SelectItem key={status} value={status}>
-                        {orderStatusLabel(status)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <button
-                  type="button"
-                  className="text-destructive disabled:opacity-50"
-                  aria-label={`Delete ${order.poNumber}`}
-                  disabled={busyId === order.id}
-                  onClick={() => void removeOrder(order.id)}
-                >
-                  <Trash2 className="size-4" />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <p className="text-sm text-muted-foreground">No purchase orders yet.</p>
-      )}
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

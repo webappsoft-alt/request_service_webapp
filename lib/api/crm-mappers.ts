@@ -988,8 +988,12 @@ export function mapPortalVendor(raw: unknown): PortalVendor | null {
     latitude: lat,
     longitude: lng,
     accountNumber: trimmed(record.accountNumber) || trimmed(record.accountNo),
+    taxId: trimmed(record.taxId),
     terms: trimmed(record.terms) || "Net 30",
     balance: numberValue(record.balance),
+    totalPurchased: record.totalPurchased === undefined ? undefined : numberValue(record.totalPurchased),
+    totalPaid: record.totalPaid === undefined ? undefined : numberValue(record.totalPaid),
+    balanceDue: record.balanceDue === undefined ? undefined : numberValue(record.balanceDue),
     status:
       trimmed(record.status) === "inactive" || trimmed(record.status) === "on_stop"
         ? (trimmed(record.status) as PortalVendor["status"])

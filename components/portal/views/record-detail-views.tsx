@@ -1,5 +1,7 @@
 "use client";
 
+import { JobCostingPanel } from "@/components/portal/purchase-orders/job-costing-panel";
+import { OrderMaterialsButton } from "@/components/portal/purchase-orders/po-from-materials-dialog";
 import { MoreActionsMenuContent } from "@/components/portal/mobile-actions-menu";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
@@ -1317,6 +1319,13 @@ export function EstimateDetailView({ id }: { id: string }) {
                 );
               case "materials":
                 return (
+                  <>
+                  {/* Saved material / equipment lines → vendor purchase order(s) linked to this estimate. */}
+                  {quote.items.some((item) => item.type !== "labor") ? (
+                    <div className="mb-3 flex justify-end">
+                      <OrderMaterialsButton sourceType="estimate" sourceId={estimate.id} />
+                    </div>
+                  ) : null}
                   <JobMaterialsTab
                     job={asJob}
                     estimate={estimate}
@@ -1377,6 +1386,7 @@ export function EstimateDetailView({ id }: { id: string }) {
                       }
                     }}
                   />
+                  </>
                 );
               case "share":
                 return (
@@ -2575,6 +2585,8 @@ export function JobDetailView({ id }: { id: string }) {
       id: "change-orders",
       label: `Change Orders (${(currentJob.changeOrders || []).length})`,
     },
+    // Revenue vs vendor materials vs labour, and the job's purchase orders.
+    { id: "costing", label: "Costing & POs" },
     ...(alreadyInvoiced
       ? [{ id: "invoice", label: invoice?.number || "Invoice" }]
       : []),
@@ -2971,6 +2983,8 @@ export function JobDetailView({ id }: { id: string }) {
                   }}
                 />
               );
+            case "costing":
+              return <JobCostingPanel jobId={job.id} jobNumber={job.number} locked={jobArchived} />;
             case "change-orders":
               return (
                 <JobChangeOrdersPanel

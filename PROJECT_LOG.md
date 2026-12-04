@@ -66,6 +66,89 @@ Modules, layout, notification channels and API conventions: see
 Newest first. Format: **what** — why · files.
 
 ### 2026-12-04
+- **Order materials: Chrome E2E (desktop 1440 + 375px) + section label fix.** Verified: EST-369 Kitchen faucet shows "Fully ordered", locked, both buttons disabled; new sample estimates EST-414 / EST-167 (5× PEX, 2× valve, 1× HVAC duct kit with no cost) — qty/cost prefilled, blank cost editable, app Select dropdowns with no group headings and "Recommended" tags, per-line "Same as above (Austin Plumbing Supply)", 2-vendor split → PO-1011 + PO-1012 (Create & Send, both emailed), reopen shows PEX "3 left" at qty 3, 4 blocked ("Only 3 ea left"), 3 saved as draft PO-1013, then every line locked; CO JOB-535 CO-001 → PO-1014 and JOB-415 → PO-1015 (sent + emailed), then locked; dialog fits 375px, no page overflow, no API errors. Fix: section labels keep short acronyms ("HVAC" no longer shows as "Hvac"). Test data kept (EST-414, EST-167, PO-1010…PO-1015). Files: `components/portal/purchase-orders/po-from-materials-dialog.tsx`.
+- **Order materials: no re-ordering a fully ordered line.** Lines whose needed qty is already on POs (draft or live, cancelled excluded) show a "Fully ordered" tag with the checkbox disabled; partly ordered lines default to the qty still left, the qty input is capped at it, and over-ordering is blocked with "Only N left to order". If every line is already ordered, the summary says so and Save as Draft / Create & Send PO are disabled. Why: PO-1007/1008/1009 were all created for one Kitchen faucet (needs 1) on EST-369. Files: `components/portal/purchase-orders/po-from-materials-dialog.tsx`.
+- **Order materials: compact success screen.** After creating POs the dialog shrinks to `sm:max-w-md` and shows a check icon, "Purchase order created & sent" / "saved as draft" with a one-line note on emailing, each PO (number, vendor, total) with a "View PO" button, and a Done button — instead of the wide 3xl modal with a bare "Created:" list. Why: user feedback that the result modal was too wide. Files: `components/portal/purchase-orders/po-from-materials-dialog.tsx`.
+- **Order materials vendor dropdowns use the app Select.** Replaced the browser-native vendor selects (top "Vendor for all lines" and per line) with the shared `components/ui/select` dropdown, and removed the "All vendors" / "All other vendors" group headings — the list is just vendors (name, trade), with trade matches first and tagged "Recommended". The per-line "Same as above (Vendor)" option only appears once a vendor is chosen above; otherwise the line shows "Select vendor". Why: user feedback — the native dropdown looked out of place and the group labels were noise. Files: `components/portal/purchase-orders/po-from-materials-dialog.tsx`.
+
+- **Purchasing refinements: vendor catalog, receipts everywhere, clearer Order materials, Create & Send PO.**
+  - **Vendor → Inventory:** the manual SKU stock form is gone; a vendor is an outside supplier. The tab now lists the
+    items bought from the vendor (from sent POs): orders, qty, average and last unit cost, last PO. Each item has
+    "Reorder", and you can tick several and click "Reorder (n)". Both open a new PO for that vendor with the items
+    filled in. Stock entered with the old form is shown read-only below; nothing was deleted.
+  - **Receipts and bills:**
+    - Record payment now has "Payment receipt (optional)" upload.
+    - "View bill" / "View receipt" badges appear on the vendor's Payments rows and Items & deliveries rows, and on the
+      PO's Deliveries and Payments.
+    - The vendor's Attachments tab lists every PO bill and payment receipt (PO #, date, amount, link) above the
+      manual attachments.
+  - **Order materials** (estimates, jobs, change orders):
+    - Vendor dropdowns group "Recommended for <trade>" (vendor category matches the line's section or item) above
+      "All other vendors", and each vendor shows its trade.
+    - A line with no own vendor reads "Same as above (<vendor>)" instead of "None".
+    - A summary says what will be created, e.g. "Creates 2 POs: 1 for Austin Plumbing Supply, 1 for Lone Star HVAC
+      Wholesale", with lines and total per vendor, and flags vendors with no email.
+    - Qty and your unit cost come from the record and show as text with "Change". When the estimate has no cost, the
+      inputs show with the customer price as a hint.
+  - **Create PO buttons:** the PO form and Order materials now use "Save as Draft" (no email) and "Create & Send PO"
+    (Ordered, and the itemized PO is emailed when the vendor has an email; the timeline logs it). The toast says
+    whether it was emailed.
+  - Files: `components/portal/purchase-orders/{po-from-materials-dialog,po-editor-dialog,po-action-dialogs,
+    po-detail-view,vendor-purchasing}.tsx`, `components/portal/views/partner-detail-views.tsx`,
+    `lib/api/purchase-orders-client.ts`.
+
+- **Estimate workspace: "Order materials (vendor PO)" in More actions.** Opens the same Order materials dialog
+  (material / equipment lines → one purchase order per vendor, linked to the estimate), including on a sent estimate.
+  Previous: it was only a small button on the Estimate summary card below the line items, and the Pro could not find
+  it. File: `components/portal/estimate-v2/new-estimate-workspace-view.tsx`.
+
+- **Purchasing: fixes from the Chrome run (desktop 1440 + phone 375).**
+  - The flow was run in Chrome on the QA Pro: create vendor (duplicate name / email rejected), PO from a job, an
+    estimate and an approved change order, mark ordered (no email), partial receive, partial pay, overpay blocked,
+    final pay to $0, vendor tabs, job costing, and Expenses filters and manual add / edit / delete. No API or
+    console errors, and no page overflow at 375px. Test records were removed (backup in the backend's
+    `notpushfolder/qa-db-backups`).
+  - Estimates opened in the classic estimate page (Labour & Material tab) now have "Order materials" too.
+    Previously it was only in the estimate workspace summary. File: `components/portal/views/record-detail-views.tsx`.
+  - PO page on phones: items show as cards with the totals underneath. Previously the table scrolled sideways and
+    hid the received count, cost and total. File: `components/portal/purchase-orders/po-detail-view.tsx`.
+  - Expenses vendor filter reads "All vendors" when none is picked (was "None"). Files: `po-ui.tsx` (new
+    `clearLabel`), `expenses-view.tsx`.
+  - Vendor tiles: "N orders · M drafts" (drafts no longer counted as orders). Files: `vendor-purchasing.tsx`,
+    `lib/api/purchase-orders-client.ts`.
+
+- **Vendor procurement UI: purchase orders, vendor billing, job costing and Expenses (new).**
+  - **Vendor page:** Purchase orders / Items & deliveries / Payments tabs with Total purchased, Paid and
+    Balance due. The Account tab gets Payment terms (COD / Net 15 / 30 / 60) and Tax ID, and the old balance is
+    relabelled "Opening / other balance". The Vendors list has a "Balance due" column.
+  - **Create vendor:** adds Contact person, Payment terms and Tax ID. Fixed: placeholder email / phone were being
+    saved, and the contact name was wiped on every save.
+  - **Purchase order page** (`/pro/dashboard/purchase-orders/[id]`):
+    - Edit, email to vendor, mark ordered
+    - Receive items (per line, with bill # and file upload)
+    - Record payment (capped at the balance, safe to retry)
+    - Cancel, delete draft
+    - Items, deliveries, payments and timeline
+  - **Order materials:** creates one PO per vendor from a job, an estimate (summary header) or an approved
+    change order.
+  - **Job → "Costing & POs" tab:** revenue, vendor materials, labour and net profit / margin.
+  - **Money → Expenses** (`/pro/dashboard/expenses`, new sidebar item):
+    - KPI tiles
+    - Monthly stacked chart (vendors & materials / crew payouts / other) and a top-vendors paid-vs-due chart, each
+      with hover detail, a legend and a table view (colours checked for colour-blind safety)
+    - Filters for vendor, PO #, job #, payment status, type and date range
+    - Ledger with clickable vendor / PO / job badges, pagination and phone cards
+    - Add / edit / delete for manual expenses
+  - Files:
+    - New: `components/portal/purchase-orders/*` (po-ui, po-editor-dialog, po-action-dialogs,
+      po-detail-view, vendor-purchasing, po-from-materials-dialog, job-costing-panel, expenses-view),
+      `lib/api/purchase-orders-client.ts`, `app/(portal)/pro/dashboard/purchase-orders/[id]/page.tsx`,
+      `app/(portal)/pro/dashboard/expenses/page.tsx`
+    - Changed: `components/api/ApiRoutesFile.ts`, `lib/data/portal-nav.ts`, `lib/data/crm-people.ts`,
+      `lib/api/crm-mappers.ts`, `lib/api/crm-client.ts`, `components/portal/views/partner-detail-views.tsx`,
+      `components/portal/views/people-directory-views.tsx`, `components/portal/create-person-dialogs.tsx`,
+      `components/portal/views/record-detail-views.tsx`, `components/portal/job-change-orders-panel.tsx`,
+      `components/portal/estimate-v2/new-estimate-workspace-view.tsx`
 
 - **Cleanup: removed unused `deno.lock`.** Nothing in the web app uses Deno (Next build + Netlify plugin only); the
   file was a leftover tool lock. Files: `deno.lock` (deleted).

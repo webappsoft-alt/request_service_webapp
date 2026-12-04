@@ -166,8 +166,14 @@ export type PortalVendor = {
   latitude?: number | null;
   longitude?: number | null;
   accountNumber: string;
+  /** Vendor tax ID / EIN. */
+  taxId?: string;
   terms: string;
   balance: number;
+  /** From purchase orders (vendor list API): ordered total, paid, still owed. */
+  totalPurchased?: number;
+  totalPaid?: number;
+  balanceDue?: number;
   status: CrmDirectoryStatus;
   inventory?: PortalVendorInventoryItem[];
   purchaseOrders?: PortalVendorPurchaseOrder[];

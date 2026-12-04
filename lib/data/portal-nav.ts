@@ -20,6 +20,7 @@ import {
   MessageCircle,
   Sparkles,
   Receipt,
+  ReceiptText,
   Store,
   Timer,
   UserRound,
@@ -97,6 +98,7 @@ export const portalNavGroups: PortalNavGroup[] = [
     items: [
       { href: "/pro/dashboard/invoices", label: "Invoices", icon: Receipt, description: "Bill customers and track balances" },
       { href: "/pro/dashboard/payments", label: "Payments", icon: CreditCard, description: "Payments received from customers" },
+      { href: "/pro/dashboard/expenses", label: "Expenses", icon: ReceiptText, description: "Vendor orders, crew payouts and other costs" },
     ],
   },
   {

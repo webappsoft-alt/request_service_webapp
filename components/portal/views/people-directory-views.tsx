@@ -1356,6 +1356,19 @@ function vendorColumns() {
       exportValue: (row: PortalVendor) => row.terms,
       cell: (row: PortalVendor) => row.terms,
     },
+    {
+      // Still owed on ordered purchase orders (vendor list API, one aggregation per page).
+      id: "balanceDue",
+      header: "Balance due",
+      sortValue: (row: PortalVendor) => row.balanceDue ?? 0,
+      exportValue: (row: PortalVendor) => String(row.balanceDue ?? 0),
+      cell: (row: PortalVendor) =>
+        row.balanceDue ? (
+          <span className="font-semibold text-amber-700 tabular-nums dark:text-amber-400">{formatMoney(row.balanceDue)}</span>
+        ) : (
+          <span className="text-muted-foreground tabular-nums">{formatMoney(0)}</span>
+        ),
+    },
   ];
 }
 

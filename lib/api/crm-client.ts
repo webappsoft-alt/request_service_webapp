@@ -495,6 +495,7 @@ function vendorPayload(vendor: PortalVendor | Partial<PortalVendor>) {
     payload.accountNo = vendor.accountNumber || "";
   }
   if (vendor.terms !== undefined) payload.terms = vendor.terms || "Net 30";
+  if (vendor.taxId !== undefined) payload.taxId = vendor.taxId || "";
   if (vendor.balance !== undefined) payload.balance = vendor.balance ?? 0;
   return payload;
 }

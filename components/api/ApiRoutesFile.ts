@@ -234,6 +234,18 @@ export const providerCrmApi = {
   vendorOrders: (id: string) => `provider/vendors/${id}/orders`,
   vendorOrder: (id: string, orderId: string) => `provider/vendors/${id}/orders/${orderId}`,
   vendorJobs: (id: string) => `provider/vendors/${id}/jobs`,
+  // Vendor purchase orders (own collection) + Money → Expenses.
+  purchaseOrders: "provider/purchase-orders",
+  purchaseOrder: (id: string) => `provider/purchase-orders/${id}`,
+  purchaseOrderAction: (id: string, action: "send" | "email" | "receive" | "payments" | "cancel") =>
+    `provider/purchase-orders/${id}/${action}`,
+  purchaseOrderSourceMaterials: "provider/purchase-orders/source-materials",
+  purchaseOrdersFromSource: "provider/purchase-orders/from-source",
+  jobCosting: (jobId: string) => `provider/purchase-orders/job-costing/${jobId}`,
+  vendorLedger: (vendorId: string) => `provider/purchase-orders/vendor-ledger/${vendorId}`,
+  expenses: "provider/expenses",
+  expense: (id: string) => `provider/expenses/${id}`,
+  expenseAnalytics: "provider/expenses/analytics",
   vendorAttachments: (id: string) => `provider/vendors/${id}/attachments`,
   vendorAttachment: (id: string, attachmentId: string) =>
     `provider/vendors/${id}/attachments/${attachmentId}`,

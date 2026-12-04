@@ -1,11 +1,12 @@
 /* eslint-disable react-hooks/preserve-manual-memoization */
 "use client";
 
+import { OrderMaterialsButton, PoFromMaterialsDialog } from "@/components/portal/purchase-orders/po-from-materials-dialog";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AiGeneratedBadge, isAiGenerated } from "@/components/portal/estimate-v2/ai-generated-badge";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, CheckCircle2, ChevronDown, ChevronUp, Handshake, HardHat, LayoutTemplate, Link2, MapPin, Plus, Presentation, Printer, Route, FileText, ExternalLink, History, MessageSquareText, UserRound } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, ChevronDown, ChevronUp, Handshake, HardHat, LayoutTemplate, Link2, MapPin, Plus, Presentation, Printer, Route, FileText, ExternalLink, History, MessageSquareText, PackagePlus, UserRound } from "lucide-react";
 import { ProjectLifecycleNav, projectNavGroups } from "@/components/portal/estimate-v2/project-lifecycle-nav";
 import { ApprovalStatus, isProjectPanelView, ProjectPanel, projectFiles, useProjectData } from "@/components/portal/estimate-v2/project-panels";
 import {
@@ -1933,6 +1934,8 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
   const accepted = estimate?.status === "accepted" || estimate?.status === "converted_to_job";
 
   const [presentOpen, setPresentOpen] = useState(false);
+  /** More actions → Order materials: vendor purchase order(s) from this estimate's material / equipment lines. */
+  const [orderMaterialsOpen, setOrderMaterialsOpen] = useState(false);
   /** Centre panel: the estimate sheet, or a details tab from the sidebar ("auto" = sheet, or Preparation when nothing is chosen yet). */
   const [view, setView] = useState("auto");
   /** Job, customer photos and calendar rows: what the sidebar lists and the panels show. */
@@ -3129,6 +3132,12 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
                           <Link2 className="size-4" />
                           Copy share link
                         </DropdownMenuItem>
+                        {estimate?.id ? (
+                          <DropdownMenuItem onSelect={() => setOrderMaterialsOpen(true)}>
+                            <PackagePlus className="size-4 text-primary" />
+                            Order materials (vendor PO)
+                          </DropdownMenuItem>
+                        ) : null}
                       </MoreActionsMenuContent>
                     </DropdownMenu>
                   </MobileActionsMenu>
@@ -3301,6 +3310,10 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
               <div className="overflow-hidden rounded-2xl border border-[#94a3b8] bg-white dark:border-border dark:bg-card">
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-5 pt-4 pb-3">
                   <h3 className={label}>Estimate summary</h3>
+                  {/* Saved material / equipment lines → vendor purchase order(s) linked to this estimate. */}
+                  {estimate?.id && (Number(mix.materials) || 0) + (Number(mix.equipment) || 0) > 0 ? (
+                    <OrderMaterialsButton sourceType="estimate" sourceId={estimate.id} className="ml-auto sm:order-last" />
+                  ) : null}
                   <p className="text-xs text-slate-500">
                     {[
                       estimate?.number,
@@ -3446,6 +3459,14 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
         <PrintPortal onDone={() => setPrintJob(null)}>
           <EstimatePdfDocument snapshot={printJob.snapshot} approval={printJob.approval} />
         </PrintPortal>
+      ) : null}
+      {estimate?.id && orderMaterialsOpen ? (
+        <PoFromMaterialsDialog
+          open
+          onOpenChange={setOrderMaterialsOpen}
+          sourceType="estimate"
+          sourceId={estimate.id}
+        />
       ) : null}
       <Dialog open={presentOpen} onOpenChange={setPresentOpen}>
         <DialogContent className="sm:max-w-md">

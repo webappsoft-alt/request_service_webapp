@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import {
   Select,
   SelectContent,
@@ -562,6 +563,9 @@ export function CreateVendorDialog({
   const [subcategoryId, setSubcategoryId] = useState("");
   const [subcategoryName, setSubcategoryName] = useState("");
   const [notes, setNotes] = useState("");
+  const [contact, setContact] = useState("");
+  const [terms, setTerms] = useState("Net 30");
+  const [taxId, setTaxId] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [street, setStreet] = useState("");
@@ -676,6 +680,9 @@ export function CreateVendorDialog({
     setSubcategoryId("");
     setSubcategoryName("");
     setNotes("");
+    setContact("");
+    setTerms("Net 30");
+    setTaxId("");
     setEmail("");
     setPhone("");
     setStreet("");
@@ -701,6 +708,9 @@ export function CreateVendorDialog({
     setSubcategoryId(subName ? `saved:sub:${subName.toLowerCase()}` : "");
     setSubcategoryName(subName);
     setNotes(sourceVendor.notes || "");
+    setContact(sourceVendor.contact || "");
+    setTerms(sourceVendor.terms || "Net 30");
+    setTaxId(sourceVendor.taxId || "");
     setEmail(sourceVendor.email);
     setPhone(sourceVendor.phone);
     setStreet(sourceVendor.street || "");
@@ -717,6 +727,9 @@ export function CreateVendorDialog({
     sourceVendor?.category,
     sourceVendor?.subcategory,
     sourceVendor?.notes,
+    sourceVendor?.contact,
+    sourceVendor?.terms,
+    sourceVendor?.taxId,
     sourceVendor?.email,
     sourceVendor?.phone,
     sourceVendor?.street,
@@ -742,10 +755,15 @@ export function CreateVendorDialog({
       name: name.trim(),
       category: categoryName.trim() || "Supply",
       subcategory: subcategoryName.trim(),
-      contact: "",
+      // Previous: contact "" (wiped on every edit), email "orders@vendor.local" and phone
+      // "(000) 000-0000" when left empty — the placeholder email then blocked a second vendor
+      // without email (per-company duplicate check) and purchase orders were emailed to it.
+      contact: contact.trim(),
       notes: notes.trim(),
-      email: email.trim() || "orders@vendor.local",
-      phone: phone.trim() || "(000) 000-0000",
+      email: email.trim(),
+      phone: phone.trim(),
+      terms,
+      taxId: taxId.trim(),
       street: street.trim(),
       city: city.trim() || provider.city,
       state: state.trim() || provider.state,
@@ -777,7 +795,6 @@ export function CreateVendorDialog({
           number: `VND-${310 + vendors.length}`,
           ...patch,
           accountNumber: `ACC-${vendors.length + 1}`,
-          terms: "Net 30",
           balance: 0,
           status: "active",
           createdAt: new Date().toISOString().slice(0, 10),
@@ -821,6 +838,10 @@ export function CreateVendorDialog({
           <Field>
             <FieldLabel htmlFor="ven-name">Vendor name</FieldLabel>
             <Input id="ven-name" value={name} onChange={(change) => setName(change.target.value)} placeholder="Ferguson Supply" />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="ven-contact">Contact person</FieldLabel>
+            <Input id="ven-contact" value={contact} maxLength={120} onChange={(change) => setContact(change.target.value)} placeholder="Counter rep or account manager" />
           </Field>
           <Field>
             <FieldLabel htmlFor="ven-cat">Category</FieldLabel>
@@ -901,6 +922,22 @@ export function CreateVendorDialog({
               placeholder="(555) 123-4567"
             />
           </Field>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor="ven-terms">Payment terms</FieldLabel>
+              <NativeSelect id="ven-terms" value={terms} onChange={(change) => setTerms(change.target.value)}>
+                {[...new Set(["COD", "Net 15", "Net 30", "Net 60", terms])].map((term) => (
+                  <NativeSelectOption key={term} value={term}>
+                    {term}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="ven-taxid">Tax ID / EIN</FieldLabel>
+              <Input id="ven-taxid" value={taxId} maxLength={40} onChange={(change) => setTaxId(change.target.value)} placeholder="Optional" />
+            </Field>
+          </div>
           <Field>
             <FieldLabel htmlFor="ven-location">Address</FieldLabel>
             <GoogleAddressAutocomplete

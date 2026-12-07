@@ -54,6 +54,12 @@ import { TechChatButton } from "@/components/tech-chat/tech-chat-button";
 import { extractErrorMessage } from "@/components/api/apiFuntions";
 import { ExistingInformationPanel } from "@/components/portal/estimate-v2/existing-information-panel";
 import { SectionedLineItemsEditor } from "@/components/portal/estimate-v2/sectioned-line-items-editor";
+import { FetchHomeDepotCostsButton } from "@/components/portal/estimate-v2/fetch-home-depot-costs-button";
+import {
+  applyCostPatches,
+  fetchHomeDepotCosts,
+  type MaterialPricingContext,
+} from "@/lib/api/material-pricing-client";
 import { EstimateStartDialog, SaveTemplatePrompt } from "@/components/portal/estimate-v2/estimate-template-dialogs";
 import {
   findTemplateCategory,
@@ -402,6 +408,28 @@ function customerIdOf(opportunity: EstimateV2Opportunity) {
   return String(c.id || c._id || "");
 }
 
+const isObjectId = (value: unknown) => /^[a-f0-9]{24}$/i.test(String(value || ""));
+
+/**
+ * Job context for Home Depot costs: the property ZIP (the server falls back to the customer's
+ * address, then the Pro's ZIP), and the trade (template category / sub-service).
+ */
+function materialPricingContextOf(
+  opportunity: EstimateV2Opportunity,
+  trade?: { categoryKey?: string; subcategoryName?: string },
+): MaterialPricingContext {
+  const customerId = customerIdOf(opportunity);
+  const addressId = opportunity.propertyAddress?.addressId;
+  return {
+    jobSiteZip: String(opportunity.propertyAddress?.zip || "").trim().slice(0, 10),
+    ...(isObjectId(customerId) ? { customerId } : {}),
+    ...(isObjectId(addressId) ? { addressId: String(addressId) } : {}),
+    categoryKey: trade?.categoryKey || "",
+    categoryName: String(opportunity.categoryName || "").slice(0, 120),
+    subcategoryName: String(trade?.subcategoryName || opportunity.subcategoryName || "").slice(0, 200),
+  };
+}
+
 function propertyLine(opportunity: EstimateV2Opportunity) {
   const p = opportunity.propertyAddress || {};
   return [p.address || p.street, p.city, p.state, p.zip].filter(Boolean).join(", ") || "—";
@@ -479,7 +507,7 @@ function filledSheetLines(lines: JobCostLine[]) {
 
 /** Estimate part of the sheet only (scope, terms, discount, line items). */
 function estimateSheetSignature(sheet: SheetDraft) {
-  return JSON.stringify(JSON.parse(sheetSignature(sheet)), ["scopeOfWork", "terms", "discount", "lines", "description", "kind", "quantity", "unit", "unitPrice", "images", "section", "unitCost", "profitPercent", "optional", "optionGroup"]);
+  return JSON.stringify(JSON.parse(sheetSignature(sheet)), ["scopeOfWork", "terms", "discount", "lines", "description", "kind", "quantity", "unit", "unitPrice", "images", "section", "unitCost", "profitPercent", "costSource", "costSku", "costZip", "costFetchedAt", "optional", "optionGroup"]);
 }
 
 /** Existing-information part of the sheet only. */
@@ -1557,6 +1585,23 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
       );
     } else {
       setLines(nextLines.length ? nextLines : [createEmptyLine("labor")]);
+      // Ready-made template → Home Depot cost on its specific material lines for this job's ZIP
+      // (Cost only: the template's prices and blank profit % stay). Runs in the background.
+      if (nextLines.some((line) => line.kind === "materials")) {
+        const context = materialPricingContextOf(opportunity, {
+          categoryKey: template.categoryKey,
+          subcategoryName: template.subcategoryName,
+        });
+        void fetchHomeDepotCosts(nextLines, context, { overwrite: false, silent: true })
+          .then(({ patches }) => {
+            if (!patches.size) return;
+            setLines((current) => applyCostPatches(current, patches));
+            toast.success(
+              `Home Depot cost added to ${patches.size} material line${patches.size === 1 ? "" : "s"} — set your profit % to price them.`,
+            );
+          })
+          .catch(() => undefined);
+      }
     }
     setScopeOfWork(nextScope);
     rememberTemplate({
@@ -3176,6 +3221,16 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
                           </p>
                         ) : null}
                       </div>
+                      {!estimateLocked && opportunity ? (
+                        <FetchHomeDepotCostsButton
+                          lines={lines}
+                          context={materialPricingContextOf(opportunity, {
+                            categoryKey: templateMemory.applied?.categoryKey || templateCategory?.categoryKey,
+                            subcategoryName: templateMemory.applied?.subcategoryName,
+                          })}
+                          onPatches={(patches) => setLines((current) => applyCostPatches(current, patches))}
+                        />
+                      ) : null}
                     </div>
                     <SectionedLineItemsEditor
                       lines={lines}

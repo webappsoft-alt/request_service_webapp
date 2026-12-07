@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { AlertTriangle, Check, CheckCircle2, ChevronDown, FileText, Link2, Lock, RefreshCw, FolderPlus, ImagePlus, Loader2, MapPin, Pencil, Plus, Save, Search, Trash2, UserRound, X } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, ChevronDown, FileText, Link2, Lock, RefreshCw, FolderPlus, ImagePlus, Loader2, MapPin, Pencil, Plus, Save, Search, Tag, Trash2, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { extractUploadedUrl, uploadFile } from "@/components/api/uploadFile";
 import { PhotoLightbox } from "@/components/marketplace/portfolio-lightbox";
@@ -18,6 +18,7 @@ import { useAppSelector } from "@/store/hooks";
 import { selectAuthProvider } from "@/store/authSlice";
 import {
   createAssistantEstimate,
+  draftCostFields,
   getLinkedAssistantEstimate,
   saveAssistantDraft,
   updateAssistantEstimate,
@@ -442,6 +443,19 @@ function DraftLineRow({
           ) : !image ? (
             <span className="text-[11px] text-muted-foreground">No image</span>
           ) : null}
+          {item.costSource === "homedepot" && Number(item.unitCost) > 0 ? (
+            // Internal cost from Home Depot (goes to the estimate's Cost column); the rate stays the Pro's.
+            <span
+              className="inline-flex h-6 items-center gap-1 rounded-md bg-orange-50 px-2 text-[11px] font-medium text-[#c2410c] dark:bg-orange-500/10 dark:text-orange-300"
+              title={["Home Depot cost (not shown to the customer)", item.costSku ? `SKU ${item.costSku}` : "", item.costZip ? `ZIP ${item.costZip}` : ""]
+                .filter(Boolean)
+                .join(" · ")}
+              data-testid="pa-hd-cost"
+            >
+              <Tag className="size-3" aria-hidden="true" />
+              Home Depot cost {formatMoney(Number(item.unitCost))}
+            </span>
+          ) : null}
           <PhotoLightbox
             photos={image ? [{ src: image, alt: "Material photo" }] : []}
             title="Material image"
@@ -722,13 +736,15 @@ export function EstimateDraftCard({
   const [subcategoryName, setSubcategoryName] = useState(draft.subcategoryName || "");
   // Lines keep a local key (stable React keys while sections are added / removed / renamed).
   const [items, setItems] = useState<CardItem[]>(() =>
-    draft.items.map(({ description, kind, quantity, unit, unitPrice, section, images }) => ({
+    draft.items.map(({ description, kind, quantity, unit, unitPrice, section, images, ...cost }) => ({
       key: nextKey(),
       description,
       kind,
       quantity,
       unit,
       unitPrice,
+      // Home Depot cost from the Co-pilot (material lines only).
+      ...(kind === "material" ? draftCostFields(cost as PaDraftItem) : {}),
       // Previous: String(section || "").trim() — ALL CAPS headings now (client).
       section: capsSection(section || ""),
       images: kind === "material" && Array.isArray(images) ? images.slice(0, MAX_LINE_IMAGES) : [],
@@ -863,14 +879,15 @@ export function EstimateDraftCard({
       categoryName: category || "",
       subcategoryName: validSubcategory || "",
       items: groups.flatMap((g) =>
-        g.items.map(({ description, kind, quantity, unit, unitPrice, images }) => ({
-          description: description.trim(),
-          kind,
-          unit: normalizePricingUnit(unit, defaultPricingUnit(kind)),
-          quantity: Math.max(0, money2(quantity)),
-          unitPrice: Math.max(0, money2(unitPrice)),
+        g.items.map((item) => ({
+          description: item.description.trim(),
+          kind: item.kind,
+          unit: normalizePricingUnit(item.unit, defaultPricingUnit(item.kind)),
+          quantity: Math.max(0, money2(item.quantity)),
+          unitPrice: Math.max(0, money2(item.unitPrice)),
           section: g.key,
-          images: kind === "material" ? (images ?? []).slice(0, MAX_LINE_IMAGES) : [],
+          images: item.kind === "material" ? (item.images ?? []).slice(0, MAX_LINE_IMAGES) : [],
+          ...(item.kind === "material" ? draftCostFields(item) : {}),
         })),
       ),
       notes: notes.trim(),
@@ -921,15 +938,17 @@ export function EstimateDraftCard({
     groups.flatMap((g) =>
       g.items
         .filter((i) => i.description.trim() && Number(i.quantity) > 0)
-        .map(({ description, kind, quantity, unit, unitPrice, images }) => ({
-          description,
-          kind,
-          unit,
-          quantity: money2(quantity),
-          unitPrice: money2(unitPrice),
+        .map((item) => ({
+          description: item.description,
+          kind: item.kind,
+          unit: item.unit,
+          quantity: money2(item.quantity),
+          unitPrice: money2(item.unitPrice),
           section: g.key,
           // Material photos go onto the estimate's lines (same field as the builder).
-          ...(kind === "material" && images?.length ? { images: images.slice(0, MAX_LINE_IMAGES) } : {}),
+          ...(item.kind === "material" && item.images?.length ? { images: item.images.slice(0, MAX_LINE_IMAGES) } : {}),
+          // Home Depot cost → the estimate line's Cost (price and profit % stay the Pro's).
+          ...(item.kind === "material" ? draftCostFields(item) : {}),
         })),
     );
   const updateMissing = !validItems.length ? "Add a line item" : !title.trim() ? "Add a title" : null;

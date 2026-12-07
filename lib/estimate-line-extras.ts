@@ -8,6 +8,37 @@ export type LineExtras = {
   profitPercent?: number | null;
   optional?: boolean;
   optionGroup?: string;
+  /**
+   * Where unitCost came from: "homedepot" = Home Depot lookup (with SKU, the zip it was priced for
+   * and when); "manual" = typed by the Pro. Internal, like the cost itself.
+   */
+  costSource?: CostSource | "";
+  costSku?: string;
+  costZip?: string;
+  costFetchedAt?: string | null;
+};
+
+export type CostSource = "homedepot" | "manual" | "template" | "ai";
+const COST_SOURCES: CostSource[] = ["homedepot", "manual", "template", "ai"];
+
+/** Cost provenance fields that are set (only with a cost — a line without one sends none). */
+export function costSourceExtras(line: LineExtras) {
+  if (line.unitCost == null || !Number.isFinite(Number(line.unitCost))) return {};
+  const source = COST_SOURCES.includes(line.costSource as CostSource) ? (line.costSource as CostSource) : null;
+  return {
+    ...(source ? { costSource: source } : {}),
+    ...(line.costSku?.trim() ? { costSku: line.costSku.trim() } : {}),
+    ...(line.costZip?.trim() ? { costZip: line.costZip.trim() } : {}),
+    ...(line.costFetchedAt ? { costFetchedAt: line.costFetchedAt } : {}),
+  };
+}
+
+/** Cost fields to clear when the Pro types a cost by hand (it is theirs now, not Home Depot's). */
+export const MANUAL_COST_SOURCE: Partial<LineExtras> = {
+  costSource: "manual",
+  costSku: undefined,
+  costZip: undefined,
+  costFetchedAt: undefined,
 };
 
 /** The unit price that cost + profit % give (rounded to cents), or null without a cost. */
@@ -40,6 +71,7 @@ export function lineExtras(line: LineExtras) {
     ...(line.profitPercent != null && Number.isFinite(Number(line.profitPercent))
       ? { profitPercent: Number(line.profitPercent) }
       : {}),
+    ...costSourceExtras(line),
     ...optionExtras(line),
   };
 }

@@ -1132,6 +1132,13 @@ function mapEstimateItems(estimateId: string, value: unknown): EstimateItem[] {
         ...(record.profitPercent != null && Number.isFinite(Number(record.profitPercent))
           ? { profitPercent: Number(record.profitPercent) }
           : {}),
+        // Cost provenance (Home Depot lookup / typed) — kept so a reload shows where the cost came from.
+        ...(["homedepot", "manual", "template", "ai"].includes(String(record.costSource))
+          ? { costSource: record.costSource as NonNullable<EstimateItem["costSource"]> }
+          : {}),
+        ...(trimmed(record.costSku) ? { costSku: trimmed(record.costSku) } : {}),
+        ...(trimmed(record.costZip) ? { costZip: trimmed(record.costZip) } : {}),
+        ...(typeof record.costFetchedAt === "string" && record.costFetchedAt ? { costFetchedAt: record.costFetchedAt } : {}),
         ...(record.optional === true
           ? { optional: true as boolean, ...(trimmed(record.optionGroup) ? { optionGroup: trimmed(record.optionGroup) } : {}) }
           : {}),

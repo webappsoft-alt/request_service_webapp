@@ -272,6 +272,9 @@ export const providerCrmApi = {
   estimateTemplateResolve: "provider/estimate-templates/resolve",
   estimateTemplateCustom: "provider/estimate-templates/custom",
   estimateTemplateCustomById: (id: string) => `provider/estimate-templates/custom/${id}`,
+  /** Home Depot material costs (cache-first SerpApi lookup) for estimate material lines. */
+  materialPricingLookup: "provider/material-pricing/lookup",
+  materialPricingLookupLines: "provider/material-pricing/lookup-lines",
   /** Isolated estimate-v2 (Opportunity / Site Assessment). Removable with New estimate UI. */
   estimateV2Opportunities: "provider/estimate-v2/opportunities",
   estimateV2Opportunity: (id: string) => `provider/estimate-v2/opportunities/${id}`,

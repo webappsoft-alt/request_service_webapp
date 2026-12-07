@@ -154,6 +154,11 @@ export interface EstimateItem {
   /** Spreadsheet: cost per unit and profit % (unitPrice stays what the customer pays). */
   unitCost?: number;
   profitPercent?: number;
+  /** Where unitCost came from ("homedepot" lookup or typed "manual") — internal, never on the customer copy. */
+  costSource?: "homedepot" | "manual" | "template" | "ai";
+  costSku?: string;
+  costZip?: string;
+  costFetchedAt?: string;
   /** Optional add-on / alternative: shown, but not in the total and not carried to the job. */
   optional?: boolean;
   optionGroup?: string;

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import Image from "next/image";
-import { ImagePlus, Loader2, Plus, Trash2, X } from "lucide-react";
+import { ImagePlus, Loader2, Plus, Tag, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   extractUploadedUrl,
@@ -15,7 +15,7 @@ import {
   type JobCostKind,
   type JobCostLine,
 } from "@/components/portal/use-job-costing";
-import { priceFromCost, profitFromPrice } from "@/lib/estimate-line-extras";
+import { MANUAL_COST_SOURCE, priceFromCost, profitFromPrice } from "@/lib/estimate-line-extras";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -346,17 +346,29 @@ function LineItemRow({
    * typing digit by digit). With no price yet, the price starts at cost (0% profit).
    */
   function setCost(raw: string) {
+    // A typed cost is the Pro's own: it drops the Home Depot SKU / zip / date.
     if (raw === "") {
-      onChange(line.id, { unitCost: null, profitPercent: null });
+      onChange(line.id, { unitCost: null, profitPercent: null, ...MANUAL_COST_SOURCE, costSource: undefined });
       return;
     }
     const cost = Math.max(0, Number(raw) || 0);
     if (line.unitPrice > 0) {
-      onChange(line.id, { unitCost: cost, profitPercent: profitFromPrice(cost, line.unitPrice) });
+      onChange(line.id, { unitCost: cost, profitPercent: profitFromPrice(cost, line.unitPrice), ...MANUAL_COST_SOURCE });
     } else {
-      onChange(line.id, { unitCost: cost, profitPercent: 0, unitPrice: cost });
+      onChange(line.id, { unitCost: cost, profitPercent: 0, unitPrice: cost, ...MANUAL_COST_SOURCE });
     }
   }
+  const fromHomeDepot = hasCost && line.costSource === "homedepot";
+  const homeDepotTitle = fromHomeDepot
+    ? [
+        "Home Depot cost",
+        line.costSku ? `SKU ${line.costSku}` : "",
+        line.costZip ? `ZIP ${line.costZip}` : "",
+        line.costFetchedAt ? `checked ${new Date(line.costFetchedAt).toLocaleDateString()}` : "",
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : undefined;
 
   /** Profit % changed (needs a cost): the price follows. */
   function setProfit(raw: string) {
@@ -636,6 +648,16 @@ function LineItemRow({
                 onChange={(event) => setCost(event.target.value)}
               />
             </div>
+            {fromHomeDepot ? (
+              <span
+                className="mt-0.5 flex items-center justify-center gap-0.5 text-[10px] leading-none font-medium text-[#c2410c] dark:text-orange-300"
+                title={homeDepotTitle}
+                data-testid="hd-cost-tag"
+              >
+                <Tag className="size-2.5" aria-hidden="true" />
+                Home Depot
+              </span>
+            ) : null}
           </TableCell>
           <TableCell className="w-16 align-top px-0.5 py-2">
             <div className="relative mx-auto w-full">

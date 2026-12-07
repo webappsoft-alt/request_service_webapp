@@ -31,7 +31,31 @@ export type PaDraftItem = {
   section?: string;
   /** Material photo (one, like the estimate builder) — saved on the created estimate's line. */
   images?: string[];
+  /**
+   * Home Depot cost the Co-pilot looked up for a material line (internal). Kept through Save Draft
+   * and Create estimate; the rate (unitPrice) stays the Pro's, profit % is left blank.
+   */
+  unitCost?: number | null;
+  profitPercent?: number | null;
+  costSource?: "homedepot" | "manual" | "template" | "ai";
+  costSku?: string;
+  costZip?: string;
+  costFetchedAt?: string | null;
 };
+
+/** Cost fields of a draft line that are set (sent with Save Draft / Create / Update). */
+export function draftCostFields(item: PaDraftItem) {
+  const cost = Number(item.unitCost);
+  if (item.unitCost == null || !Number.isFinite(cost) || cost < 0) return {};
+  return {
+    unitCost: cost,
+    ...(item.profitPercent != null && Number.isFinite(Number(item.profitPercent)) ? { profitPercent: Number(item.profitPercent) } : {}),
+    ...(item.costSource ? { costSource: item.costSource } : {}),
+    ...(item.costSku ? { costSku: item.costSku } : {}),
+    ...(item.costZip ? { costZip: item.costZip } : {}),
+    ...(item.costFetchedAt ? { costFetchedAt: item.costFetchedAt } : {}),
+  };
+}
 
 export type PaCustomerAddress = { id: string; label: string; line: string };
 export type PaCustomerOption = {

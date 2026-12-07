@@ -29,5 +29,8 @@ export const publicPaths = {
     `/locations/${state.toLowerCase()}/${slugifyPlace(city)}/${category}/${subcategory}`,
 
   professional: (slug: string) => `/pros/${slug}`,
+  /** Claim your business: open listings + one business by SEO slug. */
+  claimBusinesses: "/claim-business",
+  claimBusiness: (slug: string) => `/claim-business/${slug}`,
   professionalProject: (slug: string, project: string) => `/pros/${slug}/projects/${project}`,
 } as const;

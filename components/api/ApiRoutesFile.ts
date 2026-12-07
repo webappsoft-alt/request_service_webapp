@@ -413,6 +413,16 @@ export const publicApi = {
   cmsSection: (section: string) => `public/cms/${section}`,
   /** GET sales tax percent for a U.S. state — query: `state` */
   taxRate: "public/tax-rate",
+  /** GET open (unclaimed) scraped businesses — query: page, limit, search, city, category */
+  claimBusinesses: "public/claim-businesses",
+  /** GET one scraped business by SEO slug (with actionState) */
+  claimBusiness: (slug: string) => `public/claim-businesses/${slug}`,
+  /** POST { fullName, email, phone, notes? } — claim request (Admin reviews) */
+  claimBusinessSubmit: (slug: string) => `public/claim-businesses/${slug}/claim`,
+  /** POST — approved claim: text a code to the claim phone + email a code to the claim email */
+  claimBusinessSendCodes: (slug: string) => `public/claim-businesses/${slug}/setup/send-codes`,
+  /** POST { phoneCode, emailCode, password } — sets the password, creates the Pro account */
+  claimBusinessComplete: (slug: string) => `public/claim-businesses/${slug}/setup/complete`,
 } as const;
 
 export const publicQuoteApi = {

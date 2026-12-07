@@ -41,6 +41,8 @@ export const footerNav = {
     { label: "Plans & Pricing", href: proPaths.pricing },
     { label: "Pro Login", href: "/pro/login" },
     { label: "Create a Pro Account", href: proPaths.join },
+    // Paused with the claim pages (lib/data/claim-businesses.ts CLAIM_PAGES_PUBLIC).
+    // { label: "Claim Your Business", href: "/claim-business" },
     { label: "Pro dashboard", href: "/pro/dashboard" },
     { label: "Pro Blog", href: `${proPaths.home}/blog` },
   ],

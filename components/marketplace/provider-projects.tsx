@@ -124,7 +124,16 @@ export function ProviderProjects({
   onBeforeNavigate?: () => void;
 }) {
   const router = useRouter();
-  const slides = useMemo(() => buildPortfolioSlides(projects), [projects]);
+  const allSlides = useMemo(() => buildPortfolioSlides(projects), [projects]);
+  // Photos that fail to load are dropped (no blank grey tiles); no photos left → no section.
+  const [failedSrcs, setFailedSrcs] = useState<ReadonlySet<string>>(() => new Set());
+  const slides = useMemo(
+    () => allSlides.filter((slide) => !failedSrcs.has(slide.src)),
+    [allSlides, failedSrcs],
+  );
+  const dropFailedSlide = useCallback((src: string) => {
+    setFailedSrcs((prev) => (prev.has(src) ? prev : new Set(prev).add(src)));
+  }, []);
   const scrollerRef = useRef<HTMLUListElement>(null);
   const [canScrollPrev, setCanScrollPrev] = useState(false);
   const [canScrollNext, setCanScrollNext] = useState(false);
@@ -201,6 +210,7 @@ export function ProviderProjects({
                       sizes="(min-width: 1024px) 22rem, (min-width: 640px) 45vw, 92vw"
                       className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
                       unoptimized={!canOptimizeImage(slide.src)}
+                      onError={() => dropFailedSlide(slide.src)}
                     />
                   </button>
                   <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[5] bg-gradient-to-t from-black/70 via-black/35 to-transparent px-3 pt-8 pb-2.5">

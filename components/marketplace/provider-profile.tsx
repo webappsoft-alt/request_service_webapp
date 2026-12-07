@@ -40,6 +40,7 @@ import { formatHoursValue, formatLocation, formatWorkingDay, getTodayWeekday } f
 import { formatPaymentMethodsLabel } from "@/lib/provider-preferences";
 import { servicesForProviderHref } from "@/lib/search";
 import { cn } from "@/lib/utils";
+import { blockUnclaimedListing } from "@/lib/unclaimed-listing";
 // Premium badge hidden on the customer side (client request) — ranking still applies.
 // import { PremiumBadge } from "@/components/shared/premium-badge";
 import type { Provider, ProviderProject, ServiceCategory } from "@/lib/types";
@@ -186,9 +187,21 @@ export function ProviderProfile({
                     {/* {provider.isPremium ? <PremiumBadge size="md" /> : null} */}
                     <Rating value={provider.rating} count={provider.reviewCount} size="md" />
                     <CredentialMark licensed={provider.licensed} insured={provider.insured} />
-                    <span className="text-sm text-muted-foreground">
-                      Business Verified
-                    </span>
+                    {/* Unclaimed listings come from public business data — nobody has verified them. */}
+                    {provider.isUnclaimedScrapedPro ? null : (
+                      <span className="text-sm text-muted-foreground">
+                        Business Verified
+                      </span>
+                    )}
+                    {provider.externalRating ? (
+                      <span className="text-sm text-muted-foreground">
+                        {provider.externalRating.average.toFixed(1)} on{" "}
+                        {provider.externalRating.source === "google" ? "Google" : provider.externalRating.source}
+                        {provider.externalRating.totalReviews
+                          ? ` (${provider.externalRating.totalReviews.toLocaleString("en-US")} reviews)`
+                          : ""}
+                      </span>
+                    ) : null}
                   </div>
                 </div>
               </div>
@@ -386,7 +399,12 @@ export function ProviderProfile({
                   above book as a job immediately.
                 </p>
                 <Button size="xl" asChild>
-                  <Link href={servicesForProviderHref(provider)}>Request a quote</Link>
+                  <Link
+                    href={servicesForProviderHref(provider)}
+                    onClick={(event) => blockUnclaimedListing(provider, event)}
+                  >
+                    Request a quote
+                  </Link>
                 </Button>
                 <ProviderChat provider={provider} />
                 <BookServiceButton />

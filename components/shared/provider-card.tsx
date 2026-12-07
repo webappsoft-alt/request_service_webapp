@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import type { Provider } from "@/lib/types";
 import { publicPaths } from "@/lib/public-paths";
 import { canOptimizeImage } from "@/lib/image-hosts";
+import { blockUnclaimedListing } from "@/lib/unclaimed-listing";
 
 /** Unique labels already scoped to this pro — leftover is list.length − 2. */
 function cardServiceLabels(labels: string[]): string[] {
@@ -443,7 +444,11 @@ export function ProviderCard({
             <Button asChild size="sm" className="h-9 min-w-0">
               <Link
                 href={servicesForProviderHref(provider)}
-                onClick={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  // Unclaimed listing: toast instead of the quote form.
+                  blockUnclaimedListing(provider, event);
+                }}
                 className="justify-center whitespace-nowrap"
               >
                 Request Quote
@@ -559,7 +564,8 @@ export function ProviderCard({
           <div className="min-h-11 shrink-0" aria-hidden="true" />
         )}
 
-        {visual ? null : (
+        {/* Unclaimed listings have no years / team on record — skip the line instead of "0 years". */}
+        {visual || provider.isUnclaimedScrapedPro ? null : (
           <p className="text-sm leading-5 text-muted-foreground">
             {provider.yearsInBusiness} years in business · {provider.employeeCount} team
           </p>
@@ -574,7 +580,11 @@ export function ProviderCard({
           >
             <Link
               href={servicesForProviderHref(provider)}
-              onClick={(event) => event.stopPropagation()}
+              onClick={(event) => {
+                event.stopPropagation();
+                // Unclaimed listing: toast instead of the quote form.
+                blockUnclaimedListing(provider, event);
+              }}
               className="justify-center whitespace-nowrap"
             >
               Request service

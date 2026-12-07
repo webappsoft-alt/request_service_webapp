@@ -268,6 +268,7 @@ function providerFromRelatedProfessional(raw: unknown): Provider | null {
     foundedYear: 0,
     employeeCount: "",
     reviews: [],
+    isUnclaimedScrapedPro: record.isUnclaimedScrapedPro === true,
   };
 }
 
@@ -464,6 +465,8 @@ export function PublicProfessionalDetail({
 
     // Pros / admins browsing should not create leads.
     if (authUser?.role && authUser.role !== "customer") return;
+    // Unclaimed listings have no owner to receive a lead (the API refuses it too).
+    if (professional?.isUnclaimedScrapedPro) return;
 
     const loggedInEmail = String(authUser?.email || "").trim().toLowerCase();
     const isCustomer = Boolean(loggedInEmail) && (!authUser?.role || authUser.role === "customer");
@@ -520,6 +523,7 @@ export function PublicProfessionalDetail({
     fallbackProvider?.id,
     fallbackProvider?.slug,
     professional?.id,
+    professional?.isUnclaimedScrapedPro,
     professional?.slug,
     professionalSlug,
   ]);

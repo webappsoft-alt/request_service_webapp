@@ -668,6 +668,19 @@ export interface Provider {
   /** Premium Business Profile: listed first in city / state searches and shows the Premium badge. */
   isPremium?: boolean;
   premiumExpiresAt?: string;
+  /**
+   * Listing added from public business data that its owner hasn't claimed yet: shown like any Pro,
+   * but quotes / chat / bookings are blocked with a toast (lib/unclaimed-listing.ts).
+   */
+  isUnclaimedScrapedPro?: boolean;
+  /** Rating from the listing's source (Google), shown labelled — never mixed into our reviews. */
+  externalRating?: ExternalRating | null;
+}
+
+export interface ExternalRating {
+  source: string;
+  average: number;
+  totalReviews: number;
 }
 
 export interface ProviderProject {

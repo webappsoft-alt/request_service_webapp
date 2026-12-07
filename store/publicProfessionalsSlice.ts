@@ -17,7 +17,7 @@ import {
   normalizeBusinessGallery,
   type BusinessGalleryImage,
 } from "@/lib/business-gallery";
-import type { Provider, Review, WorkingHours } from "@/lib/types";
+import type { ExternalRating, Provider, Review, WorkingHours } from "@/lib/types";
 import type { PortfolioProject } from "@/store/portfolioSlice";
 
 export type PublicProfessionalSortBy =
@@ -113,6 +113,9 @@ export type PublicProfessional = {
   /** Premium Business Profile (listed first in city / state searches, shows the badge). */
   isPremium: boolean;
   premiumExpiresAt: string | null;
+  /** Unclaimed scraped listing (quotes / chat / bookings blocked until the owner claims it). */
+  isUnclaimedScrapedPro?: boolean;
+  externalRating?: ExternalRating | null;
   businessGallery?: BusinessGalleryImage[];
   description?: string;
   phone?: string;
@@ -277,6 +280,20 @@ function uniqueServiceLabels(labels: string[], categoryIds: string[]): string[] 
   if (matchedJobs.length === 1) return matchedJobs[0];
   if (matchedJobs.length === 2) return [...new Set(matchedJobs.flat())];
   return unique.length <= 12 ? unique : unique.slice(0, 2);
+}
+
+/** `{ source, average, totalReviews }` from the API, or null when there's no usable rating. */
+function normalizeExternalRating(value: unknown): ExternalRating | null {
+  if (!value || typeof value !== "object") return null;
+  const record = value as Record<string, unknown>;
+  const average = Number(record.average);
+  if (!Number.isFinite(average) || average <= 0) return null;
+  const totalReviews = Number(record.totalReviews);
+  return {
+    source: typeof record.source === "string" && record.source ? record.source : "google",
+    average,
+    totalReviews: Number.isFinite(totalReviews) && totalReviews > 0 ? totalReviews : 0,
+  };
 }
 
 function toNumber(value: unknown, fallback = 0): number {
@@ -605,6 +622,8 @@ export function normalizePublicProfessional(
       typeof asRecord(record.premium)?.expiresAt === "string"
         ? (asRecord(record.premium)?.expiresAt as string)
         : null,
+    isUnclaimedScrapedPro: record.isUnclaimedScrapedPro === true,
+    externalRating: normalizeExternalRating(record.externalRating),
     createdAt:
       typeof record.createdAt === "string" ? record.createdAt : undefined,
     updatedAt:
@@ -914,7 +933,8 @@ export function publicProfessionalToProvider(
   let foundedYear = 0;
   if (yearsInBusiness > 0) {
     foundedYear = new Date().getFullYear() - yearsInBusiness;
-  } else if (professional.createdAt) {
+  } else if (professional.createdAt && !professional.isUnclaimedScrapedPro) {
+    // (Not for unclaimed listings: their record date isn't when the business started.)
     const created = new Date(professional.createdAt);
     if (!Number.isNaN(created.getTime())) {
       foundedYear = created.getFullYear();
@@ -1017,6 +1037,8 @@ export function publicProfessionalToProvider(
     reviews: professional.reviews ?? [],
     isPremium: professional.isPremium,
     premiumExpiresAt: professional.premiumExpiresAt ?? undefined,
+    isUnclaimedScrapedPro: Boolean(professional.isUnclaimedScrapedPro),
+    externalRating: professional.externalRating ?? null,
     contact: professional.fullName.trim()
       ? {
           name: professional.fullName.trim(),

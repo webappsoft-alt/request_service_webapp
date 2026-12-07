@@ -285,6 +285,7 @@ function providerFromRelatedProfessional(raw: unknown): Provider | null {
     foundedYear: 0,
     employeeCount: "",
     reviews: [],
+    isUnclaimedScrapedPro: record.isUnclaimedScrapedPro === true,
   };
 }
 

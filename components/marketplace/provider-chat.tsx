@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { MessageCircle } from "lucide-react";
 import { toast } from "sonner";
 import { ChatPanel } from "@/components/shared/chat-panel";
 import { ProviderLogo } from "@/components/shared/provider-logo";
 import { useRealtime } from "@/components/realtime/realtime-provider";
 import { Button } from "@/components/ui/button";
+import { blockUnclaimedListing } from "@/lib/unclaimed-listing";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -196,12 +197,18 @@ export function ProviderChat({ provider }: { provider: Provider }) {
     return latest;
   }
 
+  // Unclaimed listing: keep the buttons, show the toast instead of opening the chat.
+  function openChat(event: MouseEvent<HTMLButtonElement>) {
+    if (blockUnclaimedListing(provider, event)) return;
+    setOpen(true);
+  }
+
   const unreadForCustomer = thread?.unreadForCustomer ?? 0;
   const showGuestForm = !guest;
 
   return (
     <>
-      <Button type="button" variant="outline" size="xl" onClick={() => setOpen(true)}>
+      <Button type="button" variant="outline" size="xl" onClick={openChat}>
         <MessageCircle data-icon="inline-start" />
         Chat with this pro
         {unreadForCustomer > 0 ? (
@@ -216,7 +223,7 @@ export function ProviderChat({ provider }: { provider: Provider }) {
         size="icon-lg"
         className="relative fixed right-5 bottom-5 z-40 rounded-full shadow-lg"
         aria-label={`Chat with ${provider.companyName}`}
-        onClick={() => setOpen(true)}
+        onClick={openChat}
       >
         <MessageCircle />
         {unreadForCustomer > 0 ? (

@@ -25,6 +25,7 @@ import { serviceUnitLabel, type PortalFixedService } from "@/lib/data/portal";
 import { formatStartingPrice } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Provider } from "@/lib/types";
+import { blockUnclaimedListing } from "@/lib/unclaimed-listing";
 import {
   type PublicFixedService,
 } from "@/store/publicFixedServicesSlice";
@@ -178,6 +179,8 @@ export function BookServiceProvider({
 
   const openBooking = useCallback(
     (serviceId?: string) => {
+      // Unclaimed listing: no bookings until the owner claims it (toast instead).
+      if (blockUnclaimedListing(provider)) return;
       if (serviceId) {
         const match = activeServices.find((item) => item.id === serviceId);
         if (match) {
@@ -192,7 +195,7 @@ export function BookServiceProvider({
       setSelectedId(activeServices[0]?.id ?? null);
       setPickerOpen(true);
     },
-    [activeServices, startOrder],
+    [activeServices, provider, startOrder],
   );
 
   const selectedService = activeServices.find((item) => item.id === selectedId);

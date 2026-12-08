@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, MapPin, ShieldCheck, Star } from "lucide-react";
+import { ArrowRight, MapPin, MapPinned, Navigation, ShieldCheck, Sparkles, Star, Wrench } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 // Premium badge hidden on the customer side (client request) — ranking still applies.
 // import { PremiumBadge } from "@/components/shared/premium-badge";
@@ -37,6 +37,54 @@ function cardServiceLabels(labels: string[]): string[] {
     next.push(label);
   }
   return next;
+}
+
+export type CardOrigin = { lat: number; lng: number };
+
+/** Great-circle distance in miles. */
+function milesBetween(a: CardOrigin, b: CardOrigin) {
+  const rad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = rad(b.lat - a.lat);
+  const dLng = rad(b.lng - a.lng);
+  const h =
+    Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 3958.8 * 2 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/**
+ * "4.2 mi away" when the page has a searched / detected point: measured to the Pro's location.
+ * The API's location.distanceMiles is only a fallback — it is 0 for every Pro whose service area
+ * covers the point, so it can't tell near from far. "" without an origin or any location.
+ */
+function cardDistanceLabel(provider: Provider, origin?: CardOrigin | null): string {
+  if (!origin || !Number.isFinite(origin.lat) || !Number.isFinite(origin.lng)) return "";
+  const known =
+    Number.isFinite(provider.lat) && Number.isFinite(provider.lng) && !(provider.lat === 0 && provider.lng === 0);
+  let miles: number | null = known ? milesBetween(origin, { lat: provider.lat, lng: provider.lng }) : null;
+  if (miles == null && provider.distanceMiles != null && provider.distanceMiles > 0) {
+    miles = provider.distanceMiles;
+  }
+  if (miles == null) return "";
+  if (miles < 0.1) return "Under 0.1 mi away";
+  return `${miles < 10 ? miles.toFixed(1) : Math.round(miles).toLocaleString("en-US")} mi away`;
+}
+
+/** "Covers Boulder, Louisville +3 more" from coverage areas, else a ZIP count; "" when unknown. */
+function coverageSummary(provider: Provider): string {
+  const seen = new Set<string>();
+  const names: string[] = [];
+  for (const point of provider.coveragePoints ?? []) {
+    const name = point.name?.trim();
+    if (!name || /^\d+$/.test(name) || seen.has(name.toLowerCase())) continue;
+    seen.add(name.toLowerCase());
+    names.push(name);
+  }
+  if (names.length) {
+    const rest = names.length - 2;
+    return `Covers ${names.slice(0, 2).join(", ")}${rest > 0 ? ` +${rest} more` : ""}`;
+  }
+  const zips = provider.serviceArea?.length || 0;
+  return zips ? `Covers ${zips} ZIP code${zips === 1 ? "" : "s"}` : "";
 }
 
 function professionalHref(slug: string, place?: ExplorePlace) {
@@ -154,7 +202,13 @@ export function ProviderCard({
   highlightService,
   servesLabel,
   showLogo = false,
+  origin,
 }: {
+  /**
+   * Searched / detected point (City, ZIP or the visitor's location — not a whole state): the photo
+   * card shows "X.X mi away" in its badge row.
+   */
+  origin?: CardOrigin | null;
   provider: Provider;
   visual?: boolean;
   /** Photo card only: the company logo (or initials) beside the name (home-v3 featured pros). */
@@ -317,6 +371,22 @@ export function ProviderCard({
     // Photo marketplace card: inset photo, name + category chip, location, rating + Verified,
     // services as one line of text, then View Profile / Request Quote.
     const verified = !hideCredentials && hasCredentials;
+    const distanceLabel = cardDistanceLabel(provider, origin);
+    // Services that say more than the category chip (scraped listings often only repeat it).
+    const categoryKeys = new Set(
+      [categoryBadge, ...categories.flatMap((category) => [category.name, category.shortName || ""])]
+        .map(serviceKey)
+        .filter(Boolean),
+    );
+    const hasDetailedServices = orderedServices.some((service) => !categoryKeys.has(serviceKey(service)));
+    const external = provider.externalRating;
+    const externalLabel =
+      !hasRating && external && external.average > 0
+        ? `${external.average.toFixed(1)} on ${
+            external.source ? external.source.charAt(0).toUpperCase() + external.source.slice(1) : "Google"
+          }${external.totalReviews > 0 ? ` (${external.totalReviews.toLocaleString("en-US")} reviews)` : ""}`
+        : "";
+    const coverage = hasDetailedServices ? "" : coverageSummary(provider);
     return (
       <Card
         onClick={onClick}
@@ -394,8 +464,8 @@ export function ProviderCard({
             </>
           )}
 
-          {hasRating || verified ? (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          {hasRating || externalLabel || verified || distanceLabel ? (
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
               {hasRating ? (
                 <span className="inline-flex items-center gap-1.5 text-sm">
                   <Star className="size-4 text-warning" aria-hidden="true" />
@@ -403,6 +473,18 @@ export function ProviderCard({
                   <span className="text-muted-foreground">
                     ({provider.reviewCount.toLocaleString("en-US")} reviews)
                   </span>
+                </span>
+              ) : externalLabel ? (
+                // Source rating (Google) for listings without reviews here — labelled, never mixed.
+                <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+                  <Star className="size-4 text-warning" aria-hidden="true" />
+                  {externalLabel}
+                </span>
+              ) : null}
+              {distanceLabel ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-foreground/80">
+                  <Navigation className="size-3" aria-hidden="true" />
+                  {distanceLabel}
                 </span>
               ) : null}
               {verified ? (
@@ -417,19 +499,43 @@ export function ProviderCard({
             </div>
           ) : null}
 
-          <p
-            className="line-clamp-2 min-h-12 text-sm leading-6 text-foreground/80"
-            title={orderedServices.join(", ") || undefined}
-          >
-            {orderedServices.map((service, index) => (
-              <span key={service}>
-                {index > 0 ? ", " : null}
-                <span className={cn(service === highlighted && "font-semibold text-foreground")}>
-                  {service}
+          {hasDetailedServices ? (
+            <p
+              className="line-clamp-2 min-h-12 text-sm leading-6 text-foreground/80"
+              title={orderedServices.join(", ") || undefined}
+            >
+              {orderedServices.map((service, index) => (
+                <span key={service}>
+                  {index > 0 ? ", " : null}
+                  <span className={cn(service === highlighted && "font-semibold text-foreground")}>
+                    {service}
+                  </span>
                 </span>
-              </span>
-            ))}
-          </p>
+              ))}
+            </p>
+          ) : (
+            // No services beyond the category chip: show coverage / newcomer info instead of
+            // repeating "Plumbing" under a "Plumbing" chip. Same height as the services text.
+            <div className="flex min-h-12 flex-col justify-center gap-1 text-sm leading-5 text-muted-foreground">
+              {coverage ? (
+                <span className="flex min-w-0 items-center gap-1.5" title={coverage}>
+                  <MapPinned className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 truncate">{coverage}</span>
+                </span>
+              ) : null}
+              {!hasRating && !externalLabel ? (
+                <span className="flex items-center gap-1.5">
+                  <Sparkles className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                  New on Request Service
+                </span>
+              ) : !coverage ? (
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <Wrench className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 truncate">Free quotes for {categoryBadge.toLowerCase()} work</span>
+                </span>
+              ) : null}
+            </div>
+          )}
 
           <div className="mt-auto grid grid-cols-2 gap-2 pt-0.5">
             <Button variant="outline" asChild size="sm" className="h-9 min-w-0">

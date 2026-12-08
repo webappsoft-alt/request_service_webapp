@@ -679,6 +679,8 @@ export interface Provider {
   isClaimed?: boolean;
   /** Rating from the listing's source (Google), shown labelled — never mixed into our reviews. */
   externalRating?: ExternalRating | null;
+  /** Miles from the searched point, when the list API was given coordinates (location.distanceMiles). */
+  distanceMiles?: number | null;
 }
 
 export interface ExternalRating {

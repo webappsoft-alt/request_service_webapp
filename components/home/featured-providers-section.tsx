@@ -111,6 +111,14 @@ export function FeaturedProvidersSection({
     () => items.slice(0, providerLimit).map(publicProfessionalToProvider),
     [items, providerLimit],
   );
+  // "X.X mi away" on cards when the list is for a point (detected / picked city or ZIP).
+  const cardOrigin = useMemo(() => {
+    const { latitude, longitude, city, zip } = customerLocation;
+    if (latitude == null || longitude == null) return null;
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+    if (!city.trim() && !zip.trim()) return null;
+    return { lat: latitude, lng: longitude };
+  }, [customerLocation]);
 
   const showSkeleton =
     !providers.length &&
@@ -166,6 +174,7 @@ export function FeaturedProvidersSection({
                 key={provider.id}
                 provider={provider}
                 visual
+                origin={cardOrigin}
                 showLogo={isHomeowners}
                 hideCredentials={index === 1 || index === 2}
               />

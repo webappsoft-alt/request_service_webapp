@@ -207,6 +207,16 @@ export function CategoryExplorer({
   const useLive = Boolean(marketplace && liveProfessionals);
   // Live results matched on City + State: cards say "Serves Denver, CO", not the business address.
   const servesLabel = useLive ? locationServesLabel(customerLocation) : "";
+  // Distance on cards only for a point search (city / ZIP / detected location), not a whole state.
+  const cardOrigin = useMemo(() => {
+    const { latitude, longitude, city, zip } = customerLocation;
+    if (!useLive || latitude == null || longitude == null) return null;
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+    if (!city.trim() && !zip.trim()) return null;
+    return { lat: latitude, lng: longitude };
+  }, [customerLocation, useLive]);
+  // Infinite scroll: bottom sentinel loads the next page (previous: a "See more" button).
+  const loadMoreRef = useRef<HTMLLIElement>(null);
 
   const filterParentPaging = usePaginatedCategoryOptions("parents", useLive);
   const filterSubPaging = usePaginatedCategoryOptions(
@@ -480,6 +490,8 @@ export function CategoryExplorer({
     const queryChanged = prevLiveQueryKeyRef.current !== liveQueryKey;
     if (queryChanged && resultsCountRef.current > 0) {
       setPendingRefresh(true);
+      // New search: start the (infinite-scrolled) list from the top.
+      listRef.current?.scrollTo({ top: 0 });
     }
     prevLiveQueryKeyRef.current = liveQueryKey;
 
@@ -496,6 +508,28 @@ export function CategoryExplorer({
   useEffect(() => {
     if (!liveLoading) setPendingRefresh(false);
   }, [liveLoading]);
+
+  // Infinite scroll. The list scrolls inside itself on desktop (overflow-y: auto) and with the page
+  // on mobile, so the observer root follows. Re-created after each page: if the sentinel is still
+  // in view (short list), the next page loads at once. The thunk's own condition blocks a second
+  // request while one is in flight, and the reducer drops duplicate ids.
+  useEffect(() => {
+    const sentinel = loadMoreRef.current;
+    if (!useLive || !sentinel || !liveHasNextPage || liveLoading || liveLoadingMore) return;
+    const list = listRef.current;
+    const root = list && window.getComputedStyle(list).overflowY !== "visible" ? list : null;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect();
+          void dispatch(fetchPublicProfessionals({ append: true }));
+        }
+      },
+      { root, rootMargin: "0px 0px 320px 0px" },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [dispatch, liveHasNextPage, liveLoading, liveLoadingMore, liveItems.length, useLive]);
 
   useEffect(() => {
     setServiceSlug(category?.slug ?? "all");
@@ -974,10 +1008,11 @@ export function CategoryExplorer({
                   const active = provider.id === selectedId || provider.id === hoveredId;
 
                   return (
-                    <li key={provider.id} data-provider={provider.id}>
+                    <li key={provider.id} data-provider={provider.id} className="h-full">
                       <ProviderCard
                         provider={provider}
                         visual
+                        origin={cardOrigin}
                         active={active}
                         place={parsePlaceInput(
                           useLive
@@ -1004,22 +1039,22 @@ export function CategoryExplorer({
                     </li>
                   );
                 })}
-              </ul>
-              {useLive && liveHasNextPage ? (
-                <div className="shrink-0 border-t px-4 py-3">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="w-full"
-                    disabled={liveLoadingMore || liveLoading}
-                    onClick={() =>
-                      void dispatch(fetchPublicProfessionals({ append: true }))
-                    }
+                {useLive && liveHasNextPage ? (
+                  // Infinite-scroll sentinel (see the IntersectionObserver effect above).
+                  <li
+                    ref={loadMoreRef}
+                    className="col-span-full flex min-h-12 items-center justify-center py-2"
+                    aria-live="polite"
                   >
-                    {liveLoadingMore ? "Loading…" : "See more"}
-                  </Button>
-                </div>
-              ) : null}
+                    {liveLoadingMore ? (
+                      <span className="inline-flex items-center gap-2 text-sm text-muted-foreground">
+                        <Spinner size="sm" label="Loading more professionals" />
+                        Loading more professionals…
+                      </span>
+                    ) : null}
+                  </li>
+                ) : null}
+              </ul>
             </>
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">

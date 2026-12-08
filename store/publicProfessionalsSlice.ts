@@ -1048,6 +1048,7 @@ export function publicProfessionalToProvider(
     isScraped: professional.isScraped === true,
     isClaimed: professional.isClaimed !== false,
     externalRating: professional.externalRating ?? null,
+    distanceMiles: professional.location.distanceMiles ?? null,
     contact: professional.fullName.trim()
       ? {
           name: professional.fullName.trim(),

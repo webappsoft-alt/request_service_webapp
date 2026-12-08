@@ -39,6 +39,11 @@ function shouldSkipLenis(pathname: string) {
     return true;
   }
 
+  // Kitchen Rooms studio: 2D/3D canvases own the mouse wheel (zoom/orbit).
+  if (pathname === "/kitchen-rooms" || pathname.startsWith("/kitchen-rooms/")) {
+    return true;
+  }
+
   return false;
 }
 

@@ -68,6 +68,11 @@ function isPublicEstimateSharePath(pathname: string): boolean {
   );
 }
 
+/** Kitchen Rooms design studio (and its client share links) is open to every role. */
+function isKitchenRoomsPath(pathname: string): boolean {
+  return pathname === "/kitchen-rooms" || pathname.startsWith("/kitchen-rooms/");
+}
+
 function normalizeRole(
   role: string | null | undefined,
 ): "customer" | "provider" | "technician" | "contractor" | null {
@@ -157,6 +162,7 @@ export function AuthRouteGuard({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!auth.hydrated) return;
+    if (isKitchenRoomsPath(pathname)) return;
 
     const nextRole = normalizeRole(auth.role || auth.user?.role);
     const nextLoggedIn = Boolean(auth.token && auth.isAuthenticated);
@@ -245,12 +251,13 @@ export function AuthRouteGuard({ children }: { children: React.ReactNode }) {
   ]);
 
   if (
-    providerOffPortal ||
+    !isKitchenRoomsPath(pathname) &&
+    (providerOffPortal ||
     customerOnPro ||
     technicianOffPortal ||
     nonTechnicianOnTechnical ||
     contractorOffPortal ||
-    nonContractorOnContractor
+    nonContractorOnContractor)
   ) {
     return null;
   }

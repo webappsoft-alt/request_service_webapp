@@ -344,6 +344,16 @@ export function Viewer3D({
   onSelectCommentPin,
 }: Viewer3DProps) {
   const [isMounted, setIsMounted] = useState(false);
+  const [cameraViewMode, setCameraViewMode] = useState<"inside" | "outside">(
+    () =>
+      walkthrough ||
+      (savedGlobalCameraState
+        ? savedGlobalCameraState.isFirstPerson
+        : initialCameraMode === "inside")
+        ? "inside"
+        : "outside",
+  );
+  const cameraViewModeRef = useRef(cameraViewMode);
   const [uploadedCountertopFile, setUploadedCountertopFile] =
     useState<File | null>(null);
   const [uploadedSurfaceFiles, setUploadedSurfaceFiles] = useState<{
@@ -1940,6 +1950,8 @@ export function Viewer3D({
   // Set Front Wall View: displays front (North) wall straight on instead of diagonal corner view
   const setFrontWallView = useCallback(() => {
     const s = controlsStateRef.current;
+    cameraViewModeRef.current = "outside";
+    setCameraViewMode("outside");
     const roomW = latestDimsRef.current.widthInches || 180;
     const roomL = latestDimsRef.current.lengthInches || 144;
     const roomH = latestDimsRef.current.heightInches || 108;
@@ -1991,6 +2003,8 @@ export function Viewer3D({
   const switchToInsideView = useCallback(
     (silent = false) => {
       const s = controlsStateRef.current;
+      cameraViewModeRef.current = "inside";
+      setCameraViewMode("inside");
       const roomH = latestDimsRef.current.heightInches || 108;
       s.isFirstPerson = true;
       s.eyeHeight = Math.min(roomH - 12, walkthrough ? WALK_EYE_HEIGHT : 52);
@@ -3032,6 +3046,11 @@ export function Viewer3D({
         Math.abs(state.camPos.z) < halfL &&
         state.camPos.y < roomH;
       state.isFirstPerson = isInsideAfter;
+      const nextCameraViewMode = isInsideAfter ? "inside" : "outside";
+      if (cameraViewModeRef.current !== nextCameraViewMode) {
+        cameraViewModeRef.current = nextCameraViewMode;
+        setCameraViewMode(nextCameraViewMode);
+      }
 
       if (!isInsideAfter && !state.isRotating && !state.isPanning) {
         state.orbitTarget.copy(hCenter);
@@ -5501,6 +5520,43 @@ export function Viewer3D({
           isSceneReady ? "opacity-100" : "opacity-0"
         }`}
       />
+
+      {!walkthrough && isSceneReady && (
+        <div
+          role="group"
+          aria-label="3D camera view"
+          className="absolute right-4 top-4 z-30 flex items-center gap-1 rounded-xl border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur-xs"
+        >
+          <button
+            type="button"
+            aria-pressed={cameraViewMode === "inside"}
+            onClick={() => switchToInsideView()}
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+              cameraViewMode === "inside"
+                ? "bg-[#eef3f9] font-bold text-[#003f7d]"
+                : "text-slate-700 hover:bg-slate-100"
+            }`}
+            title="Show the room from inside"
+          >
+            <Eye className="h-3.5 w-3.5" />
+            <span>Inside</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={cameraViewMode === "outside"}
+            onClick={() => switchToOutsideView()}
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+              cameraViewMode === "outside"
+                ? "bg-[#eef3f9] font-bold text-[#003f7d]"
+                : "text-slate-700 hover:bg-slate-100"
+            }`}
+            title="Show the room from outside"
+          >
+            <Home className="h-3.5 w-3.5" />
+            <span>Outside</span>
+          </button>
+        </div>
+      )}
 
       {/* 3D Resource Loading Overlay with Dynamic Animated Progress Bar covering entire page */}
       {isMounted &&

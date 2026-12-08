@@ -12,7 +12,6 @@ import {
   Split,
   Play,
   Pause,
-  DraftingCompass,
 } from "lucide-react";
 
 interface BottomToolbar2DProps {
@@ -124,22 +123,6 @@ export function BottomToolbar2D({
           >
             <Split className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Split</span>
-          </button>
-
-          {/* Elevation View */}
-          <button
-            type="button"
-            onClick={() => onSelectDesignMode?.("elevation")}
-            className={`flex items-center gap-1.5 px-1.5 py-1 rounded-lg font-semibold transition-all cursor-pointer sm:px-3 ${
-              designMode === "elevation"
-                ? "bg-[#003f7d] text-white shadow-xs font-bold"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
-            }`}
-            title="Architectural drawings: floor plan and elevations"
-            aria-label="Switch to architectural drawings"
-          >
-            <DraftingCompass className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Drawings</span>
           </button>
 
           <div className="hidden w-[1px] h-4 bg-slate-300 mx-1 sm:block" />

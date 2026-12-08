@@ -70,7 +70,7 @@ export default async function ClaimBusinessDetailPage({ params, searchParams }: 
   const business = await fetchClaimBusiness(slug);
   if (!business) notFound();
   // Claim pages paused (claim, set password and outreach links alike): the business shows as a Pro
-  // listing instead. The API refuses claim / setup calls while paused (BUSINESS_CLAIM_ENABLED).
+  // listing instead. The API refuses claim / setup calls while paused (CLAIM_WORKFLOW_ENABLED).
   if (!CLAIM_PAGES_PUBLIC) {
     redirect(business.proSlug ? publicPaths.professional(business.proSlug) : "/find-a-professional");
   }

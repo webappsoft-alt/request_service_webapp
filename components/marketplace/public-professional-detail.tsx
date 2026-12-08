@@ -17,6 +17,7 @@ import type { PortalFixedService } from "@/lib/data/portal";
 import { getServiceAreaNames } from "@/lib/data/service-areas";
 import { getServiceCategoryById, getServiceCategoryBySlug } from "@/lib/data/services";
 import { servicesHref } from "@/lib/search";
+import { isUnclaimedListing, type UnclaimedListingFields } from "@/lib/unclaimed-listing";
 import type {
   Provider,
   ProviderProject,
@@ -268,7 +269,9 @@ function providerFromRelatedProfessional(raw: unknown): Provider | null {
     foundedYear: 0,
     employeeCount: "",
     reviews: [],
-    isUnclaimedScrapedPro: record.isUnclaimedScrapedPro === true,
+    isUnclaimedScrapedPro: isUnclaimedListing(record as UnclaimedListingFields),
+    isScraped: record.isScraped === true,
+    isClaimed: record.isClaimed !== false,
   };
 }
 

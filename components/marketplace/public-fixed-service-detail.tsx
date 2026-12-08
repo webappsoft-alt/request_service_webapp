@@ -37,6 +37,7 @@ import { getOrCreateGuestLeadId, guestLeadEmail } from "@/lib/lead-display";
 import type { JobRecord } from "@/lib/data/jobs";
 import type { Provider, ServiceCategory, ServiceCategorySlug } from "@/lib/types";
 import { getServiceCategoryBySlug } from "@/lib/data/services";
+import { isUnclaimedListing, type UnclaimedListingFields } from "@/lib/unclaimed-listing";
 import {
   findOpenOrderForService,
   formatOrderStatus,
@@ -285,7 +286,9 @@ function providerFromRelatedProfessional(raw: unknown): Provider | null {
     foundedYear: 0,
     employeeCount: "",
     reviews: [],
-    isUnclaimedScrapedPro: record.isUnclaimedScrapedPro === true,
+    isUnclaimedScrapedPro: isUnclaimedListing(record as UnclaimedListingFields),
+    isScraped: record.isScraped === true,
+    isClaimed: record.isClaimed !== false,
   };
 }
 

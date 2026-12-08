@@ -23,15 +23,32 @@ export function showUnclaimedListingToast() {
   });
 }
 
+/** The record fields that decide it — no env switch (mirrors backend utils/unclaimedListing.js). */
+export type UnclaimedListingFields = {
+  isUnclaimedScrapedPro?: boolean;
+  isScraped?: boolean;
+  isClaimed?: boolean;
+};
+
+/**
+ * True for an unclaimed scraped listing: isScraped && isClaimed === false (or the API's ready-made
+ * isUnclaimedScrapedPro). A claimed listing (isClaimed true) is a normal Pro.
+ */
+export function isUnclaimedListing(provider: UnclaimedListingFields | null | undefined): boolean {
+  if (!provider) return false;
+  if (provider.isUnclaimedScrapedPro === true) return true;
+  return provider.isScraped === true && provider.isClaimed === false;
+}
+
 /**
  * Click guard for a Request quote / Chat / Book control. Returns true (and stops the click, shows the
  * toast) when the Pro is an unclaimed listing; false lets the normal action run.
  */
 export function blockUnclaimedListing(
-  provider: { isUnclaimedScrapedPro?: boolean } | null | undefined,
+  provider: UnclaimedListingFields | null | undefined,
   event?: { preventDefault: () => void; stopPropagation: () => void },
 ): boolean {
-  if (!provider?.isUnclaimedScrapedPro) return false;
+  if (!isUnclaimedListing(provider)) return false;
   event?.preventDefault();
   event?.stopPropagation();
   showUnclaimedListingToast();

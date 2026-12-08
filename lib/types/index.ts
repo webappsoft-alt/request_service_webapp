@@ -673,6 +673,10 @@ export interface Provider {
    * but quotes / chat / bookings are blocked with a toast (lib/unclaimed-listing.ts).
    */
   isUnclaimedScrapedPro?: boolean;
+  /** Listing made from public business data (scraper). With isClaimed false = unclaimed listing. */
+  isScraped?: boolean;
+  /** False only while a scraped / admin-prefilled listing hasn't been claimed by its owner. */
+  isClaimed?: boolean;
   /** Rating from the listing's source (Google), shown labelled — never mixed into our reviews. */
   externalRating?: ExternalRating | null;
 }

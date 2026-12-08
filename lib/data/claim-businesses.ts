@@ -5,7 +5,8 @@ import { publicApi } from "@/components/api/ApiRoutesFile";
  * While this is false the separate claim pages are paused: /claim-business redirects to Find a
  * Professional, /claim-business/:slug to the business's Pro profile, and no Claim button is shown.
  * Set Password and outreach links redirect too. Set true (together with the backend's
- * BUSINESS_CLAIM_ENABLED=true) to bring the claim directory, Claim button and Set Password back.
+ * business-claim/service.js CLAIM_WORKFLOW_ENABLED) to bring the claim directory, Claim button and
+ * Set Password back; the Claim button then shows on Pros where isScraped && !isClaimed.
  */
 export const CLAIM_PAGES_PUBLIC = false;
 

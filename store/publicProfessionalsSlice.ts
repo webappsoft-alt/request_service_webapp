@@ -115,6 +115,9 @@ export type PublicProfessional = {
   premiumExpiresAt: string | null;
   /** Unclaimed scraped listing (quotes / chat / bookings blocked until the owner claims it). */
   isUnclaimedScrapedPro?: boolean;
+  /** Record fields behind it: isScraped && isClaimed === false (lib/unclaimed-listing.ts). */
+  isScraped?: boolean;
+  isClaimed?: boolean;
   externalRating?: ExternalRating | null;
   businessGallery?: BusinessGalleryImage[];
   description?: string;
@@ -622,7 +625,11 @@ export function normalizePublicProfessional(
       typeof asRecord(record.premium)?.expiresAt === "string"
         ? (asRecord(record.premium)?.expiresAt as string)
         : null,
-    isUnclaimedScrapedPro: record.isUnclaimedScrapedPro === true,
+    // Same rule as lib/unclaimed-listing.ts isUnclaimedListing (kept inline: no toast code in the store).
+    isUnclaimedScrapedPro:
+      record.isUnclaimedScrapedPro === true || (record.isScraped === true && record.isClaimed === false),
+    isScraped: record.isScraped === true,
+    isClaimed: record.isClaimed !== false,
     externalRating: normalizeExternalRating(record.externalRating),
     createdAt:
       typeof record.createdAt === "string" ? record.createdAt : undefined,
@@ -1038,6 +1045,8 @@ export function publicProfessionalToProvider(
     isPremium: professional.isPremium,
     premiumExpiresAt: professional.premiumExpiresAt ?? undefined,
     isUnclaimedScrapedPro: Boolean(professional.isUnclaimedScrapedPro),
+    isScraped: professional.isScraped === true,
+    isClaimed: professional.isClaimed !== false,
     externalRating: professional.externalRating ?? null,
     contact: professional.fullName.trim()
       ? {

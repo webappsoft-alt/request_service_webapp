@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
 import type { Provider } from "@/lib/types";
 import { publicPaths } from "@/lib/public-paths";
 import { canOptimizeImage } from "@/lib/image-hosts";
-import { blockUnclaimedListing } from "@/lib/unclaimed-listing";
+import { blockUnclaimedListing, isUnclaimedListing } from "@/lib/unclaimed-listing";
 
 /** Unique labels already scoped to this pro — leftover is list.length − 2. */
 function cardServiceLabels(labels: string[]): string[] {
@@ -565,7 +565,7 @@ export function ProviderCard({
         )}
 
         {/* Unclaimed listings have no years / team on record — skip the line instead of "0 years". */}
-        {visual || provider.isUnclaimedScrapedPro ? null : (
+        {visual || isUnclaimedListing(provider) ? null : (
           <p className="text-sm leading-5 text-muted-foreground">
             {provider.yearsInBusiness} years in business · {provider.employeeCount} team
           </p>

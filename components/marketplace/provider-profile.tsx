@@ -40,7 +40,7 @@ import { formatHoursValue, formatLocation, formatWorkingDay, getTodayWeekday } f
 import { formatPaymentMethodsLabel } from "@/lib/provider-preferences";
 import { servicesForProviderHref } from "@/lib/search";
 import { cn } from "@/lib/utils";
-import { blockUnclaimedListing } from "@/lib/unclaimed-listing";
+import { blockUnclaimedListing, isUnclaimedListing } from "@/lib/unclaimed-listing";
 // Premium badge hidden on the customer side (client request) — ranking still applies.
 // import { PremiumBadge } from "@/components/shared/premium-badge";
 import type { Provider, ProviderProject, ServiceCategory } from "@/lib/types";
@@ -188,7 +188,7 @@ export function ProviderProfile({
                     <Rating value={provider.rating} count={provider.reviewCount} size="md" />
                     <CredentialMark licensed={provider.licensed} insured={provider.insured} />
                     {/* Unclaimed listings come from public business data — nobody has verified them. */}
-                    {provider.isUnclaimedScrapedPro ? null : (
+                    {isUnclaimedListing(provider) ? null : (
                       <span className="text-sm text-muted-foreground">
                         Business Verified
                       </span>

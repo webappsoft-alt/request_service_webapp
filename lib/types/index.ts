@@ -632,6 +632,8 @@ export interface Provider {
   /** Fallback badge labels when categoryIds are not in the static catalog (API pros). */
   serviceLabels?: string[];
   serviceArea: string[];
+  /** Covered city / area names (card "Covers Denver, Boulder…"); ZIP-only listings have none. */
+  coverageAreaNames?: string[];
   /** Optional real map pins from API coverage neighborhoods. */
   coveragePoints?: {
     zip: string;

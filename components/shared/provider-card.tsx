@@ -69,19 +69,29 @@ function cardDistanceLabel(provider: Provider, origin?: CardOrigin | null): stri
   return `${miles < 10 ? miles.toFixed(1) : Math.round(miles).toLocaleString("en-US")} mi away`;
 }
 
-/** "Covers Boulder, Louisville +3 more" from coverage areas, else "Covers N ZIP codes"; "" when unknown. */
+/**
+ * "Covers Denver, Boulder, Aurora..." — up to 3 covered city / area names, "..." when there are
+ * more (was "Boulder, Louisville +3 more"); "Covers N ZIP codes" only when the listing has no
+ * names; "" when unknown.
+ */
+/** "mobile, AL" → "Mobile, AL" (first letter of each word; "AL" / "McAllen" stay as they are). */
+function capitalizeWords(text: string) {
+  return text.replace(/(^|[\s,(/-])([a-z])/g, (_, lead: string, letter: string) => lead + letter.toUpperCase());
+}
+
 function coverageSummary(provider: Provider): string {
   const seen = new Set<string>();
   const names: string[] = [];
-  for (const point of provider.coveragePoints ?? []) {
-    const name = point.name?.trim();
-    if (!name || /^\d+$/.test(name) || seen.has(name.toLowerCase())) continue;
+  const add = (value?: string) => {
+    const name = value?.trim();
+    if (!name || /^\d+$/.test(name) || seen.has(name.toLowerCase())) return;
     seen.add(name.toLowerCase());
-    names.push(name);
-  }
+    names.push(capitalizeWords(name));
+  };
+  (provider.coverageAreaNames ?? []).forEach(add);
+  (provider.coveragePoints ?? []).forEach((point) => add(point.name));
   if (names.length) {
-    const rest = names.length - 2;
-    return `Covers ${names.slice(0, 2).join(", ")}${rest > 0 ? ` +${rest} more` : ""}`;
+    return `Covers ${names.slice(0, 3).join(", ")}${names.length > 3 ? "..." : ""}`;
   }
   const zips = provider.serviceArea?.length || 0;
   return zips ? `Covers ${zips} ZIP code${zips === 1 ? "" : "s"}` : "";
@@ -109,7 +119,7 @@ function ProviderCardLocation({
   servesLabel?: string;
   className?: string;
 }) {
-  const label = servesLabel ? `Serves ${servesLabel}` : formatProviderCardLocation(city, state);
+  const label = capitalizeWords(servesLabel ? `Serves ${servesLabel}` : formatProviderCardLocation(city, state));
   return (
     <span
       className={cn(
@@ -424,68 +434,48 @@ export function ProviderCard({
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col gap-3 px-0.5">
-          {showLogo ? (
-            // Logo (or initials) beside the full name; location and category on the line below.
-            <>
-              <div className="flex items-center gap-2.5">
-                <CardLogo provider={provider} />
-                <h3
-                  className="min-h-[2lh] min-w-0 flex-1 content-center text-base leading-snug font-semibold tracking-tight capitalize"
-                  title={provider.companyName}
-                >
-                  <span className="line-clamp-2 wrap-break-word">{provider.companyName}</span>
-                </h3>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="flex items-start justify-between gap-3">
-                <h3
-                  // Two lines reserved so one- and two-line names keep the rows of a grid aligned.
-                  className="min-h-[2lh] min-w-0 text-lg leading-snug font-semibold tracking-tight capitalize"
-                  title={provider.companyName}
-                >
-                  <span className="line-clamp-2 break-words">{provider.companyName}</span>
-                </h3>
-                <span className="max-w-[45%] shrink-0 truncate rounded-full bg-muted px-3 py-1 text-xs font-medium text-foreground/80">
-                  {categoryBadge}
-                </span>
-              </div>
-            </>
-          )}
+          {/*
+            Header: (logo) + name aligned to the top, category chip directly under the name
+            (was: chip pushed to the right edge). Logo, name and chip form one block of the same height.
+          */}
+          <div className={cn("flex items-start", showLogo ? "gap-2.5" : "gap-3")}>
+            {showLogo ? <CardLogo provider={provider} /> : null}
+            {/* Name on one line (full name on hover) so the chip sits right under it with no empty
+                line between (was: 2 lines reserved → a gap under one-line names). */}
+            <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
+              <h3
+                className={cn(
+                  "w-full min-w-0 truncate leading-snug font-semibold tracking-tight capitalize",
+                  showLogo ? "text-base" : "text-lg",
+                )}
+                title={provider.companyName}
+              >
+                {provider.companyName}
+              </h3>
+              <span className="max-w-full truncate rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-foreground/80">
+                {categoryBadge}
+              </span>
+            </div>
+          </div>
 
           {/*
             Metadata group — location, rating, coverage: 22px rows, 6px apart (medium; was 6px gaps
             on 24px rows, then no gap). Title → group and group → buttons: 12px each (gap-3).
           */}
           <div className="flex flex-col gap-1.5">
-          {showLogo ? (
-            <div className="flex h-5.5 items-center justify-between gap-2">
-              <ProviderCardLocation
-                city={provider.city}
-                state={provider.state}
-                servesLabel={servesLabel}
-                className="leading-5"
-              />
-              <span className="max-w-[45%] shrink-0 truncate rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-foreground/80">
-                {categoryBadge}
-              </span>
-            </div>
-          ) : (
-            // Location, with the distance beside it whenever there's an origin point.
-            <div className="flex h-5.5 items-center justify-between gap-2">
-              <ProviderCardLocation
-                city={provider.city}
-                state={provider.state}
-                servesLabel={servesLabel}
-                className="leading-5"
-              />
-              {distancePill}
-            </div>
-          )}
+          {/* Rows flow from the left with one gap (no right-edge push). Row 1: location + distance. */}
+          <div className="flex h-5.5 min-w-0 items-center justify-between gap-2">
+            <ProviderCardLocation
+              city={provider.city}
+              state={provider.state}
+              servesLabel={servesLabel}
+              className="leading-5"
+            />
+            {distancePill}
+          </div>
 
           {/* Rating slot (same place on every card) + Verified. One line, fixed height. */}
-          <div className="flex h-5.5 min-w-0 items-center gap-2 overflow-hidden">
+          <div className="flex h-5.5 min-w-0 items-center justify-between gap-2 overflow-hidden">
             {cardRating ? (
               <span className="inline-flex min-w-0 items-center gap-1 text-sm" title={cardRating.title}>
                 <span className="font-semibold">{cardRating.average.toFixed(1)}</span>
@@ -517,15 +507,12 @@ export function ProviderCard({
           <p
             className={cn(
               "flex h-5.5 min-w-0 items-center gap-1.5 text-sm",
-              coverage ? "text-foreground/80" : "text-muted-foreground",
+              coverage ? "text-foreground" : "text-muted-foreground",
             )}
             title={coverage || undefined}
           >
             <MapPinned className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
             <span className="min-w-0 truncate">{coverage || "Service area on profile"}</span>
-            {/* Logo variant: its location row holds the category chip, so the distance sits here
-                (previous: squeezed into the rating row, wrapping "1,263 mi away" and cutting the rating). */}
-            {showLogo && distancePill ? <span className="ml-auto shrink-0">{distancePill}</span> : null}
           </p>
           </div>
 

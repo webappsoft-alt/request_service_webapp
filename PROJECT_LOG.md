@@ -66,6 +66,21 @@ Modules, layout, notification channels and API conventions: see
 Newest first. Format: **what** — why · files.
 
 ### 2026-12-08
+- **Pro card follow-up: distance and Verified on the right, capitalized places, darker coverage text** (user request).
+  - The location row and the rating row use `justify-between` again: location on the left with the distance pill on the right; rating on the left with Verified on the right.
+  - New `capitalizeWords()` capitalizes the first letter of each word in the location and the covered names ("mobile, AL" → "Mobile, AL"); letters already capitalized stay as they are.
+  - The "Covers …" text is now `text-foreground` (black) instead of 80% opacity.
+  - tsc 0 errors, eslint clean, `next build` passes. File: `components/shared/provider-card.tsx`.
+- **Pro card: header with the category under the name, left-aligned rows, covered city names** (user request and follow-up).
+  - **Header:** the logo and name align to the top, and the category chip sits directly under the name. Previously the chip was pushed to the right edge, or sat in the location row on the logo card.
+    - Follow-up fix: the name is now one line with the full name on hover (was 2 lines reserved), which removes the empty gap above the chip. Logo, name and chip are one block of the same height on every card.
+  - **Rows:** they flow from the left with one gap and nothing is pushed to the right edge.
+    - Location, then the distance pill (both card variants; the distance no longer shows on the coverage row).
+    - Rating or "No reviews yet", then Verified.
+    - Coverage: "Covers Denver, Boulder, Aurora..." with up to 3 names and "..." when there are more. It falls back to "Covers N ZIP codes" only when the listing has no names.
+  - **Area names:** new `Provider.coverageAreaNames`, mapped in `publicProfessionalsSlice`. It is built from coverage cities, named neighborhoods (a ZIP-only title uses its city), operating cities, then known ZIP area names; ZIPs and ids are skipped.
+  - Buttons, the soft border and spacing are unchanged.
+  - tsc 0 errors, eslint clean on the changed files, `next build` passes. Files: `components/shared/provider-card.tsx`, `store/publicProfessionalsSlice.ts`, `lib/types/index.ts`.
 - **Manual estimate: "closest cached size" hint, never auto-applied.** When a material's exact size has no Home Depot price (no match, or the live lookup can't run), the backend's `closest` result shows under the description: "No exact price for this size. Closest cached size: 12 in. x 24 in. porcelain floor tile ($34.27) — not applied." (`data-testid="material-size-hint"`). The Cost and Price fields stay blank for the Pro. The hint clears on the next lookup for that line. Files: `components/portal/use-material-auto-price.ts`, `line-items-editor.tsx`, `lib/api/material-pricing-client.ts`. tsc 0 errors, `next build` passes.
 - **Manual estimate: material price auto-fill when a material description loses focus.**
   - New hook `components/portal/use-material-auto-price.ts` is opt-in through the `materialPricing` prop on `LineItemsEditor` / `SectionedLineItemsEditor`. It is on in the estimate workspace (fills **Cost**, spreadsheet) and the Create Estimate dialog (fills **Price**), and off for jobs, leads and locked views.

@@ -7,6 +7,7 @@ import { extractErrorMessage } from "@/components/api/extractErrorMessage";
 import { getData } from "@/components/api/sliceHttp";
 import { publicApi } from "@/components/api/ApiRoutesFile";
 import { inferStateFromAddress } from "@/lib/format";
+import { getAreaName } from "@/lib/data/service-areas";
 import {
   getServiceCategoryById,
   serviceCategories,
@@ -980,6 +981,21 @@ export function publicProfessionalToProvider(
     ]),
   ];
 
+  // Covered place names for the card ("Covers Denver, Boulder…"): coverage cities, then named
+  // neighborhoods (a ZIP / id title falls back to its city), operating cities, known ZIP names.
+  const areaSeen = new Set<string>();
+  const coverageAreaNames: string[] = [];
+  const addArea = (value: unknown) => {
+    const name = String(value ?? "").trim();
+    if (!name || /^\d{5}(-\d{4})?$/.test(name) || /^[0-9a-f]{24}$/i.test(name) || areaSeen.has(name.toLowerCase())) return;
+    areaSeen.add(name.toLowerCase());
+    coverageAreaNames.push(name);
+  };
+  (professional.coverage?.cities ?? []).forEach((entry) => addArea(entry.city));
+  coverageNeighborhoods.forEach((item) => addArea(/^[\d\s-]+$/.test(item.title || "") || !item.title ? item.city : item.title));
+  (professional.location.operatingCities ?? []).forEach(addArea);
+  serviceArea.forEach((zip) => addArea(getAreaName(zip)));
+
   const gallery = normalizeBusinessGallery(professional.businessGallery);
   const banner = galleryBanner(gallery);
   const galleryFromServices = (professional.activeServices ?? [])
@@ -1014,6 +1030,7 @@ export function publicProfessionalToProvider(
     serviceLabels: serviceLabels.length ? serviceLabels : undefined,
     serviceArea,
     coveragePoints: coveragePoints.length ? coveragePoints : undefined,
+    coverageAreaNames: coverageAreaNames.length ? coverageAreaNames : undefined,
     street: professional.location.address,
     city: professional.location.city,
     state:

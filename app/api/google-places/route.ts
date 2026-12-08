@@ -56,7 +56,8 @@ export async function GET(request: NextRequest) {
 
       const url = new URL("https://maps.googleapis.com/maps/api/place/autocomplete/json");
       url.searchParams.set("input", query);
-      // No `types` filter — matches GOOGLE_AUTOCOMPLETE.md (streets + places, not cities-only).
+      // Addresses + geographic areas only — no businesses / clinics / offices.
+      url.searchParams.set("types", "geocode");
       url.searchParams.set("language", "en");
       url.searchParams.set("key", key);
 
@@ -76,6 +77,8 @@ export async function GET(request: NextRequest) {
           const item = raw as Record<string, unknown>;
           const placeId = typeof item.place_id === "string" ? item.place_id : "";
           if (!placeId) return null;
+          const types = Array.isArray(item.types) ? item.types : [];
+          if (types.includes("establishment") || types.includes("point_of_interest")) return null;
           const structured = (item.structured_formatting || {}) as Record<string, unknown>;
           const description =
             typeof item.description === "string" ? item.description : placeId;

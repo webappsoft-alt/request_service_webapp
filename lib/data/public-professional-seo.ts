@@ -1,3 +1,4 @@
+import { scrubPlaceholderEmails } from "@/lib/placeholder-email";
 import { publicApi } from "@/components/api/ApiRoutesFile";
 
 export type PublicProfessionalSeoData = {
@@ -86,7 +87,7 @@ export async function fetchPublicProfessionalsForSeo(options: {
       next: { revalidate: options.revalidate ?? 900 },
     });
     if (!response.ok) return { items: [], hasNextPage: false };
-    const json = asRecord(await response.json()) ?? {};
+    const json = asRecord(scrubPlaceholderEmails(await response.json())) ?? {};
     const rows = Array.isArray(json.data) ? json.data : [];
     const pagination = asRecord(json.pagination) ?? {};
     return {
@@ -113,7 +114,7 @@ export async function fetchPublicProfessionalForSeo(
       next: { revalidate: 300 },
     });
     if (!response.ok) return null;
-    const json: unknown = await response.json();
+    const json: unknown = scrubPlaceholderEmails(await response.json());
     const root = asRecord(json) ?? {};
     if (root.data != null && !Array.isArray(root.data)) {
       return parseSeoEntity(root.data);

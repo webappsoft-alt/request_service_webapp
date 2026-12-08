@@ -69,11 +69,12 @@ type Prediction = {
 
 type GoogleAutocompleteService = {
   getPlacePredictions: (
-    request: { input: string },
+    request: { input: string; types?: string[] },
     callback: (
       predictions: Array<{
         description?: string;
         place_id?: string;
+        types?: string[];
         structured_formatting?: {
           main_text?: string;
           secondary_text?: string;
@@ -137,6 +138,11 @@ async function isGeolocationDenied(): Promise<boolean> {
     // Some browsers (older Safari) don't support querying geolocation; fall through.
     return false;
   }
+}
+
+/** Belt-and-braces: drop any business / point-of-interest prediction Google still returns. */
+function isBusinessPrediction(types?: string[]): boolean {
+  return Boolean(types?.some((type) => type === "establishment" || type === "point_of_interest"));
 }
 
 function streetDisplayFromParsed(parsed: PlaceAddress): string {
@@ -419,7 +425,12 @@ export function GoogleAddressAutocomplete({
 
     setLoadingSuggestions(true);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const request: any = { input: trimmed };
+    const request: any = {
+      input: trimmed,
+      // Never suggest businesses / clinics / offices. City & ZIP search fields get regions only
+      // (cities, ZIPs, states, neighborhoods); street-address fields get addresses only.
+      types: preferCityRef.current || preferCityZipRef.current ? ["(regions)"] : ["geocode"],
+    };
     if (sessionTokenRef.current) {
       request.sessionToken = sessionTokenRef.current;
     }
@@ -434,6 +445,7 @@ export function GoogleAddressAutocomplete({
       }
 
       const next = predictions
+        .filter((item) => !isBusinessPrediction(item.types))
         .map((item) => ({
           placeId: String(item.place_id || "").trim(),
           description: String(item.description || "").trim(),

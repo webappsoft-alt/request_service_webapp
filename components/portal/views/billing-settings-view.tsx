@@ -493,7 +493,7 @@ export function SettingsView() {
               className="cursor-not-allowed bg-muted/60 text-muted-foreground"
             />
             <p className="text-xs text-muted-foreground">
-              Email can’t be changed from settings.
+              Change your work email on Edit business profile (Account step).
             </p>
           </Field>
 

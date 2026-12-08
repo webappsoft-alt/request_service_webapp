@@ -1,5 +1,6 @@
 "use client";
 
+import { scrubPlaceholderEmails } from "@/lib/placeholder-email";
 import axios, {
   type AxiosError,
   type AxiosInstance,
@@ -590,7 +591,11 @@ function createApiClient(): AxiosInstance {
   });
 
   instance.interceptors.response.use(
-    (response: AxiosResponse) => response,
+    (response: AxiosResponse) => {
+      // Unclaimed listings carry a synthetic `…@unclaimed-listing.invalid` e-mail: never show it.
+      scrubPlaceholderEmails(response.data);
+      return response;
+    },
     (error: AxiosError) => Promise.reject(error),
   );
 

@@ -1,3 +1,4 @@
+import { displayEmail } from "@/lib/placeholder-email";
 import { siteConfig, absoluteUrl } from "@/lib/site";
 import { publicPaths } from "@/lib/public-paths";
 import type { PublicProfessionalSeoData } from "@/lib/data/public-professional-seo";
@@ -116,7 +117,7 @@ export function providerJsonLd(provider: Provider, categories: ServiceCategory[]
     name: provider.companyName,
     description: provider.description,
     telephone: provider.phone,
-    email: provider.email,
+    email: displayEmail(provider.email) || undefined,
     url: absoluteUrl(publicPaths.professional(provider.slug)),
     address: {
       "@type": "PostalAddress",

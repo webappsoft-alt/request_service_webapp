@@ -1,3 +1,4 @@
+import { scrubPlaceholderEmails } from "@/lib/placeholder-email";
 import { publicApi } from "@/components/api/ApiRoutesFile";
 import { absoluteUrl } from "@/lib/site";
 
@@ -99,7 +100,7 @@ export async function fetchPublicFixedServiceForSeo(
       next: { revalidate: 300 },
     });
     if (!response.ok) return null;
-    const json: unknown = await response.json();
+    const json: unknown = scrubPlaceholderEmails(await response.json());
     const root = asRecord(json) ?? {};
     if (root.data != null && !Array.isArray(root.data)) {
       return parseSeoEntity(root.data);

@@ -66,6 +66,18 @@ Modules, layout, notification channels and API conventions: see
 Newest first. Format: **what** — why · files.
 
 ### 2026-12-08
+- **Admin editor: Work email always editable, unclaimed listings included** (user request). Removed the "No email yet" / "Set when the business owner claims this listing" state; placeholder `name@company.com`. Backend: see backend log. Files: admin/src/pages/company-profile-edit.jsx.
+- **Location search: no businesses; fake unclaimed emails hidden; Pro profile fields optional and email editable; admin placeholders and pointer cursor** (user request).
+  - Autocomplete (`components/shared/google-address-autocomplete.tsx`): City/ZIP search fields (`preferCityDisplay` / `preferCityZipDisplay`) ask Google for `(regions)` only (cities, ZIPs, states, areas). Street-address fields ask for `geocode` (addresses only). Any `establishment` / `point_of_interest` prediction is also dropped. The server proxy `app/api/google-places/route.ts` uses `types=geocode` with the same filter.
+  - Placeholder emails: new `lib/placeholder-email.ts` (`isPlaceholderEmail`, `displayEmail`, `scrubPlaceholderEmails`). Every axios response (`components/api/apiFuntions.ts`) and the server fetchers (`lib/data/public-professional-seo.ts`, `claim-businesses.ts`, `public-fixed-service-seo.ts`) blank any `…@unclaimed-listing.invalid` value, so it never renders. JSON-LD omits it (`lib/json-ld.ts`).
+  - Pro editor (`components/portal/views/profile-view.tsx`):
+    - Name, company and gallery are no longer required on Next, Update or Submit. A blank company name keeps the saved one.
+    - Work email is editable (with a placeholder) and saves through PUT /provider/profile, which also changes the sign-in email. A typed email must be valid.
+    - `billing-settings-view.tsx` hint now points to where the email can be changed.
+  - Admin (in `admin/`; no separate admin log):
+    - The same email scrub runs in `store/api/baseQueryWithReauth.js` and `api/apiFunctions.js` (`lib/placeholder-email.js`). The autocomplete uses `geocode` and drops businesses.
+    - `pages/company-profile-edit.jsx`: placeholders on all inputs; no required-field gates; Work email is editable and sent to PUT /admin/companies/:id/account. It is disabled with "No email yet" for unclaimed listings.
+    - `index.css`: global `cursor: pointer` for buttons, links and other clickable controls (Tailwind v4 had dropped it); disabled controls get `not-allowed`.
 - **Pro card follow-up: distance and Verified on the right, capitalized places, darker coverage text** (user request).
   - The location row and the rating row use `justify-between` again: location on the left with the distance pill on the right; rating on the left with Verified on the right.
   - New `capitalizeWords()` capitalizes the first letter of each word in the location and the covered names ("mobile, AL" → "Mobile, AL"); letters already capitalized stay as they are.

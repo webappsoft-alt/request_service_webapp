@@ -52,7 +52,6 @@ import {
 import { isPhoneChanged } from "@/lib/auth/phone-verification";
 import { PhoneVerificationDialog } from "@/components/portal/phone-verification-dialog";
 import {
-  galleryIsReady,
   normalizeBusinessGallery,
   type BusinessGalleryImage,
 } from "@/lib/business-gallery";
@@ -431,19 +430,12 @@ export function ProfileView() {
     }
   }
 
-  async function saveProfile(
-    isUpdate = false,
-  ): Promise<{ provider: AuthProviderRecord; user: AuthUser } | false> {
+  async function saveProfile(): Promise<{ provider: AuthProviderRecord; user: AuthUser } | false> {
     const nextFirst = firstName.trim();
     const nextLast = lastName.trim();
-    if (!isUpdate && (!nextFirst || !nextLast)) {
-      toast.error("First and last name are required.");
+    const nextEmail = email.trim().toLowerCase();
+    if (!validateStep("account")) {
       goTo("account");
-      return false;
-    }
-    if (!isUpdate && !companyName.trim()) {
-      toast.error("Company name is required.");
-      goTo("business");
       return false;
     }
 
@@ -453,10 +445,11 @@ export function ProfileView() {
 
     // Backend expects flat service/coverage fields (not nested services/coverage objects).
     const providerPayload: Record<string, unknown> = {
-      companyName: companyName.trim(),
+      companyName: companyName.trim() || undefined,
       description: description.trim() || undefined,
       phone: nextPhone || undefined,
-      email: email.trim() || undefined,
+      // Changes the sign-in email too (backend validates + checks it is free); blank keeps it.
+      email: nextEmail || undefined,
       website: website.trim() || undefined,
       contactRole: normalizeProviderContactRole(contactRole) || undefined,
       ...(location ? { location } : {}),
@@ -498,6 +491,7 @@ export function ProfileView() {
         lastName: nextLast,
         phone: nextPhone || user?.phone,
         avatarUrl: avatarUrl || user?.avatarUrl,
+        ...(nextEmail ? { email: nextEmail } : {}),
       };
 
       if (accountChanged) {
@@ -528,10 +522,10 @@ export function ProfileView() {
       const fromApi = asAuthProvider(providerRes);
       const nextProvider = {
         ...(authProvider || {}),
-        companyName: companyName.trim(),
+        companyName: companyName.trim() || authProvider?.companyName,
         description: description.trim(),
         phone: nextPhone,
-        email: email.trim(),
+        email: nextEmail || authProvider?.email,
         website: website.trim(),
         contactRole: normalizeProviderContactRole(contactRole),
         location: location || authProvider?.location,
@@ -668,7 +662,7 @@ export function ProfileView() {
     if (!(await confirmPhoneChange())) return;
     setIsUpdating(true);
     try {
-      const saved = await saveProfile(true);
+      const saved = await saveProfile();
       if (!saved) return;
 
       const hoursOk = await persistOfficeHours(saved.provider, saved.user);
@@ -682,12 +676,8 @@ export function ProfileView() {
   }
 
   async function onFinalSubmit() {
-    if (!validateStep("account") || !validateStep("business")) return;
-    if (!galleryIsReady(gallery)) {
-      toast.error(
-        "Add 3–7 gallery photos and choose a main banner on the Profile step.",
-      );
-      goTo("profile");
+    if (!validateStep("account")) {
+      goTo("account");
       return;
     }
     if (!(await confirmPhoneChange())) return;
@@ -720,17 +710,11 @@ export function ProfileView() {
     goTo(STEPS[stepIndex - 1]);
   }
 
+  /** Every field is optional; only a typed email has to look like an email. */
   function validateStep(current: Step): boolean {
-    if (current === "account" && (!firstName.trim() || !lastName.trim())) {
-      toast.error("First and last name are required.");
-      return false;
-    }
-    if (current === "business" && !companyName.trim()) {
-      toast.error("Company name is required.");
-      return false;
-    }
-    if (current === "profile" && !galleryIsReady(gallery)) {
-      toast.error("Add at least 3 gallery photos and choose a main banner.");
+    const typedEmail = email.trim();
+    if (current === "account" && typedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(typedEmail)) {
+      toast.error("Enter a valid email address.");
       return false;
     }
     return true;
@@ -765,7 +749,7 @@ export function ProfileView() {
     >
       <div className="flex w-full flex-col gap-5">
         {/* Every step is a tab: jump straight to Hours / Services… All changes stay on the page;
-            Update and Submit still validate the required fields (name, company, gallery). */}
+            Every field is optional; only a typed email has to be a valid address. */}
         <div className="flex flex-col gap-3">
           <nav aria-label="Profile steps">
             <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
@@ -930,7 +914,7 @@ export function ProfileView() {
                     id="owner-first"
                     value={firstName}
                     onChange={(event) => setFirstName(event.target.value)}
-                    required
+                    placeholder="Optional — your first name"
                   />
                 </Field>
                 <Field>
@@ -939,7 +923,7 @@ export function ProfileView() {
                     id="owner-last"
                     value={lastName}
                     onChange={(event) => setLastName(event.target.value)}
-                    required
+                    placeholder="Optional — your last name"
                   />
                 </Field>
               </div>
@@ -976,10 +960,14 @@ export function ProfileView() {
                   <Input
                     id="email"
                     type="email"
+                    autoComplete="email"
                     value={email}
-                    disabled
-                    readOnly
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder="name@company.com"
                   />
+                  <FieldDescription>
+                    You sign in with this email. Changes save with Update / Submit.
+                  </FieldDescription>
                 </Field>
               </div>
             </FieldGroup>
@@ -1000,7 +988,7 @@ export function ProfileView() {
                     id="company"
                     value={companyName}
                     onChange={(event) => setCompanyName(event.target.value)}
-                    required
+                    placeholder="Business name shown on your listing"
                   />
                 </Field>
                 <AddressFields

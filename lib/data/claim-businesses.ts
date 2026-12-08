@@ -1,3 +1,4 @@
+import { scrubPlaceholderEmails } from "@/lib/placeholder-email";
 import { publicApi } from "@/components/api/ApiRoutesFile";
 
 /**
@@ -75,7 +76,7 @@ export async function fetchClaimBusinesses(query: {
       cache: "no-store",
     });
     if (!response.ok) return EMPTY_PAGE;
-    const json = (await response.json()) as { data?: ClaimBusiness[]; pagination?: ClaimBusinessPage["pagination"] };
+    const json = (scrubPlaceholderEmails(await response.json())) as { data?: ClaimBusiness[]; pagination?: ClaimBusinessPage["pagination"] };
     return { items: Array.isArray(json.data) ? json.data : [], pagination: json.pagination ?? EMPTY_PAGE.pagination };
   } catch {
     return EMPTY_PAGE;
@@ -93,7 +94,7 @@ export async function fetchClaimBusiness(slug: string): Promise<ClaimBusiness | 
       cache: "no-store",
     });
     if (!response.ok) return null;
-    const json = (await response.json()) as { data?: ClaimBusiness };
+    const json = (scrubPlaceholderEmails(await response.json())) as { data?: ClaimBusiness };
     return json.data ?? null;
   } catch {
     return null;

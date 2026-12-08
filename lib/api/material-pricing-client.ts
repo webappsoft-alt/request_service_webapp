@@ -12,6 +12,11 @@ export type MaterialCostLineResult = {
   status: "priced" | "not_found" | "skipped" | "pending" | "error" | "unavailable";
   reason?: string;
   cached?: boolean;
+  /**
+   * No exact size priced: the same material in another size the DB already has — a hint for the
+   * Pro only, never applied to the line (a 24x24 price must not land on a 12x12 line).
+   */
+  closest?: { query: string; title: string; unitCost: number; dimensions?: number[][]; zipCode?: string };
   match?: {
     title: string;
     brand: string;

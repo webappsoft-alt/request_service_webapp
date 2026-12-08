@@ -66,6 +66,18 @@ Modules, layout, notification channels and API conventions: see
 Newest first. Format: **what** — why · files.
 
 ### 2026-12-08
+- **Manual estimate: "closest cached size" hint, never auto-applied.** When a material's exact size has no Home Depot price (no match, or the live lookup can't run), the backend's `closest` result shows under the description: "No exact price for this size. Closest cached size: 12 in. x 24 in. porcelain floor tile ($34.27) — not applied." (`data-testid="material-size-hint"`). The Cost and Price fields stay blank for the Pro. The hint clears on the next lookup for that line. Files: `components/portal/use-material-auto-price.ts`, `line-items-editor.tsx`, `lib/api/material-pricing-client.ts`. tsc 0 errors, `next build` passes.
+- **Manual estimate: material price auto-fill when a material description loses focus.**
+  - New hook `components/portal/use-material-auto-price.ts` is opt-in through the `materialPricing` prop on `LineItemsEditor` / `SectionedLineItemsEditor`. It is on in the estimate workspace (fills **Cost**, spreadsheet) and the Create Estimate dialog (fills **Price**), and off for jobs, leads and locked views.
+  - On blur it calls the existing DB-first `lookup-lines` (job-site ZIP, customer address, trade) for that one line. When the line has no price, or a price this hook filled, the price follows the cost at 0% profit; a price the Pro typed is kept and the profit % follows.
+  - It is fast and safe:
+    - descriptions are normalized, and unchanged, already-priced or in-flight ones are skipped;
+    - it never fetches over a cost the Pro typed;
+    - each line has a request token, so only the latest answer applies;
+    - the answer is dropped if the description changed, the line was removed or a cost was typed meanwhile;
+    - "no match" clears only a Home Depot cost left from the previous description.
+  - A spinner shows on the Cost or Price field while the lookup runs (`data-testid="material-price-spinner"`, `aria-busy`).
+  - Files: `components/portal/use-material-auto-price.ts` (new), `line-items-editor.tsx`, `estimate-v2/sectioned-line-items-editor.tsx`, `estimate-v2/new-estimate-workspace-view.tsx`, `create-work-dialogs.tsx`. tsc 0 errors; eslint shows no new findings.
 - **Fix: landing (logo) Pro card squeezed its rating row.** "No reviews yet" was cut to "reviews" and the distance pill wrapped ("1,263 mi / away"), because the logo variant put the distance in the rating row beside Verified.
   - Now that variant shows the distance at the right of the coverage row.
   - The distance pill, "No reviews yet" and the Verified badge are `whitespace-nowrap` + `shrink-0`, so they never wrap or get crushed; the coverage text truncates instead.

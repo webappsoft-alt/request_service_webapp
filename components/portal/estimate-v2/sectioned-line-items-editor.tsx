@@ -13,6 +13,7 @@ import {
   renameSection,
 } from "@/components/portal/estimate-v2/line-sections";
 import { type JobCostKind, type JobCostLine } from "@/components/portal/use-job-costing";
+import type { MaterialPricingContext } from "@/lib/api/material-pricing-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
@@ -31,6 +32,7 @@ export function SectionedLineItemsEditor({
   sectionActions,
   soft = false,
   spreadsheet = false,
+  materialPricing,
 }: {
   lines: JobCostLine[];
   /** Shadowed cards with light dividers instead of the dark section borders. */
@@ -43,6 +45,8 @@ export function SectionedLineItemsEditor({
   showPricing?: boolean;
   /** Estimate spreadsheet: Cost / Profit % columns and the Optional toggle. */
   spreadsheet?: boolean;
+  /** Manual estimate builder: auto-fetch a material's price when its description loses focus. */
+  materialPricing?: MaterialPricingContext | null;
 }) {
   const groups = useMemo(() => groupLinesBySection(lines), [lines]);
   const [draftSection, setDraftSection] = useState("");
@@ -291,6 +295,7 @@ export function SectionedLineItemsEditor({
               locked={locked}
               showPricing={showPricing}
               spreadsheet={spreadsheet}
+              materialPricing={materialPricing}
               className={cn(
                 "rounded-none border-0",
                 soft &&

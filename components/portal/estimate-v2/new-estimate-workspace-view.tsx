@@ -3238,6 +3238,14 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
                       locked={estimateLocked}
                       soft
                       spreadsheet
+                      materialPricing={
+                        !estimateLocked && opportunity
+                          ? materialPricingContextOf(opportunity, {
+                              categoryKey: templateMemory.applied?.categoryKey || templateCategory?.categoryKey,
+                              subcategoryName: templateMemory.applied?.subcategoryName,
+                            })
+                          : null
+                      }
                       sectionActions={(section) =>
                         estimate?.id ? (
                           <SectionStageButton

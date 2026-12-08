@@ -16,6 +16,8 @@ import {
   type JobCostLine,
 } from "@/components/portal/use-job-costing";
 import { MANUAL_COST_SOURCE, priceFromCost, profitFromPrice } from "@/lib/estimate-line-extras";
+import type { MaterialPricingContext } from "@/lib/api/material-pricing-client";
+import { useMaterialAutoPrice, type SizeHint } from "@/components/portal/use-material-auto-price";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -83,6 +85,11 @@ export type LineItemsEditorProps = {
    * toggle (optional add-ons / alternatives stay out of the total). Jobs and invoices leave it off.
    */
   spreadsheet?: boolean;
+  /**
+   * Manual estimate builder (opt-in): leaving a material description looks its price up (database
+   * first, Home Depot on a miss) and fills Cost (spreadsheet) / Price — the Pro can still override.
+   */
+  materialPricing?: MaterialPricingContext | null;
   className?: string;
 };
 
@@ -119,9 +126,16 @@ export function LineItemsEditor({
   wideDescription = true,
   showPricing = true,
   spreadsheet = false,
+  materialPricing,
   className,
 }: LineItemsEditorProps) {
   const sheet = spreadsheet && showPricing;
+  const autoPrice = useMaterialAutoPrice({
+    context: !locked && showPricing ? materialPricing : null,
+    lines,
+    onChange,
+    spreadsheet: sheet,
+  });
   function patch(id: string, next: Partial<JobCostLine>) {
     if (locked) return;
     onChange(
@@ -258,6 +272,9 @@ export function LineItemsEditor({
                 showPricing={showPricing}
                 spreadsheet={sheet}
                 canRemove={!locked && lines.length > minLines}
+                pricing={autoPrice.pricingIds.has(line.id)}
+                sizeHint={autoPrice.hints.get(line.id) ?? null}
+                onDescriptionBlur={materialPricing ? () => void autoPrice.onDescriptionBlur(line.id) : undefined}
                 onChange={patch}
                 onRemove={() => remove(line.id)}
               />
@@ -284,6 +301,9 @@ function LineItemRow({
   showPricing,
   spreadsheet,
   canRemove,
+  pricing = false,
+  sizeHint = null,
+  onDescriptionBlur,
   onChange,
   onRemove,
 }: {
@@ -295,6 +315,11 @@ function LineItemRow({
   showPricing: boolean;
   spreadsheet: boolean;
   canRemove: boolean;
+  /** A price lookup for this line is in flight (spinner on Cost / Price). */
+  pricing?: boolean;
+  /** No exact size priced: the closest cached size (shown under the description, never applied). */
+  sizeHint?: SizeHint | null;
+  onDescriptionBlur?: () => void;
   onChange: (id: string, patch: Partial<JobCostLine>) => void;
   onRemove: () => void;
 }) {
@@ -359,6 +384,13 @@ function LineItemRow({
     }
   }
   const fromHomeDepot = hasCost && line.costSource === "homedepot";
+  const pricingSpinner = pricing ? (
+    <Loader2
+      className="pointer-events-none absolute top-1/2 right-1 size-3.5 -translate-y-1/2 animate-spin text-primary"
+      aria-label="Checking material price"
+      data-testid="material-price-spinner"
+    />
+  ) : null;
   const homeDepotTitle = fromHomeDepot
     ? [
         "Home Depot cost",
@@ -419,6 +451,7 @@ function LineItemRow({
               placeholder={placeholderForKind(line.kind)}
               value={line.description}
               onChange={(event) => onChange(line.id, { description: event.target.value })}
+              onBlur={onDescriptionBlur}
               className={cn(
                 softField,
                 "w-full min-w-0 text-sm",
@@ -459,6 +492,15 @@ function LineItemRow({
               </div>
             ) : null}
           </div>
+          {sizeHint && line.kind === "materials" ? (
+            <p
+              className="text-[11px] leading-snug text-amber-800 dark:text-amber-300"
+              title={sizeHint.title || undefined}
+              data-testid="material-size-hint"
+            >
+              No exact price for this size. Closest cached size: {sizeHint.query} ({formatMoney(sizeHint.unitCost)}) — not applied.
+            </p>
+          ) : null}
           {spreadsheet && line.optional ? (
             <Input
               aria-label="Option for"
@@ -637,7 +679,7 @@ function LineItemRow({
               </span>
               <Input
                 aria-label="Unit cost"
-                className={cn(softField, numberField, "w-full pl-4 pr-0.5 text-center tabular-nums", compact && "text-xs")}
+                className={cn(softField, numberField, "w-full pl-4 pr-0.5 text-center tabular-nums", compact && "text-xs", pricing && "pr-5")}
                 disabled={locked}
                 inputMode="decimal"
                 min={0}
@@ -646,7 +688,9 @@ function LineItemRow({
                 type="number"
                 value={hasCost ? Number(line.unitCost) : ""}
                 onChange={(event) => setCost(event.target.value)}
+                aria-busy={pricing || undefined}
               />
+              {pricingSpinner}
             </div>
             {fromHomeDepot ? (
               <span
@@ -698,6 +742,7 @@ function LineItemRow({
               numberField,
               "w-full pl-4 pr-0.5 text-center tabular-nums",
               compact && "text-xs",
+              !spreadsheet && pricing && "pr-5",
             )}
             disabled={locked}
             inputMode="decimal"
@@ -715,7 +760,9 @@ function LineItemRow({
               const next = Number(raw);
               setPrice(Number.isFinite(next) ? next : 0);
             }}
+            aria-busy={(!spreadsheet && pricing) || undefined}
           />
+          {spreadsheet ? null : pricingSpinner}
         </div>
       </TableCell>
       <TableCell

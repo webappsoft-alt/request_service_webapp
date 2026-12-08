@@ -94,6 +94,7 @@ import {
 import { extractErrorMessage } from "@/components/api/extractErrorMessage";
 import type { Estimate, Job, JobStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import type { MaterialPricingContext } from "@/lib/api/material-pricing-client";
 
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { selectAuth, selectAuthUser } from "@/store/authSlice";
@@ -266,6 +267,18 @@ export function CreateEstimateDialog({
   // Opened from customer detail / edit → always bind to that customer id.
   const boundCustomerId = (customerId || estimate?.customerId || "").trim();
   const lockedCustomer = Boolean(boundCustomerId);
+  // Material price auto-fill (signed-in Pro only): job-site ZIP, else the customer's address on the server.
+  const pricingCustomerId = (boundCustomerId || selectedCustomer || "").trim();
+  const estimatePricingContext = useMemo<MaterialPricingContext | null>(
+    () =>
+      useApi
+        ? {
+            jobSiteZip: String(zip || "").trim().slice(0, 10),
+            ...(/^[a-f0-9]{24}$/i.test(pricingCustomerId) ? { customerId: pricingCustomerId } : {}),
+          }
+        : null,
+    [useApi, zip, pricingCustomerId],
+  );
 
   const technicianFilter = useMemo(() => ({ role: "technician" }), []);
   const customerPaging = usePaginatedCrmOptions(
@@ -1210,7 +1223,7 @@ export function CreateEstimateDialog({
                     Skip &amp; create estimate
                   </Button>
                 </div>
-              <LineEditor lines={lines} onChange={setLines} />
+              <LineEditor lines={lines} onChange={setLines} materialPricing={estimatePricingContext} />
             </div>
           ) : null}
           </div>
@@ -2116,9 +2129,12 @@ export function CreateJobDialog({
 function LineEditor({
   lines,
   onChange,
+  materialPricing,
 }: {
   lines: JobCostLine[];
   onChange: (lines: JobCostLine[]) => void;
+  /** Estimates only: fill a material's price when its description loses focus. */
+  materialPricing?: MaterialPricingContext | null;
 }) {
   return (
     <div className="space-y-3">
@@ -2132,6 +2148,7 @@ function LineEditor({
         onChange={onChange}
         allowMaterialImages
         wideDescription
+        materialPricing={materialPricing}
       />
     </div>
   );

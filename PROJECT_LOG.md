@@ -66,6 +66,17 @@ Modules, layout, notification channels and API conventions: see
 Newest first. Format: **what** — why · files.
 
 ### 2026-12-08
+- **Fix: landing (logo) Pro card squeezed its rating row.** "No reviews yet" was cut to "reviews" and the distance pill wrapped ("1,263 mi / away"), because the logo variant put the distance in the rating row beside Verified.
+  - Now that variant shows the distance at the right of the coverage row.
+  - The distance pill, "No reviews yet" and the Verified badge are `whitespace-nowrap` + `shrink-0`, so they never wrap or get crushed; the coverage text truncates instead.
+  - tsc, eslint and `next build` pass. File: `components/shared/provider-card.tsx`.
+- **Location input: × clear button (shared), immediate reset on Find a Professional.** Client request: clearing needed deleting the text and clicking outside.
+  - `GoogleAddressAutocomplete` (shared by the landing search bar, Find a Professional and the portal address fields) shows a small × whenever the field has a value; it sits left of the crosshair, or at the edge when that is hidden.
+  - The × is `type="button"` (never submits), and its pointer-down is kept from the input, so the suggestion menu, the blur timer and the GPS button aren't triggered.
+  - It clears the text and the suggestions, calls `onChange("")` (both search bars already clear the Redux location on an empty value), then the new optional `onClear`, and refocuses the field.
+  - Find a Professional `onClear`: clears the location (text, coordinates, city / state / ZIP), so the list refetches page 1 with no location filter at once. It also removes the location from the URL (`router.replace`, keeping service / job), so a refresh doesn't bring it back, and refits the map.
+  - Landing search: the × clears the selected location, ready for a new one or a Search with no location.
+  - tsc, eslint (no new findings) and `next build` pass. Files: `components/shared/google-address-autocomplete.tsx`, `components/marketplace/category-explorer.tsx`.
 - **Find a Professional: softer page borders; Pro card medium spacing.** Client feedback: the dividers were too dark and the card too cramped.
   - Borders: the lines under the filter bar and the results header, the filter footer and the map divider use `border-border-soft` (#e2e8f0, as on the Pro estimate views) instead of the default `--border` (#969fab).
   - Card: title → metadata group and metadata group → buttons are 12px each (`gap-3`); the location / rating / coverage rows are 6px apart (`gap-1.5`, a medium step between the earlier 24px+6px rows and the 0px gap). Verified badge, distance pill, coverage text and card border are unchanged.

@@ -19,7 +19,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { createPortal } from "react-dom";
-import { Loader2, LocateFixed, MapPin } from "lucide-react";
+import { Loader2, LocateFixed, MapPin, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -115,6 +115,11 @@ export type GoogleAddressAutocompleteProps = {
   preferCityZipDisplay?: boolean;
   /** Hide the "use current location" crosshair (e.g. inside the blocked-location dialog). */
   hideLocateButton?: boolean;
+  /**
+   * After the × clear button empties the field (it always calls onChange("") first): e.g. drop the
+   * location from the URL. The × shows whenever the field has a value.
+   */
+  onClear?: () => void;
   "aria-invalid"?: boolean;
 };
 
@@ -163,6 +168,7 @@ export function GoogleAddressAutocomplete({
   preferCityDisplay = false,
   preferCityZipDisplay = false,
   hideLocateButton = false,
+  onClear,
   "aria-invalid": ariaInvalid,
 }: GoogleAddressAutocompleteProps) {
   const listboxId = useId();
@@ -451,6 +457,19 @@ export function GoogleAddressAutocomplete({
     predictionsTimerRef.current = setTimeout(() => {
       fetchSuggestions(next);
     }, 220);
+  }
+
+  /** × button: empty the field and the suggestions at once (no blur / outside click needed). */
+  function clearValue() {
+    if (predictionsTimerRef.current) clearTimeout(predictionsTimerRef.current);
+    if (blurCloseTimerRef.current) clearTimeout(blurCloseTimerRef.current);
+    setSuggestions([]);
+    setOpen(false);
+    setActiveIndex(-1);
+    setError(null);
+    onChange("");
+    onClear?.();
+    inputRef.current?.focus();
   }
 
   async function selectPrediction(prediction: Prediction) {
@@ -768,8 +787,33 @@ export function GoogleAddressAutocomplete({
           aria-controls={listboxId}
           aria-expanded={open}
           role="combobox"
-          className={cn("pr-10 pl-8", inputClassName)}
+          className={cn(value && !disabled ? (hideLocateButton ? "pr-10" : "pr-16") : "pr-10", "pl-8", inputClassName)}
         />
+        {value && !disabled && !locating && !selecting ? (
+          // Clear (×): type="button" (never submits the form); pointer-down is kept from the input so
+          // its blur timer / suggestion menu and the crosshair beside it are not triggered.
+          <button
+            type="button"
+            className={cn(
+              "absolute top-1/2 inline-flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+              hideLocateButton ? "right-2" : "right-9",
+            )}
+            title="Clear"
+            aria-label="Clear location"
+            onPointerDown={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+            }}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              clearValue();
+            }}
+          >
+            <X className="size-3.5" aria-hidden="true" />
+          </button>
+        ) : null}
         {locating || selecting ? (
           <Loader2
             className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 animate-spin text-muted-foreground"

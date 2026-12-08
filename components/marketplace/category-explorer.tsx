@@ -808,6 +808,20 @@ export function CategoryExplorer({
                   setLocationDraft(value);
                 }}
                 onSelect={applyLivePlace}
+                onClear={() => {
+                  // × : results reload without a location (page 1) right away; drop the location
+                  // from the URL too so a refresh doesn't bring it back, and refit the map.
+                  setLocationDraft(null);
+                  dispatch(clearLocation());
+                  setFitToken((token) => token + 1);
+                  if (marketplace) {
+                    const params = new URLSearchParams();
+                    if (serviceSlug !== "all") params.set("service", serviceSlug);
+                    if (serviceSlug !== "all" && subService) params.set("job", subService);
+                    const query = params.toString();
+                    router.replace(query ? `/find-a-professional?${query}` : "/find-a-professional");
+                  }
+                }}
                 placeholder="City, state, or ZIP Code"
                 autoComplete="off"
                 preferCityDisplay

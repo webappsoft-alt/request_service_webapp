@@ -388,7 +388,7 @@ export function ProviderCard({
         : null;
     const coverage = coverageSummary(provider);
     const distancePill = distanceLabel ? (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-foreground/80">
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium whitespace-nowrap text-foreground/80">
         <Navigation className="size-3" aria-hidden="true" />
         {distanceLabel}
       </span>
@@ -497,21 +497,20 @@ export function ProviderCard({
                 ) : null}
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 text-sm text-muted-foreground">
+              <span className="inline-flex shrink-0 items-center gap-1 text-sm whitespace-nowrap text-muted-foreground">
                 <Star className="size-3.5 shrink-0 text-muted-foreground/50" aria-hidden="true" />
                 No reviews yet
               </span>
             )}
             {verified ? (
               <span
-                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400"
+                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400"
                 title={credentialLabel(provider.licensed, provider.insured)}
               >
                 <ShieldCheck className="size-3.5" aria-hidden="true" />
                 Verified
               </span>
             ) : null}
-            {showLogo && distancePill ? <span className="ml-auto">{distancePill}</span> : null}
           </div>
 
           {/* Coverage — same row on every card; muted note when the Pro has none on record. */}
@@ -523,7 +522,10 @@ export function ProviderCard({
             title={coverage || undefined}
           >
             <MapPinned className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <span className="truncate">{coverage || "Service area on profile"}</span>
+            <span className="min-w-0 truncate">{coverage || "Service area on profile"}</span>
+            {/* Logo variant: its location row holds the category chip, so the distance sits here
+                (previous: squeezed into the rating row, wrapping "1,263 mi away" and cutting the rating). */}
+            {showLogo && distancePill ? <span className="ml-auto shrink-0">{distancePill}</span> : null}
           </p>
           </div>
 

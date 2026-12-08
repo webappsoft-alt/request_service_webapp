@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { Search, X } from "lucide-react";
+import { LayoutGrid, Map as MapIcon, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -20,6 +20,7 @@ import {
   ProviderCardSkeleton,
 } from "@/components/shared/loading-skeletons";
 import { ProviderCard } from "@/components/shared/provider-card";
+import { useDistanceOrigin } from "@/lib/use-distance-origin";
 import {
   GoogleAddressAutocomplete,
   type PlaceAddress,
@@ -215,8 +216,17 @@ export function CategoryExplorer({
     if (!city.trim() && !zip.trim()) return null;
     return { lat: latitude, lng: longitude };
   }, [customerLocation, useLive]);
+  // State-only search ("Colorado"): the map fits that state's Pros.
+  const mapFocusState =
+    useLive && !cardOrigin && !customerLocation.city.trim() && !customerLocation.zip.trim()
+      ? customerLocation.state.trim()
+      : "";
   // Infinite scroll: bottom sentinel loads the next page (previous: a "See more" button).
   const loadMoreRef = useRef<HTMLLIElement>(null);
+  // Show / hide map: hidden = full-width list (up to 4 columns).
+  const [showMap, setShowMap] = useState(true);
+  // Cards in view in the list after the user scrolls it (the map eases to them).
+  const [scrollFocusIds, setScrollFocusIds] = useState<string[]>([]);
 
   const filterParentPaging = usePaginatedCategoryOptions("parents", useLive);
   const filterSubPaging = usePaginatedCategoryOptions(
@@ -307,6 +317,47 @@ export function CategoryExplorer({
     });
     return next;
   }, [address, licensedOnly, minRating, scopedProviders, sort, useLive]);
+
+  // Cards' "X.X mi away": searched point → granted browser location → searched state → map centre.
+  // (The map's own fit keeps using only a searched point, cardOrigin.)
+  // State search: a Pro whose office is in another state but who serves this one (that's why the
+  // API listed it) is placed inside the searched state — at the middle of the state's listed Pros in
+  // a city it serves (e.g. Denver), else the middle of all of them. The map and the card distance
+  // use this point, so the map stays on the state. Previous: the office location (Alabama, Florida).
+  const inStateResults = useMemo(() => {
+    if (!useLive || !mapFocusState) return [];
+    const code = mapFocusState.toUpperCase();
+    return results.filter(
+      (provider) =>
+        (provider.state || "").toUpperCase() === code &&
+        Number.isFinite(provider.lat) &&
+        Number.isFinite(provider.lng) &&
+        !(provider.lat === 0 && provider.lng === 0),
+    );
+  }, [mapFocusState, results, useLive]);
+  const placedResults = useMemo(() => {
+    if (!inStateResults.length) return results;
+    const code = mapFocusState.toUpperCase();
+    const middle = (points: Provider[]) => ({
+      lat: points.reduce((sum, point) => sum + point.lat, 0) / points.length,
+      lng: points.reduce((sum, point) => sum + point.lng, 0) / points.length,
+    });
+    const stateMiddle = middle(inStateResults);
+    const operatingCitiesById = new Map(
+      liveItems.map((item) => [item.id, item.location.operatingCities.map((city) => city.trim().toLowerCase())]),
+    );
+    return results.map((provider) => {
+      if ((provider.state || "").toUpperCase() === code) return provider;
+      const served = new Set(operatingCitiesById.get(provider.id) ?? []);
+      const sameCity = inStateResults.filter((pro) => served.has((pro.city || "").trim().toLowerCase()));
+      const point = sameCity.length ? middle(sameCity) : stateMiddle;
+      return { ...provider, lat: point.lat, lng: point.lng, state: code };
+    });
+  }, [inStateResults, liveItems, mapFocusState, results]);
+  const distanceOrigin = useDistanceOrigin(
+    customerLocation,
+    inStateResults.length ? inStateResults : useLive ? results : [],
+  );
 
   const liveQuery = useMemo((): PublicProfessionalsQuery => {
     const committed = isCommittedLocation(customerLocation);
@@ -490,8 +541,9 @@ export function CategoryExplorer({
     const queryChanged = prevLiveQueryKeyRef.current !== liveQueryKey;
     if (queryChanged && resultsCountRef.current > 0) {
       setPendingRefresh(true);
-      // New search: start the (infinite-scrolled) list from the top.
+      // New search: start the (infinite-scrolled) list from the top; the map refits to all.
       listRef.current?.scrollTo({ top: 0 });
+      setScrollFocusIds([]);
     }
     prevLiveQueryKeyRef.current = liveQueryKey;
 
@@ -508,6 +560,39 @@ export function CategoryExplorer({
   useEffect(() => {
     if (!liveLoading) setPendingRefresh(false);
   }, [liveLoading]);
+
+  // Scroll sync: after the user scrolls the list, report the first cards mostly in view (debounced)
+  // so the map eases to them. The list scrolls inside itself on desktop and with the page on mobile.
+  useEffect(() => {
+    const list = listRef.current;
+    if (!showMap || !list) return;
+    let timer = 0;
+    const measure = () => {
+      const scrollsItself = window.getComputedStyle(list).overflowY !== "visible";
+      const view = scrollsItself
+        ? list.getBoundingClientRect()
+        : { top: 0, bottom: window.innerHeight };
+      const ids: string[] = [];
+      for (const item of Array.from(list.querySelectorAll<HTMLElement>("li[data-provider]"))) {
+        const box = item.getBoundingClientRect();
+        const visible = Math.min(box.bottom, view.bottom) - Math.max(box.top, view.top);
+        if (box.height > 0 && visible / box.height >= 0.5) ids.push(item.dataset.provider || "");
+        if (ids.length >= 4) break;
+      }
+      setScrollFocusIds((prev) => (prev.join() === ids.join() ? prev : ids.filter(Boolean)));
+    };
+    const onScroll = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(measure, 280);
+    };
+    list.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      list.removeEventListener("scroll", onScroll);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, [showMap, results.length]);
 
   // Infinite scroll. The list scrolls inside itself on desktop (overflow-y: auto) and with the page
   // on mobile, so the observer root follows. Re-created after each page: if the sentinel is still
@@ -705,7 +790,7 @@ export function CategoryExplorer({
 
   return (
     <div className="container-site flex flex-col bg-background lg:h-[calc(100dvh-4.25rem)]">
-      <div className="relative z-[1200] shrink-0 overflow-visible border-b bg-background">
+      <div className="relative z-[1200] shrink-0 overflow-visible border-b border-border-soft bg-background">
         <form
           onSubmit={recenter}
           className="relative z-[1200] flex flex-col gap-2 overflow-visible py-3 lg:flex-row lg:items-center lg:gap-3"
@@ -880,7 +965,7 @@ export function CategoryExplorer({
           </div>
         </form>
         {match ? (
-          <div className="flex flex-col gap-3 border-t bg-secondary/80 px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <div className="flex flex-col gap-3 border-t border-border-soft bg-secondary/80 px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
             <div className="min-w-0">
               <p className="text-[11px] font-medium tracking-[0.14em] text-muted-foreground uppercase">
                 Matched from your answers
@@ -922,17 +1007,22 @@ export function CategoryExplorer({
         <div
           data-lenis-prevent
           className={cn(
-            "relative h-[32vh] min-h-52 shrink-0 overflow-hidden border-b sm:h-[36vh] lg:h-auto lg:min-h-[24rem] lg:w-[48%] lg:flex-none lg:border-r lg:border-b-0",
+            "relative h-[32vh] min-h-52 shrink-0 overflow-hidden border-b border-border-soft sm:h-[36vh] lg:h-auto lg:min-h-[24rem] lg:w-[48%] lg:flex-none lg:border-r lg:border-b-0",
             showRefreshOverlay && "pointer-events-none opacity-55",
+            // Kept mounted while hidden (no re-init); Leaflet resizes when shown again.
+            !showMap && "hidden",
           )}
         >
           <ProviderMap
-            providers={results}
+            providers={placedResults}
             selectedId={selectedId}
             hoveredId={hoveredId}
             fitToken={fitToken}
             onSelect={setSelectedId}
             onHover={setHoveredId}
+            focusState={mapFocusState}
+            focusPoint={cardOrigin}
+            focusIds={scrollFocusIds}
           />
           <div className="pointer-events-none absolute top-3 left-3 z-[1100]">
             <span className="rounded-md bg-black/70 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-md">
@@ -951,11 +1041,12 @@ export function CategoryExplorer({
 
         <aside
           className={cn(
-            "flex w-full flex-col bg-background lg:min-h-0 lg:w-[52%] lg:flex-none",
+            "flex w-full flex-col bg-background lg:min-h-0 lg:flex-none",
+            showMap ? "lg:w-[52%]" : "lg:w-full",
             showRefreshOverlay && "pointer-events-none opacity-55",
           )}
         >
-          <div className="flex shrink-0 flex-col gap-2 border-b px-4 py-3 sm:flex-row sm:items-end sm:justify-between sm:px-5 sm:py-3.5">
+          <div className="flex shrink-0 flex-col gap-2 border-b border-border-soft px-4 py-3 sm:flex-row sm:items-end sm:justify-between sm:px-5 sm:py-3.5">
             <div className="min-w-0">
               <h1 className="truncate text-lg font-semibold">{heading}</h1>
               <p className="mt-0.5 text-sm text-muted-foreground">
@@ -964,12 +1055,30 @@ export function CategoryExplorer({
                   : `${results.length} ${results.length === 1 ? "result" : "results"}`}
               </p>
             </div>
+            <div className="flex w-full items-center gap-2 sm:w-auto">
+            <Button
+              type="button"
+              variant="outline"
+              className="h-10 shrink-0 gap-2 bg-card"
+              onClick={() => {
+                setShowMap((value) => !value);
+                setScrollFocusIds([]);
+              }}
+              aria-pressed={!showMap}
+            >
+              {showMap ? (
+                <LayoutGrid className="size-4" aria-hidden="true" />
+              ) : (
+                <MapIcon className="size-4" aria-hidden="true" />
+              )}
+              {showMap ? "Hide map" : "Show map"}
+            </Button>
             <Select
               value={sort || undefined}
               onValueChange={(value) => setSort(value as SortKey)}
             >
               <SelectTrigger
-                className="h-10 w-full min-w-0 shrink-0 bg-card sm:w-auto"
+                className="h-10 min-w-0 flex-1 bg-card sm:w-auto sm:flex-none"
                 aria-label="Sort"
               >
                 <SelectValue placeholder="Sort" />
@@ -981,10 +1090,16 @@ export function CategoryExplorer({
                 <SelectItem value="years">Most experienced</SelectItem>
               </SelectContent>
             </Select>
+            </div>
           </div>
 
           {showInitialSpinner ? (
-            <ul className="grid content-start grid-cols-1 gap-4 p-3 sm:p-4 xl:grid-cols-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+            <ul
+              className={cn(
+                "grid content-start grid-cols-1 gap-4 p-3 sm:p-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto",
+                showMap ? "xl:grid-cols-2" : "sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4",
+              )}
+            >
               {Array.from({ length: 6 }, (_, i) => (
                 <li key={`provider-sk-${i}`} className="h-full">
                   <ProviderCardSkeleton />
@@ -1000,11 +1115,12 @@ export function CategoryExplorer({
                   "grid content-start grid-cols-1 gap-4 p-3 sm:p-4",
                   "lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain",
                   !useLive && "md:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2",
-                  useLive && "xl:grid-cols-2",
+                  // Map shown: 2 columns beside it; hidden: full-width list, up to 4 columns.
+                  useLive && (showMap ? "xl:grid-cols-2" : "sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"),
                   !showRefreshOverlay && "reveal-list",
                 )}
               >
-                {results.map((provider) => {
+                {placedResults.map((provider) => {
                   const active = provider.id === selectedId || provider.id === hoveredId;
 
                   return (
@@ -1012,7 +1128,7 @@ export function CategoryExplorer({
                       <ProviderCard
                         provider={provider}
                         visual
-                        origin={cardOrigin}
+                        origin={distanceOrigin}
                         active={active}
                         place={parsePlaceInput(
                           useLive

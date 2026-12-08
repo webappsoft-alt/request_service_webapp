@@ -10,6 +10,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { Container, Section } from "@/components/layout/container";
 import { ProviderCard } from "@/components/shared/provider-card";
+import { useDistanceOrigin } from "@/lib/use-distance-origin";
 import { ProviderCardSkeleton } from "@/components/shared/loading-skeletons";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
@@ -111,14 +112,8 @@ export function FeaturedProvidersSection({
     () => items.slice(0, providerLimit).map(publicProfessionalToProvider),
     [items, providerLimit],
   );
-  // "X.X mi away" on cards when the list is for a point (detected / picked city or ZIP).
-  const cardOrigin = useMemo(() => {
-    const { latitude, longitude, city, zip } = customerLocation;
-    if (latitude == null || longitude == null) return null;
-    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
-    if (!city.trim() && !zip.trim()) return null;
-    return { lat: latitude, lng: longitude };
-  }, [customerLocation]);
+  // "X.X mi away" on cards: picked / detected point → granted browser location → state → list centre.
+  const cardOrigin = useDistanceOrigin(customerLocation, providers);
 
   const showSkeleton =
     !providers.length &&

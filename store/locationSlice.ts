@@ -261,12 +261,23 @@ const locationSlice = createSlice({
     ) {
       if (hasLocation(state)) return;
       const address = action.payload.address?.trim() ?? "";
-      const city = action.payload.city?.trim() ?? "";
-      const region = action.payload.state?.trim() ?? "";
+      let city = action.payload.city?.trim() ?? "";
+      let region = normalizeUsStateCode(action.payload.state) || action.payload.state?.trim() || "";
       const zip = action.payload.zip?.trim() ?? "";
       if (!address && !city && !region && !zip) return;
+      // A whole-state search ("Colorado" from ?state=CO, a landing link, …) is state-only: the city
+      // must stay empty. Previous: city fell back to the address, so a refresh of
+      // /find-a-professional?state=CO searched city=Colorado&state=CO and found nothing.
+      const cityAsState = city.length > 2 ? normalizeUsStateCode(city) : "";
+      if (cityAsState && (!region || region === cityAsState)) {
+        region = cityAsState;
+        city = "";
+      }
+      const addressAsState = address.length > 2 ? normalizeUsStateCode(address) : "";
+      if (!city && !region && addressAsState) region = addressAsState;
       state.address = address || [city, region].filter(Boolean).join(", ") || zip;
-      state.city = city || (address && !/^\d{5}$/.test(address) ? address : "");
+      state.city =
+        city || (!region && address && !/^\d{5}$/.test(address) ? address : "");
       state.state = region;
       state.zip = zip;
       state.detectAttempted = true;

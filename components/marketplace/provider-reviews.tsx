@@ -1,7 +1,29 @@
 import { Star } from "lucide-react";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { Review } from "@/lib/types";
+import type { ExternalRating, Review } from "@/lib/types";
+
+function sourceName(source: string | undefined) {
+  if (!source || source.toLowerCase() === "google") return "Google";
+  return source.charAt(0).toUpperCase() + source.slice(1);
+}
+
+/** The business's rating from its listing source (Google) — labelled, never mixed into ours. */
+function ExternalRatingSummary({ external }: { external: ExternalRating }) {
+  const count = external.totalReviews || 0;
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border-soft bg-card px-4 py-3">
+      <p className="text-3xl font-semibold tracking-tight">{external.average.toFixed(1)}</p>
+      <div className="min-w-0">
+        <Stars value={external.average} />
+        <p className="mt-1 text-sm text-muted-foreground">
+          {count ? `${count.toLocaleString("en-US")} ${count === 1 ? "review" : "reviews"} on ` : "Rated on "}
+          {sourceName(external.source)}
+        </p>
+      </div>
+    </div>
+  );
+}
 
 function initials(name: string) {
   return name
@@ -36,21 +58,31 @@ export function ProviderReviews({
   reviews,
   rating,
   reviewCount,
+  externalRating,
 }: {
   reviews: Review[];
   rating: number;
   reviewCount: number;
+  /** Business rating from its listing source (Google): shown here too, labelled. */
+  externalRating?: ExternalRating | null;
 }) {
+  const external = externalRating && externalRating.average > 0 ? externalRating : null;
   if (!reviews.length) {
     return (
-      <p className="text-sm text-muted-foreground">
-        Reviews will appear here when customers finish jobs with this company.
-      </p>
+      <div className="flex flex-col gap-3">
+        {external ? <ExternalRatingSummary external={external} /> : null}
+        <p className="text-sm text-muted-foreground">
+          {external
+            ? "Reviews from Request Service customers will appear here when they finish jobs with this company."
+            : "Reviews will appear here when customers finish jobs with this company."}
+        </p>
+      </div>
     );
   }
 
   return (
     <div className="flex flex-col gap-4">
+      {external ? <ExternalRatingSummary external={external} /> : null}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-input bg-card px-4 py-3">
         <p className="text-3xl font-semibold tracking-tight">{rating.toFixed(1)}</p>
         <div className="min-w-0">

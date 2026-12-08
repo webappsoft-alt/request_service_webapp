@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import Link from "next/link";
-import { CalendarDays, CreditCard, Globe, Mail, MapPin, Phone, UserRound, Users, type LucideIcon } from "lucide-react";
+import { CalendarDays, CreditCard, Globe, Mail, MapPin, Phone, Star, UserRound, Users, type LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -185,7 +185,10 @@ export function ProviderProfile({
                   <div className="mt-3 flex flex-wrap items-center gap-3">
                     {/* Client request: no Premium badge on the customer side (ranking unchanged). */}
                     {/* {provider.isPremium ? <PremiumBadge size="md" /> : null} */}
-                    <Rating value={provider.rating} count={provider.reviewCount} size="md" />
+                    {/* Our reviews; a listing with none but a Google rating shows that instead of "0.0". */}
+                    {provider.reviewCount > 0 || !(provider.externalRating && provider.externalRating.average > 0) ? (
+                      <Rating value={provider.rating} count={provider.reviewCount} size="md" />
+                    ) : null}
                     <CredentialMark licensed={provider.licensed} insured={provider.insured} />
                     {/* Unclaimed listings come from public business data — nobody has verified them. */}
                     {isUnclaimedListing(provider) ? null : (
@@ -193,13 +196,22 @@ export function ProviderProfile({
                         Business Verified
                       </span>
                     )}
-                    {provider.externalRating ? (
-                      <span className="text-sm text-muted-foreground">
-                        {provider.externalRating.average.toFixed(1)} on{" "}
-                        {provider.externalRating.source === "google" ? "Google" : provider.externalRating.source}
-                        {provider.externalRating.totalReviews
-                          ? ` (${provider.externalRating.totalReviews.toLocaleString("en-US")} reviews)`
-                          : ""}
+                    {provider.externalRating && provider.externalRating.average > 0 ? (
+                      // Same format as the cards ("4.8 ★ (6,444 reviews)") with a small source tag.
+                      <span className="inline-flex items-center gap-1.5 text-base">
+                        <span className="font-semibold">{provider.externalRating.average.toFixed(1)}</span>
+                        <Star className="size-4 fill-warning text-warning" aria-hidden="true" />
+                        {provider.externalRating.totalReviews ? (
+                          <span className="text-sm text-muted-foreground">
+                            ({provider.externalRating.totalReviews.toLocaleString("en-US")}{" "}
+                            {provider.externalRating.totalReviews === 1 ? "review" : "reviews"})
+                          </span>
+                        ) : null}
+                        <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                          {!provider.externalRating.source || provider.externalRating.source === "google"
+                            ? "Google"
+                            : provider.externalRating.source}
+                        </span>
                       </span>
                     ) : null}
                   </div>
@@ -295,6 +307,7 @@ export function ProviderProfile({
                 reviews={provider.reviews}
                 rating={provider.rating}
                 reviewCount={provider.reviewCount}
+                externalRating={provider.externalRating}
               />
             </section>
           </div>

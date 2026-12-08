@@ -39,6 +39,32 @@ function withSpreadCoords(providers: Provider[]): Provider[] {
   });
 }
 
+/** Great-circle miles (map focus radius). */
+function milesBetween(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
+  const rad = (deg: number) => (deg * Math.PI) / 180;
+  const h =
+    Math.sin(rad(b.lat - a.lat) / 2) ** 2 +
+    Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
+  return 3958.8 * 2 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** Drop the outer 5% on each side of lat and lng (a few far-away offices no longer zoom the map out). */
+function trimOutliers<T extends { lat: number; lng: number }>(points: T[]): T[] {
+  if (points.length < 8) return points;
+  const cut = (values: number[]) => {
+    const sorted = [...values].sort((a, b) => a - b);
+    const k = Math.floor(sorted.length * 0.05);
+    return [sorted[k], sorted[sorted.length - 1 - k]] as const;
+  };
+  const [latLo, latHi] = cut(points.map((p) => p.lat));
+  const [lngLo, lngHi] = cut(points.map((p) => p.lng));
+  const kept = points.filter((p) => p.lat >= latLo && p.lat <= latHi && p.lng >= lngLo && p.lng <= lngHi);
+  return kept.length >= 2 ? kept : points;
+}
+
+/** How long after the user drags / zooms / wheels the map the scroll sync stays paused. */
+const USER_MAP_PAUSE_MS = 6000;
+
 function markerInitials(name: string) {
   const words = name.trim().split(/\s+/).filter(Boolean);
   if (words.length >= 2) {
@@ -147,6 +173,12 @@ type ProviderMapProps = {
   fitToken: number;
   onSelect: (id: string) => void;
   onHover: (id: string | null) => void;
+  /** State-only search (e.g. "CO"): the fit uses that state's Pros, not out-of-state offices. */
+  focusState?: string;
+  /** Searched point (city / ZIP / detected): the fit covers Pros within 60 mi of it. */
+  focusPoint?: { lat: number; lng: number } | null;
+  /** Cards currently in view in the list: the map eases to them (scroll sync). */
+  focusIds?: string[];
 };
 
 export function ProviderMap({
@@ -156,7 +188,13 @@ export function ProviderMap({
   fitToken,
   onSelect,
   onHover,
+  focusState = "",
+  focusPoint = null,
+  focusIds,
 }: ProviderMapProps) {
+  /** Last time the user moved the map by hand (scroll sync waits USER_MAP_PAUSE_MS after it). */
+  const userMovedAt = useRef(0);
+  const lastFocusKey = useRef("");
   const hostRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markersRef = useRef(new Map<string, L.Marker>());
@@ -224,6 +262,12 @@ export function ProviderMap({
       map.on("click", () => {
         if (!ignoreDismiss.current) setOpenId(null);
       });
+      // Hand interaction (not programmatic fits) pauses the list scroll sync for a moment.
+      const markUser = () => {
+        userMovedAt.current = Date.now();
+      };
+      node.addEventListener("pointerdown", markUser, { passive: true });
+      node.addEventListener("wheel", markUser, { passive: true });
 
       mapRef.current = map;
       setMapReady(true);
@@ -349,29 +393,44 @@ export function ProviderMap({
     }
 
     const ids = mappable.map((provider) => provider.id).join();
+    // A next page appended by infinite scroll extends the id list: keep the current view.
+    const appended = Boolean(lastIds.current) && ids.startsWith(lastIds.current);
     const shouldFit =
-      !fitted.current || lastFit.current !== fitToken || lastIds.current !== ids;
+      !fitted.current || lastFit.current !== fitToken || (lastIds.current !== ids && !appended);
+    if (appended) lastIds.current = ids;
 
     if (shouldFit) {
+      if (lastFit.current !== fitToken) userMovedAt.current = 0; // Re-center resumes the sync.
       fitted.current = true;
       lastFit.current = fitToken;
       lastIds.current = ids;
+      lastFocusKey.current = "";
       try {
-        const bounds = L.latLngBounds(
-          mappable.map((provider) => [provider.lat, provider.lng]),
-        );
+        // Focus the searched area: Pros near the point, or in the searched state; then trim the
+        // outliers. Previous: every Pro's location, padded 50% (far offices zoomed the map out).
+        let fitSet = mappable;
+        if (focusPoint) {
+          const near = mappable.filter((provider) => milesBetween(focusPoint, provider) <= 60);
+          if (near.length) fitSet = near;
+        } else if (focusState) {
+          const code = focusState.toUpperCase();
+          const inState = mappable.filter((provider) => (provider.state || "").toUpperCase() === code);
+          if (inState.length) fitSet = inState;
+        }
+        fitSet = trimOutliers(fitSet);
+        const bounds = L.latLngBounds(fitSet.map((provider) => [provider.lat, provider.lng]));
         if (bounds.isValid()) {
           const ne = bounds.getNorthEast();
           const sw = bounds.getSouthWest();
           const samePoint =
             Math.abs(ne.lat - sw.lat) < 0.0002 &&
             Math.abs(ne.lng - sw.lng) < 0.0002;
-          if (samePoint || mappable.length === 1) {
-            map.setView([mappable[0].lat, mappable[0].lng], 11, {
+          if (samePoint || fitSet.length === 1) {
+            map.setView([fitSet[0].lat, fitSet[0].lng], 11, {
               animate: lastFit.current > 0,
             });
           } else {
-            map.fitBounds(bounds.pad(0.5), {
+            map.fitBounds(bounds.pad(0.12), {
               maxZoom: 12,
               animate: lastFit.current > 0,
             });
@@ -399,7 +458,40 @@ export function ProviderMap({
     }
     lastSelected.current = selectedId;
     return () => window.cancelAnimationFrame(frame);
+    // focusPoint / focusState are read at fit time (a new search also changes the list → refit).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitToken, mapReady, mappable, selectedId]);
+
+  // Scroll sync: ease to the cards in view in the list — unless the user just moved the map.
+  const focusKey = (focusIds ?? []).join();
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || !focusKey || focusKey === lastFocusKey.current) return;
+    if (Date.now() - userMovedAt.current < USER_MAP_PAUSE_MS) return;
+    const wanted = new Set(focusKey.split(","));
+    // Only Pros in the searched area: a listed Pro whose office is elsewhere (e.g. Alabama on a
+    // Colorado search) must not fly the map out of the state.
+    const code = focusState.toUpperCase();
+    const points = mappable.filter(
+      (provider) =>
+        wanted.has(provider.id) &&
+        (focusPoint
+          ? milesBetween(focusPoint, provider) <= 60
+          : !code || (provider.state || "").toUpperCase() === code),
+    );
+    if (!points.length) return;
+    lastFocusKey.current = focusKey;
+    try {
+      const bounds = L.latLngBounds(points.map((provider) => [provider.lat, provider.lng]));
+      if (points.length === 1 || !bounds.isValid()) {
+        map.flyTo([points[0].lat, points[0].lng], Math.max(map.getZoom(), 12), { duration: 0.6 });
+      } else {
+        map.flyToBounds(bounds.pad(0.25), { maxZoom: 13, duration: 0.6 });
+      }
+    } catch {
+      /* map tearing down */
+    }
+  }, [focusKey, focusPoint, focusState, mapReady, mappable]);
 
   const preview = mappable.find((provider) => provider.id === openId) ?? null;
   const map = mapRef.current;

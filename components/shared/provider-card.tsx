@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, MapPin, MapPinned, Navigation, ShieldCheck, Sparkles, Star, Wrench } from "lucide-react";
+import { ArrowRight, MapPin, MapPinned, Navigation, ShieldCheck, Star } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 // Premium badge hidden on the customer side (client request) — ranking still applies.
 // import { PremiumBadge } from "@/components/shared/premium-badge";
@@ -69,7 +69,7 @@ function cardDistanceLabel(provider: Provider, origin?: CardOrigin | null): stri
   return `${miles < 10 ? miles.toFixed(1) : Math.round(miles).toLocaleString("en-US")} mi away`;
 }
 
-/** "Covers Boulder, Louisville +3 more" from coverage areas, else a ZIP count; "" when unknown. */
+/** "Covers Boulder, Louisville +3 more" from coverage areas, else "Covers N ZIP codes"; "" when unknown. */
 function coverageSummary(provider: Provider): string {
   const seen = new Set<string>();
   const names: string[] = [];
@@ -368,32 +368,39 @@ export function ProviderCard({
   }
 
   if (showCover) {
-    // Photo marketplace card: inset photo, name + category chip, location, rating + Verified,
-    // services as one line of text, then View Profile / Request Quote.
+    // Photo marketplace card — one structure for every Pro (site and scraped alike), in this order:
+    // photo · name + category chip · location (+ distance) · rating + Verified · coverage · View Profile /
+    // Request Quote. Previous: an extra services / coverage text block and a "New on Request Service" pill,
+    // which made site Pros and scraped listings look different and left gaps above the buttons.
     const verified = !hideCredentials && hasCredentials;
     const distanceLabel = cardDistanceLabel(provider, origin);
-    // Services that say more than the category chip (scraped listings often only repeat it).
-    const categoryKeys = new Set(
-      [categoryBadge, ...categories.flatMap((category) => [category.name, category.shortName || ""])]
-        .map(serviceKey)
-        .filter(Boolean),
-    );
-    const hasDetailedServices = orderedServices.some((service) => !categoryKeys.has(serviceKey(service)));
+    // One rating format for our reviews and the listing's source (Google) rating: "4.8 ★ (6,444 reviews)".
+    // The source stays in the tooltip; a source rating is never mixed into our own reviews.
     const external = provider.externalRating;
-    const externalLabel =
-      !hasRating && external && external.average > 0
-        ? `${external.average.toFixed(1)} on ${
-            external.source ? external.source.charAt(0).toUpperCase() + external.source.slice(1) : "Google"
-          }${external.totalReviews > 0 ? ` (${external.totalReviews.toLocaleString("en-US")} reviews)` : ""}`
-        : "";
-    const coverage = hasDetailedServices ? "" : coverageSummary(provider);
+    const cardRating = hasRating
+      ? { average: provider.rating, count: provider.reviewCount, title: "Customer reviews on Request Service" }
+      : external && external.average > 0
+        ? {
+            average: external.average,
+            count: external.totalReviews,
+            title: `${external.source ? external.source.charAt(0).toUpperCase() + external.source.slice(1) : "Google"} rating`,
+          }
+        : null;
+    const coverage = coverageSummary(provider);
+    const distancePill = distanceLabel ? (
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-foreground/80">
+        <Navigation className="size-3" aria-hidden="true" />
+        {distanceLabel}
+      </span>
+    ) : null;
     return (
       <Card
         onClick={onClick}
         onMouseEnter={onMouseEnter}
         onMouseLeave={onMouseLeave}
         className={cn(
-          "h-full gap-3 rounded-2xl border-border-card p-2.5 transition-[transform,box-shadow] duration-300 ease-out sm:p-3",
+          // Soft border (as on the estimate views); previous: border-border-card (darker).
+          "h-full gap-2.5 rounded-2xl border-border-soft p-2.5 shadow-none transition-[transform,box-shadow] duration-300 ease-out sm:p-3",
           "hover:-translate-y-1 hover:elevate",
           onClick && "cursor-pointer",
           active && "-translate-y-1 elevate-lg",
@@ -416,36 +423,26 @@ export function ProviderCard({
           ) : null} */}
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col gap-2 px-0.5">
+        <div className="flex min-h-0 flex-1 flex-col gap-3 px-0.5">
           {showLogo ? (
             // Logo (or initials) beside the full name; location and category on the line below.
             <>
               <div className="flex items-center gap-2.5">
                 <CardLogo provider={provider} />
                 <h3
-                  className="min-w-0 flex-1 text-base leading-snug font-semibold tracking-tight capitalize"
+                  className="min-h-[2lh] min-w-0 flex-1 content-center text-base leading-snug font-semibold tracking-tight capitalize"
                   title={provider.companyName}
                 >
                   <span className="line-clamp-2 wrap-break-word">{provider.companyName}</span>
                 </h3>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <ProviderCardLocation
-                  city={provider.city}
-                  state={provider.state}
-                  servesLabel={servesLabel}
-                  className="leading-5"
-                />
-                <span className="max-w-[45%] shrink-0 truncate rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-foreground/80">
-                  {categoryBadge}
-                </span>
               </div>
             </>
           ) : (
             <>
               <div className="flex items-start justify-between gap-3">
                 <h3
-                  className="min-w-0 text-lg leading-snug font-semibold tracking-tight capitalize"
+                  // Two lines reserved so one- and two-line names keep the rows of a grid aligned.
+                  className="min-h-[2lh] min-w-0 text-lg leading-snug font-semibold tracking-tight capitalize"
                   title={provider.companyName}
                 >
                   <span className="line-clamp-2 break-words">{provider.companyName}</span>
@@ -454,90 +451,83 @@ export function ProviderCard({
                   {categoryBadge}
                 </span>
               </div>
+            </>
+          )}
 
+          {/*
+            Metadata group — location, rating, coverage: 22px rows, 6px apart (medium; was 6px gaps
+            on 24px rows, then no gap). Title → group and group → buttons: 12px each (gap-3).
+          */}
+          <div className="flex flex-col gap-1.5">
+          {showLogo ? (
+            <div className="flex h-5.5 items-center justify-between gap-2">
               <ProviderCardLocation
                 city={provider.city}
                 state={provider.state}
                 servesLabel={servesLabel}
                 className="leading-5"
               />
-            </>
-          )}
-
-          {hasRating || externalLabel || verified || distanceLabel ? (
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-              {hasRating ? (
-                <span className="inline-flex items-center gap-1.5 text-sm">
-                  <Star className="size-4 text-warning" aria-hidden="true" />
-                  <span className="font-medium">{provider.rating.toFixed(1)}</span>
-                  <span className="text-muted-foreground">
-                    ({provider.reviewCount.toLocaleString("en-US")} reviews)
-                  </span>
-                </span>
-              ) : externalLabel ? (
-                // Source rating (Google) for listings without reviews here — labelled, never mixed.
-                <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-                  <Star className="size-4 text-warning" aria-hidden="true" />
-                  {externalLabel}
-                </span>
-              ) : null}
-              {distanceLabel ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-foreground/80">
-                  <Navigation className="size-3" aria-hidden="true" />
-                  {distanceLabel}
-                </span>
-              ) : null}
-              {verified ? (
-                <span
-                  className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400"
-                  title={credentialLabel(provider.licensed, provider.insured)}
-                >
-                  <ShieldCheck className="size-3.5" aria-hidden="true" />
-                  Verified
-                </span>
-              ) : null}
+              <span className="max-w-[45%] shrink-0 truncate rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-foreground/80">
+                {categoryBadge}
+              </span>
             </div>
-          ) : null}
-
-          {hasDetailedServices ? (
-            <p
-              className="line-clamp-2 min-h-12 text-sm leading-6 text-foreground/80"
-              title={orderedServices.join(", ") || undefined}
-            >
-              {orderedServices.map((service, index) => (
-                <span key={service}>
-                  {index > 0 ? ", " : null}
-                  <span className={cn(service === highlighted && "font-semibold text-foreground")}>
-                    {service}
-                  </span>
-                </span>
-              ))}
-            </p>
           ) : (
-            // No services beyond the category chip: show coverage / newcomer info instead of
-            // repeating "Plumbing" under a "Plumbing" chip. Same height as the services text.
-            <div className="flex min-h-12 flex-col justify-center gap-1 text-sm leading-5 text-muted-foreground">
-              {coverage ? (
-                <span className="flex min-w-0 items-center gap-1.5" title={coverage}>
-                  <MapPinned className="size-3.5 shrink-0" aria-hidden="true" />
-                  <span className="min-w-0 truncate">{coverage}</span>
-                </span>
-              ) : null}
-              {!hasRating && !externalLabel ? (
-                <span className="flex items-center gap-1.5">
-                  <Sparkles className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
-                  New on Request Service
-                </span>
-              ) : !coverage ? (
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <Wrench className="size-3.5 shrink-0" aria-hidden="true" />
-                  <span className="min-w-0 truncate">Free quotes for {categoryBadge.toLowerCase()} work</span>
-                </span>
-              ) : null}
+            // Location, with the distance beside it whenever there's an origin point.
+            <div className="flex h-5.5 items-center justify-between gap-2">
+              <ProviderCardLocation
+                city={provider.city}
+                state={provider.state}
+                servesLabel={servesLabel}
+                className="leading-5"
+              />
+              {distancePill}
             </div>
           )}
 
-          <div className="mt-auto grid grid-cols-2 gap-2 pt-0.5">
+          {/* Rating slot (same place on every card) + Verified. One line, fixed height. */}
+          <div className="flex h-5.5 min-w-0 items-center gap-2 overflow-hidden">
+            {cardRating ? (
+              <span className="inline-flex min-w-0 items-center gap-1 text-sm" title={cardRating.title}>
+                <span className="font-semibold">{cardRating.average.toFixed(1)}</span>
+                <Star className="size-3.5 shrink-0 fill-warning text-warning" aria-hidden="true" />
+                {cardRating.count > 0 ? (
+                  <span className="truncate text-muted-foreground">
+                    ({cardRating.count.toLocaleString("en-US")} {cardRating.count === 1 ? "review" : "reviews"})
+                  </span>
+                ) : null}
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 text-sm text-muted-foreground">
+                <Star className="size-3.5 shrink-0 text-muted-foreground/50" aria-hidden="true" />
+                No reviews yet
+              </span>
+            )}
+            {verified ? (
+              <span
+                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400"
+                title={credentialLabel(provider.licensed, provider.insured)}
+              >
+                <ShieldCheck className="size-3.5" aria-hidden="true" />
+                Verified
+              </span>
+            ) : null}
+            {showLogo && distancePill ? <span className="ml-auto">{distancePill}</span> : null}
+          </div>
+
+          {/* Coverage — same row on every card; muted note when the Pro has none on record. */}
+          <p
+            className={cn(
+              "flex h-5.5 min-w-0 items-center gap-1.5 text-sm",
+              coverage ? "text-foreground/80" : "text-muted-foreground",
+            )}
+            title={coverage || undefined}
+          >
+            <MapPinned className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <span className="truncate">{coverage || "Service area on profile"}</span>
+          </p>
+          </div>
+
+          <div className="mt-auto grid grid-cols-2 gap-2">
             <Button variant="outline" asChild size="sm" className="h-9 min-w-0">
               <Link
                 href={profileHref}

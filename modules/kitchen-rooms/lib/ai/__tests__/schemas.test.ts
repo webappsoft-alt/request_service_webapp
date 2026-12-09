@@ -71,6 +71,31 @@ describe("Luma AI Zod Tool Schemas", () => {
       }).success,
     ).toBe(true);
     expect(validateToolArgs("generate_design_image", { prompt: "" }).success).toBe(false);
+      expect(
+        validateToolArgs("generate_design_image", {
+          prompt: "Generate separate cabinet and appliance designs.",
+          items: [
+            {
+              prompt: "Generate two wall cabinet designs.",
+              itemType: "Wall cabinet",
+              count: 2,
+            },
+            {
+              prompt: "Generate two oven designs.",
+              itemType: "Appliance",
+              count: 2,
+            },
+          ],
+        }).success,
+      ).toBe(true);
+      expect(
+        validateToolArgs("generate_design_image", {
+          prompt: "Generate designs.",
+          items: [
+            { prompt: "Wall cabinet", itemType: "Wall cabinet", count: 11 },
+          ],
+        }).success,
+      ).toBe(false);
 
     expect(
       validateToolArgs("apply_generated_image", {

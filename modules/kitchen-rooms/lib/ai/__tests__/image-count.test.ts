@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { decideImageCount, designOptionPrompt, isDesignGenerationRequest, resolveImageCount, toSingleDesignPrompt } from "@/modules/kitchen-rooms/lib/ai/image-count";
+import {
+  decideImageCount,
+  designOptionPrompt,
+  isDesignGenerationRequest,
+  normalizeImageGenerationRequests,
+  resolveImageCount,
+  resolveImageOptionIndex,
+  toSingleDesignPrompt,
+} from "@/modules/kitchen-rooms/lib/ai/image-count";
 
 const c = (t: string) => resolveImageCount(t).count;
 
@@ -58,6 +66,74 @@ describe("decideImageCount", () => {
   });
 });
 
+describe("normalizeImageGenerationRequests", () => {
+  it("keeps image counts separate for different item types", () => {
+    expect(
+      normalizeImageGenerationRequests([
+        {
+          prompt: "Generate 2 wall cabinet designs",
+          itemType: "Wall cabinet",
+          count: 2,
+        },
+        {
+          prompt: "Generate 2 base cabinet designs",
+          itemType: "Base cabinet",
+          count: 2,
+        },
+      ]),
+    ).toEqual({
+      requests: [
+        {
+          prompt: "Generate 2 wall cabinet designs",
+          itemType: "Wall cabinet",
+          count: 2,
+        },
+        {
+          prompt: "Generate 2 base cabinet designs",
+          itemType: "Base cabinet",
+          count: 2,
+        },
+      ],
+      requestedTotal: 4,
+      omittedTotal: 0,
+    });
+  });
+
+  it("uses each structured group count when its prompt is only descriptive", () => {
+    const result = normalizeImageGenerationRequests([
+      {
+        prompt: "A modern fluted wall cabinet with brass pulls.",
+        itemType: "Wall cabinet",
+        count: 2,
+      },
+      {
+        prompt: "A brushed stainless built-in oven.",
+        itemType: "Appliance",
+        count: 1,
+      },
+    ]);
+
+    expect(result.requests.map(({ itemType, count }) => [itemType, count])).toEqual([
+      ["Wall cabinet", 2],
+      ["Appliance", 1],
+    ]);
+  });
+
+  it("caps the whole batch and reports omitted images", () => {
+    const result = normalizeImageGenerationRequests([
+      { prompt: "Generate 3 table designs", itemType: "Furniture", count: 3 },
+      { prompt: "Generate 3 oven designs", itemType: "Appliance", count: 3 },
+    ]);
+
+    expect(result.requests.map(({ itemType, count }) => [itemType, count])).toEqual([
+      ["Furniture", 3],
+      ["Appliance", 1],
+    ]);
+    expect(result.requestedTotal).toBe(6);
+    expect(result.omittedTotal).toBe(2);
+  });
+});
+
 describe("toSingleDesignPrompt", () => {
   it("rewrites multi-design wording to one design", () => {
     expect(toSingleDesignPrompt("generate 3 images for the kitchen island design")).toBe("generate one image for the kitchen island design");
@@ -84,12 +160,28 @@ describe("designOptionPrompt", () => {
   });
 });
 
+describe("resolveImageOptionIndex", () => {
+  it("maps visual positions and named options to the displayed option order", () => {
+    expect(resolveImageOptionIndex("implement the top design", 3)).toBe(0);
+    expect(resolveImageOptionIndex("use the bottom option", 3)).toBe(2);
+    expect(resolveImageOptionIndex("apply option 2", 3)).toBe(1);
+    expect(resolveImageOptionIndex("use the third one", 3)).toBe(2);
+  });
+
+  it("leaves unqualified references to the active image", () => {
+    expect(resolveImageOptionIndex("apply this design", 3)).toBeNull();
+    expect(resolveImageOptionIndex("apply the top design", 0)).toBeNull();
+  });
+});
+
 describe("isDesignGenerationRequest", () => {
   it("recognises requests for new design images", () => {
     for (const t of [
       "create some door designs",
       "generate door design",
       "generate 3 door designs",
+      "generate 2 images of wall cabinets and 2 images of base cabinets",
+      "generate a table design and an oven design",
       "create a door design",
       "design 2 kitchen islands",
       "generate an american style ceiling",
@@ -109,6 +201,8 @@ describe("isDesignGenerationRequest", () => {
       "make the cabinets white",
       "remove the island",
       "save this design",
+      "make the design darker",
+      "change this image to use darker marble",
       "open the ceiling catalog",
       "",
     ]) expect(isDesignGenerationRequest(t), t).toBe(false);

@@ -2031,16 +2031,6 @@ export function Viewer3D({
     setFrontWallView();
   }, [setFrontWallView]);
 
-  const handleDoubleClickCanvas = useCallback(() => {
-    if (isReadOnly) return;
-    const s = controlsStateRef.current;
-    if (s.isFirstPerson) {
-      switchToOutsideView();
-    } else {
-      switchToInsideView();
-    }
-  }, [isReadOnly, switchToInsideView, switchToOutsideView]);
-
   // Walkthrough: start like a visitor, just inside the door (on free floor)
   // and facing into the room.
   useEffect(() => {
@@ -3744,6 +3734,65 @@ export function Viewer3D({
     return true;
   };
 
+  const isInteractiveSelectableAt = (clientX: number, clientY: number) => {
+    const canvas = rendererRef.current?.domElement;
+    const camera = cameraRef.current;
+    const rect = canvas?.getBoundingClientRect();
+    if (!canvas || !camera || !rect || rect.width <= 0 || rect.height <= 0) {
+      return false;
+    }
+
+    raycasterRef.current.setFromCamera(
+      new THREE.Vector2(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1,
+      ),
+      camera,
+    );
+
+    const hasTaggedHit = (
+      root: THREE.Object3D | null,
+      dataKey: "objectId" | "openingId",
+    ) => {
+      if (!root) return false;
+      return raycasterRef.current
+        .intersectObjects(root.children, true)
+        .some((hit) => {
+          if (!isNodeVisible(hit.object)) return false;
+          let node: THREE.Object3D | null = hit.object;
+          while (node && node !== root) {
+            if (node.userData?.[dataKey]) return true;
+            node = node.parent;
+          }
+          return false;
+        });
+    };
+
+    return (
+      hasTaggedHit(objectsGroupRef.current, "objectId") ||
+      hasTaggedHit(roomGroupRef.current, "openingId")
+    );
+  };
+
+  const handleDoubleClickCanvas = (e: React.MouseEvent) => {
+    if (
+      isReadOnly ||
+      (e.target as HTMLElement).closest(
+        "button, aside, [role='button'], input",
+      ) ||
+      isInteractiveSelectableAt(e.clientX, e.clientY)
+    ) {
+      return;
+    }
+
+    const s = controlsStateRef.current;
+    if (s.isFirstPerson) {
+      switchToOutsideView();
+    } else {
+      switchToInsideView();
+    }
+  };
+
   // Pointer & Touch Listeners for 360 Orbit, Pan, Zoom & 3D Interactive Object Dragging
   const handlePointerDown = (e: React.PointerEvent) => {
     // Only handle if clicking canvas directly or container background
@@ -4429,6 +4478,10 @@ export function Viewer3D({
       }
     }
 
+    const startsCameraGesture =
+      e.button === 0 ||
+      (!isReadOnly && (e.button === 1 || e.button === 2));
+
     // 2. Fallback to Camera Orbit / Pan if not dragging an object or opening
     const state = controlsStateRef.current;
     if (e.button === 0) {
@@ -4457,7 +4510,7 @@ export function Viewer3D({
       Math.abs(state.camPos.z) < roomLNow / 2 &&
       state.camPos.y < roomHNow;
 
-    if (!isInsideNow) {
+    if (startsCameraGesture && !isInsideNow) {
       state.orbitTarget.set(0, roomHNow * 0.42, 0);
       const diff = state.camPos.clone().sub(state.orbitTarget);
       const maxR = Math.max(roomWNow, roomLNow) * 4.5;
@@ -4486,6 +4539,12 @@ export function Viewer3D({
     const onPointerMove = (ev: PointerEvent) => {
       if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 5) {
         rightClickMovedRef.current = true;
+      }
+      if (
+        !startsCameraGesture ||
+        Math.hypot(ev.clientX - startX, ev.clientY - startY) < 10
+      ) {
+        return;
       }
       const deltaX = ev.clientX - state.lastMouseX;
       const deltaY = ev.clientY - state.lastMouseY;
@@ -4879,7 +4938,23 @@ export function Viewer3D({
   };
 
   const handleTouchStart = (e: React.TouchEvent) => {
+    if (
+      (e.target as HTMLElement).closest(
+        "button, aside, [role='button'], input",
+      )
+    ) {
+      return;
+    }
+
     if (e.touches.length === 1) {
+      const touch = e.touches[0];
+      if (isInteractiveSelectableAt(touch.clientX, touch.clientY)) {
+        const state = controlsStateRef.current;
+        state.isRotating = false;
+        state.isPanning = false;
+        return;
+      }
+
       const state = controlsStateRef.current;
       state.isRotating = true;
       state.lastMouseX = e.touches[0].clientX;

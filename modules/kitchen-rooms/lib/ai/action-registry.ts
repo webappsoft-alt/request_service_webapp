@@ -50,6 +50,7 @@ import {
   normalizeWallWord,
   type ObjectKind,
 } from "@/modules/kitchen-rooms/lib/ai/scene-geometry";
+import type { ImageGenerationRequest } from "@/modules/kitchen-rooms/lib/ai/image-count";
 
 // =========================================================================
 // ZERO-DEPENDENCY VALIDATION SCHEMAS FOR ALL ASSISTANT TOOLS
@@ -1157,6 +1158,7 @@ export interface ActionDispatcherContext {
     editPrevious?: boolean;
     title?: string;
     count?: number;
+    items?: ImageGenerationRequest[];
   }) => Promise<{ success: boolean; message: string; userMessage?: string }>;
   onApplyGeneratedImage?: (args: {
     target: "ceiling" | "countertop" | "flooring" | "wall" | "backsplash" | "door" | "window" | "cabinet" | "room" | "save_only";
@@ -4536,6 +4538,32 @@ export async function executeValidatedAction(
         editPrevious: Boolean(args?.editPrevious),
         title: typeof args?.title === "string" ? args.title : undefined,
         count: typeof args?.count === "number" ? args.count : undefined,
+        items: Array.isArray(args?.items)
+          ? args.items.flatMap((item: unknown) => {
+              if (!item || typeof item !== "object") return [];
+              const request = item as Record<string, unknown>;
+              if (
+                typeof request.prompt !== "string" ||
+                typeof request.itemType !== "string"
+              ) {
+                return [];
+              }
+              return [
+                {
+                  prompt: request.prompt,
+                  itemType: request.itemType,
+                  title:
+                    typeof request.title === "string"
+                      ? request.title
+                      : undefined,
+                  count:
+                    typeof request.count === "number"
+                      ? request.count
+                      : undefined,
+                },
+              ];
+            })
+          : undefined,
       });
     }
 

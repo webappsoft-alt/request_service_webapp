@@ -18,6 +18,17 @@ export interface ImageCountResult {
   requested?: number;
 }
 
+export interface ImageGenerationRequest {
+  prompt: string;
+  itemType?: string;
+  title?: string;
+  count?: number;
+}
+
+export interface NormalizedImageGenerationRequest extends ImageGenerationRequest {
+  count: number;
+}
+
 const NUMBER_WORDS: Record<string, number> = {
   one: 1, single: 1, two: 2, pair: 2, couple: 2, three: 3, few: 3, four: 4, five: 5,
   six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, dozen: 12,
@@ -124,6 +135,41 @@ export const DESIGN_OPTION_DIRECTIONS = [
   "minimal and refined: monochrome or two-tone, fine detailing, slim proportions, a sleek modern form or pattern",
 ];
 
+export function resolveImageOptionIndex(text: string, count: number): number | null {
+  if (count < 1) return null;
+  const t = (text || "").toLowerCase();
+  if (/\b(?:bottom|lowest|last)\s+(?:design|image|picture|option|one)\b/.test(t)) {
+    return count - 1;
+  }
+  if (/\b(?:top|uppermost|upper|first)\s+(?:design|image|picture|option|one)\b/.test(t)) {
+    return 0;
+  }
+
+  const words: Record<string, number> = {
+    one: 1,
+    two: 2,
+    three: 3,
+    four: 4,
+    first: 1,
+    second: 2,
+    third: 3,
+    fourth: 4,
+    "1st": 1,
+    "2nd": 2,
+    "3rd": 3,
+    "4th": 4,
+  };
+  const match =
+    /\b(?:option|design|image|picture|version|number|no\.?|#)\s*#?\s*(\d|one|two|three|four)\b/.exec(t) ||
+    /\b(first|second|third|fourth|1st|2nd|3rd|4th)\b/.exec(t);
+  if (match) {
+    const option = /^\d$/.test(match[1]) ? Number(match[1]) : words[match[1]];
+    if (option >= 1 && option <= count) return option - 1;
+  }
+  if (/\blast\s+(?:one|option|design|image)\b/.test(t)) return count - 1;
+  return null;
+}
+
 /** One option's prompt: the direction goes first so a long request cannot drown it out. */
 export function designOptionPrompt(prompt: string, index: number, maxLength = 1000): string {
   const direction = DESIGN_OPTION_DIRECTIONS[index % DESIGN_OPTION_DIRECTIONS.length];
@@ -154,11 +200,45 @@ export function decideImageCount(opts: {
   return { count: 1, source: "none" };
 }
 
+export function normalizeImageGenerationRequests(
+  requests: readonly ImageGenerationRequest[],
+): {
+  requests: NormalizedImageGenerationRequest[];
+  requestedTotal: number;
+  omittedTotal: number;
+} {
+  let remaining = MAX_DESIGN_IMAGES;
+  let requestedTotal = 0;
+  const normalized: NormalizedImageGenerationRequest[] = [];
+
+  for (const request of requests) {
+    const fromText = resolveImageCount(request.prompt);
+    const explicitTextCount =
+      fromText.source === "explicit" || fromText.requested !== undefined;
+    const requestedCount = explicitTextCount
+      ? fromText.requested ?? fromText.count
+      : request.count ?? fromText.count;
+    const requested = Math.max(1, Math.round(requestedCount));
+    requestedTotal += requested;
+    const count = Math.min(clampCount(requestedCount), remaining);
+    if (count > 0) normalized.push({ ...request, count });
+    remaining -= count;
+  }
+
+  return {
+    requests: normalized,
+    requestedTotal,
+    omittedTotal: Math.max(0, requestedTotal - (MAX_DESIGN_IMAGES - remaining)),
+  };
+}
+
 // "generate/render/draw/imagine ..." always means a new image.
 const GEN_ONLY_VERB = /\b(?:generate|regenerate|render|draw|sketch|imagine|visuali[sz]e)\b/i;
 // "create/make/design/come up with ..." means an image only with a design noun.
 const GEN_SOFT_VERB = /\b(?:create|make|design|come\s+up\s+with|give\s+me|produce)\b/i;
 const DESIGN_NOUN = /\b(?:designs?|images?|pictures?|renders?|renderings?|concepts?|ideas?|variations?|mock-?ups?|visuals?)\b/i;
+const IMAGE_EDIT_REFERENCE =
+  /\b(?:make|change|modify|edit|refine|adjust|update)\b[\s\S]*\b(?:it|this|that|the\s+(?:same|previous|last|current|existing)\s+(?:design|image|picture|one)|the\s+(?:design|image|picture|one))\b/i;
 // Artwork is itself a design: "create some paintings", "make 2 wall art
 // pieces" ask for new images. "Make the painting bigger" (an existing one,
 // named with the/this/that/it) does not.
@@ -175,6 +255,7 @@ const NOT_GENERATION = /\b(?:apply|place|put|install|use|save|undo|redo|remove|d
 export function isDesignGenerationRequest(text: string | undefined | null): boolean {
   const raw = (text || "").replace(/\s+/g, " ").trim();
   if (!raw || NOT_GENERATION.test(raw)) return false;
+  if (IMAGE_EDIT_REFERENCE.test(raw)) return false;
   if (GEN_ONLY_VERB.test(raw)) return true;
   if (/^(?:(?:can|could|would)\s+you\s+|please\s+|let'?s\s+)*design\s+(?:an?\s+|some\s+|me\s+|\d+\s+|two\s+|three\s+|four\s+)?\w/i.test(raw)) return true;
   if (NEW_ARTWORK.test(raw)) return true;

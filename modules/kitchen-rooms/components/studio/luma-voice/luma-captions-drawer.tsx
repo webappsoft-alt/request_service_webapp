@@ -281,12 +281,13 @@ export function getApplyButtonLabel(
   hasAppliance?: boolean,
 ): string {
   if (appliedTarget) {
+    if (appliedTarget === "3D Cabinet") return "Placed";
     return hasModel || hasAppliance ? `Placed ${appliedTarget}` : `Placed in ${appliedTarget}`;
   }
   if (hasModel) return "Place 3D Model";
   if (hasAppliance) return "Place 3D Appliance";
   const lower = itemType.trim().toLowerCase();
-  if (/cabinet|\bisland\b|\bpantry\b/.test(lower)) return "Place 3D Cabinet";
+  if (/cabinet|\bisland\b|\bpantry\b/.test(lower)) return "Place";
   if (/\bwindows?\b/.test(lower)) return "Apply to Window";
   if (/\bdoors?\b/.test(lower)) return "Apply to Door";
   if (lower.includes("ceiling")) return "Place in Ceiling";
@@ -453,7 +454,7 @@ export function LumaCaptionsDrawer({
   return (
     <div
       ref={scrollRef}
-      className="w-full flex-1 min-h-0 overflow-y-auto px-1 py-2 text-left luma-chat-scroll"
+      className="w-full flex-1 min-h-0 overflow-x-hidden overflow-y-auto px-1 py-2 text-left luma-chat-scroll"
     >
       {displayTurns.length === 0 && !isProcessing && (
         <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
@@ -479,14 +480,16 @@ export function LumaCaptionsDrawer({
           >
             {!isUser &&
               (startsGroup ? <AssistantAvatar /> : <span aria-hidden className="w-7 shrink-0" />)}
-            <div className={`flex min-w-0 flex-col ${isUser ? "items-end max-w-[82%]" : "items-start max-w-[86%]"}`}>
+            <div className={`flex w-full min-w-0 flex-col ${isUser ? "items-end max-w-[82%]" : "items-start max-w-[calc(100%-2.25rem)]"}`}>
               {startsGroup && !isUser && (
                 <span className="mb-1 px-0.5 text-[10.5px] font-semibold text-slate-500">
                   RS Remodeling AI
                 </span>
               )}
             <div
-              className={`px-3.5 py-2.5 text-[12.5px] leading-relaxed break-words ${
+              className={`min-w-0 max-w-full px-3.5 py-2.5 text-[12.5px] leading-relaxed break-words ${
+                turn.generatedImage ? "w-full" : ""
+              } ${
                 isUser
                   ? "bg-[#003f7d] text-white rounded-2xl rounded-br-md shadow-sm whitespace-pre-wrap"
                   : "bg-white text-slate-700 rounded-2xl rounded-tl-md border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
@@ -538,12 +541,12 @@ export function LumaCaptionsDrawer({
                 </div>
               )}
               {turn.generatedImage && (
-                <div className="mt-2 rounded-xl border border-slate-200/90 bg-slate-50/70 p-2 space-y-2">
-                  <div className="relative overflow-hidden rounded-lg border border-slate-200 bg-white">
+                <div className="mt-2 w-full min-w-0 max-w-full space-y-2 overflow-hidden rounded-xl border border-slate-200/90 bg-slate-50/70 p-2">
+                  <div className="relative aspect-[4/3] w-full max-w-full overflow-hidden rounded-lg border border-slate-200 bg-white">
                     <img
                       src={turn.generatedImage.imageDataUrl}
                       alt={turn.generatedImage.title || turn.generatedImage.itemType}
-                      className="w-full max-h-52 object-cover block"
+                      className="block h-full w-full object-contain"
                     />
                     <span className="absolute top-1.5 left-1.5 rounded-md bg-white/90 px-1.5 py-0.5 text-[9.5px] font-semibold text-slate-700 border border-slate-200/80 shadow-2xs">
                       {turn.generatedImage.itemType}
@@ -570,7 +573,7 @@ export function LumaCaptionsDrawer({
                     )}
                   </div>
                   {specSummary(turn.generatedImage) && (
-                    <div className="text-[10px] text-slate-500">{specSummary(turn.generatedImage)}</div>
+                    <div className="break-words text-[10px] text-slate-500">{specSummary(turn.generatedImage)}</div>
                   )}
                   {!turn.generatedImage.objectSpec && turn.generatedImage.objectSpecNote && (
                     <div className="text-[10px] text-amber-700">
@@ -590,24 +593,16 @@ export function LumaCaptionsDrawer({
                   <div className="text-[11px] font-bold text-slate-900 truncate">
                     {turn.generatedImage.title}
                   </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {onSaveGeneratedImage && (
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    {onSaveGeneratedImage && !turn.generatedImage.savedUploadId && (
                       <button
                         type="button"
                         onClick={() => onSaveGeneratedImage(turn.generatedImage!)}
-                        className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-semibold border transition-colors cursor-pointer ${
-                          turn.generatedImage.savedUploadId
-                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                            : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
-                        }`}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10.5px] font-semibold text-slate-700 transition-colors hover:bg-slate-100 cursor-pointer"
                         title="Save to Project Assets"
                       >
-                        {turn.generatedImage.savedUploadId ? (
-                          <Check className="w-3 h-3" />
-                        ) : (
-                          <Bookmark className="w-3 h-3" />
-                        )}
-                        <span>{turn.generatedImage.savedUploadId ? "Saved" : "Save"}</span>
+                        <Bookmark className="w-3 h-3" />
+                        <span>Save</span>
                       </button>
                     )}
                     {onSelectImageForEdit && (

@@ -457,6 +457,17 @@ export const GenerateDesignImageSchema = z.object({
   editPrevious: z.boolean().optional(),
   title: z.string().max(80).optional(),
   count: z.number().int().min(1).max(10).optional(),
+  items: z
+    .array(
+      z.object({
+        prompt: z.string().min(1).max(1000),
+        itemType: z.string().min(1).max(80),
+        title: z.string().max(80).optional(),
+        count: z.number().int().min(1).max(10),
+      }),
+    )
+    .max(4)
+    .optional(),
 });
 
 export const ApplyGeneratedImageSchema = z.object({

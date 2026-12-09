@@ -2,7 +2,16 @@
 
 import { kitchenApiUrl } from "@/modules/kitchen-rooms/lib/kitchen-paths";
 import { projectThemeSummary } from "@/modules/kitchen-rooms/lib/ai/project-theme";
-import { MAX_DESIGN_IMAGES, decideImageCount, designOptionPrompt, isDesignGenerationRequest } from "@/modules/kitchen-rooms/lib/ai/image-count";
+import {
+  MAX_DESIGN_IMAGES,
+  decideImageCount,
+  designOptionPrompt,
+  isDesignGenerationRequest,
+  normalizeImageGenerationRequests,
+  resolveImageOptionIndex,
+  type ImageGenerationRequest,
+  type NormalizedImageGenerationRequest,
+} from "@/modules/kitchen-rooms/lib/ai/image-count";
 import { useOptionalProject } from "@/modules/kitchen-rooms/context/project-context";
 import {
   describeObjectForAI,
@@ -440,17 +449,8 @@ function cleanConversationalText(text: string): string {
 
 /** "apply option 2", "the second one", "use #3": which option of a set. */
 function pickImageOption<T>(text: string, set: T[]): T | null {
-  const t = (text || "").toLowerCase();
-  const words: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, first: 1, second: 2, third: 3, fourth: 4, "1st": 1, "2nd": 2, "3rd": 3, "4th": 4 };
-  const m =
-    /\b(?:option|design|image|picture|version|number|no\.?|#)\s*#?\s*(\d|one|two|three|four)\b/.exec(t) ||
-    /\b(first|second|third|fourth|1st|2nd|3rd|4th)\b/.exec(t);
-  if (m) {
-    const n = /^\d$/.test(m[1]) ? Number(m[1]) : words[m[1]];
-    if (n >= 1 && n <= set.length) return set[n - 1];
-  }
-  if (/\blast\s+(?:one|option|design|image)\b/.test(t)) return set[set.length - 1];
-  return null;
+  const index = resolveImageOptionIndex(text, set.length);
+  return index === null ? null : set[index];
 }
 
 export function AIDesignAssistantSidebar({
@@ -1638,26 +1638,33 @@ export function AIDesignAssistantSidebar({
     setPendingImageJobs((prev) => prev.filter((j) => j.id !== id));
   }, []);
 
-  // Several distinct new designs for one request ("3 door designs"). Each
-  // option is generated independently and shown as soon as it is ready;
-  // failures are reported, not hidden.
+  // Each image is generated independently, grouped by the requested item
+  // types, and shown in request order; failures are reported, not hidden.
   const generateDesignImageSet = useCallback(
     async (
-      cleanPrompt: string,
-      args: { itemType?: string; title?: string },
-      count: number,
-      requested?: number,
+      requests: NormalizedImageGenerationRequest[],
+      requestedTotal?: number,
     ): Promise<{ success: boolean; message: string; userMessage?: string }> => {
       const proj = projectRef.current;
       setEditingChatImage(null);
       // Chat shows the images in the conversation; voice opens the designs
       // page (skeletons first, then the options). Voice stays connected.
       setViewMode(assistantModeRef.current === "voice" ? "generated_designs" : "voice_orb");
-      const jobId = startImageJob(args.itemType || "design", count);
-      const made: GeneratedChatImage[] = [];
+      const total = requests.reduce((sum, request) => sum + request.count, 0);
+      const jobId = startImageJob(
+        requests.map((request) => request.itemType || "design").join(", "),
+        total,
+      );
       const errors: string[] = [];
-      const buildImage = (data: any, i: number): GeneratedChatImage => {
-        const rawTitle = typeof data.title === "string" ? data.title : args.title || "Custom Design";
+      const buildImage = (
+        data: any,
+        request: NormalizedImageGenerationRequest,
+        optionIndex: number,
+      ): GeneratedChatImage => {
+        const rawTitle =
+          typeof data.title === "string"
+            ? data.title
+            : request.title || "Custom Design";
         // "Kitchen Island Design Options" names the set, not one option.
         const baseTitle =
           rawTitle
@@ -1665,11 +1672,18 @@ export function AIDesignAssistantSidebar({
             .replace(/\bDesigns(?=\s*(?:\(option\s*\d+\))?\s*$)/i, "Design")
             .trim() || rawTitle;
         return {
-          id: `gen-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+          id: `gen-${Date.now()}-${optionIndex}-${Math.random().toString(36).slice(2, 6)}`,
           imageDataUrl: data.image,
-          title: /option\s*\d/i.test(baseTitle) ? baseTitle : `${baseTitle} (Option ${i + 1})`,
-          itemType: typeof data.itemType === "string" ? data.itemType : args.itemType || "Decor",
-          prompt: cleanPrompt,
+          title: /option\s*\d/i.test(baseTitle)
+            ? baseTitle
+            : request.count > 1
+              ? `${baseTitle} (Option ${optionIndex + 1})`
+              : baseTitle,
+          itemType:
+            typeof data.itemType === "string"
+              ? data.itemType
+              : request.itemType || "Decor",
+          prompt: request.prompt,
           isEdit: false,
           objectSpec: data.objectSpec && typeof data.objectSpec === "object" ? sanitizeObjectSpec(data.objectSpec) : undefined,
           objectSpecNote: typeof data.objectSpecNote === "string" ? data.objectSpecNote : undefined,
@@ -1688,12 +1702,12 @@ export function AIDesignAssistantSidebar({
           id: genImg.id,
           imageDataUrl: genImg.imageDataUrl,
           viewMode: "chat",
-          notes: `${genImg.title}: ${cleanPrompt}`,
+          notes: `${genImg.title}: ${genImg.prompt}`,
           itemTypes: [genImg.itemType],
           uploadIds: [],
           createdAt: new Date().toISOString(),
           title: genImg.title,
-          prompt: cleanPrompt,
+          prompt: genImg.prompt,
           isEdit: false,
           assistantText: genImg.title,
           objectSpec: genImg.objectSpec,
@@ -1707,55 +1721,92 @@ export function AIDesignAssistantSidebar({
           applianceSpecNote: genImg.applianceSpecNote,
         }).catch(() => {});
       };
-      const byOption: (GeneratedChatImage | null)[] = Array(count).fill(null);
-      try {
-      await Promise.all(
-        Array.from({ length: count }, async (_, i) => {
-          const optionPrompt = designOptionPrompt(cleanPrompt, i);
-          try {
-            const res = await fetch(kitchenApiUrl("/ai/generate-item-image"), {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                prompt: optionPrompt,
-                itemType: args.itemType,
-                theme: projectThemeSummary(proj.materials),
-                title: args.title ? `${args.title} (Option ${i + 1})` : undefined,
-                roomType: proj.roomType || "kitchen",
-                room: {
-                  width: proj.dimensions?.widthInches,
-                  length: proj.dimensions?.lengthInches,
-                  height: proj.dimensions?.heightInches,
-                },
-              }),
-            });
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok || typeof data.image !== "string") {
-              errors.push(`Option ${i + 1}: ${typeof data.error === "string" ? data.error : `HTTP ${res.status}`}`);
-              return;
-            }
-            const genImg = buildImage(data, i);
-            byOption[i] = genImg;
-            showImage(genImg);
-          } catch (err) {
-            errors.push(`Option ${i + 1}: ${err instanceof Error ? err.message : String(err)}`);
-          } finally {
-            tickImageJob(jobId);
-          }
-        }),
+      const tasks = requests.flatMap((request, requestIndex) =>
+        Array.from({ length: request.count }, (_, optionIndex) => ({
+          request,
+          requestIndex,
+          optionIndex,
+        })),
       );
+      const byOption: (GeneratedChatImage | null)[] = new Array(tasks.length).fill(null);
+      try {
+        await Promise.all(
+          tasks.map(async ({ request, optionIndex }, taskIndex) => {
+            const optionPrompt =
+              request.count > 1
+                ? designOptionPrompt(request.prompt, optionIndex)
+                : request.prompt;
+            try {
+              const res = await fetch(kitchenApiUrl("/ai/generate-item-image"), {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  prompt: optionPrompt,
+                  itemType: request.itemType,
+                  theme: projectThemeSummary(proj.materials),
+                  title: request.title
+                    ? request.count > 1
+                      ? `${request.title} (Option ${optionIndex + 1})`
+                      : request.title
+                    : undefined,
+                  roomType: proj.roomType || "kitchen",
+                  room: {
+                    width: proj.dimensions?.widthInches,
+                    length: proj.dimensions?.lengthInches,
+                    height: proj.dimensions?.heightInches,
+                  },
+                }),
+              });
+              const data = await res.json().catch(() => ({}));
+              if (!res.ok || typeof data.image !== "string") {
+                errors.push(
+                  `${request.title || request.itemType || "Design"} option ${optionIndex + 1}: ${typeof data.error === "string" ? data.error : `HTTP ${res.status}`}`,
+                );
+                return;
+              }
+              byOption[taskIndex] = buildImage(data, request, optionIndex);
+            } catch (err) {
+              errors.push(
+                `${request.title || request.itemType || "Design"} option ${optionIndex + 1}: ${err instanceof Error ? err.message : String(err)}`,
+              );
+            } finally {
+              tickImageJob(jobId);
+            }
+          }),
+        );
       } finally {
         endImageJob(jobId);
         lastImageGenAtRef.current = Date.now();
       }
-      made.push(...byOption.filter((g): g is GeneratedChatImage => g !== null));
+      const made = byOption.filter((g): g is GeneratedChatImage => g !== null);
+      made.forEach(showImage);
 
-      const capNote =
-        requested && requested > MAX_DESIGN_IMAGES
-          ? ` You asked for ${requested}; the limit is ${MAX_DESIGN_IMAGES} per request.`
-          : "";
+      const groupSummary = requests
+        .map((request, requestIndex) => {
+          const madeCount = tasks.reduce(
+            (sum, task, taskIndex) =>
+              task.requestIndex === requestIndex && byOption[taskIndex]
+                ? sum + 1
+                : sum,
+            0,
+          );
+          if (madeCount === 0) return null;
+          const label = (request.title || request.itemType || "custom")
+            .replace(/\s+design$/i, "")
+            .trim()
+            .toLowerCase();
+          return `${madeCount} ${label} design${madeCount === 1 ? "" : "s"}`;
+        })
+        .filter((part): part is string => part !== null)
+        .join(" and ");
+      const askedTotal =
+        requestedTotal ?? requests.reduce((sum, request) => sum + request.count, 0);
+      const omittedByLimit = Math.max(0, askedTotal - total);
+      const capNote = omittedByLimit
+        ? ` You asked for ${askedTotal}; ${omittedByLimit} were omitted because the limit is ${MAX_DESIGN_IMAGES} images total per request.`
+        : "";
       if (made.length === 0) {
-        const msg = `Could not generate the ${count} designs. ${errors.join("; ")}`;
+        const msg = `Could not generate the requested designs. ${errors.join("; ")}`;
         toast.error(msg);
         return { success: false, message: msg };
       }
@@ -1766,32 +1817,26 @@ export function AIDesignAssistantSidebar({
       generatedImageThisTurnRef.current = true;
 
       errors.sort();
-      const failedNote = errors.length > 0 ? ` ${errors.length} option(s) failed: ${errors.join("; ")}.` : "";
-      if (errors.length > 0) toast.error(`${errors.length} of ${count} designs failed to generate`);
-      const summary = `Generated ${made.length} of ${count} ${made[0].itemType} designs: ${made.map((g) => `"${g.title}"`).join(", ")}.${failedNote}${capNote} Use the buttons on an option to apply it, or say e.g. "apply option 2".`;
-      // What the user sees: short and friendly. The long summary is for the model.
-      // Name what the user asked for ("paintings"), not the catalog bucket ("decor").
-      const askedNoun = cleanPrompt
-        .toLowerCase()
-        .match(/\b(painting|artwork|wall art|mural|poster|art print|canvas|mirror|rug|chandelier|pendant|lamp)s?\b/)?.[1];
-      const itemLabel = askedNoun || String(made[0].itemType || "design").toLowerCase();
-      const plural = (n: string) => (/(s|sh|ch|x)$/.test(n) ? `${n}es` : /[^aeiou]y$/.test(n) ? `${n.slice(0, -1)}ies` : `${n}s`);
-      const countLabel = askedNoun
-        ? `${made.length} ${made.length === 1 ? itemLabel : plural(itemLabel)} created`
-        : `${made.length} ${itemLabel} design${made.length === 1 ? "" : "s"} created`;
+      const failedNote =
+        errors.length > 0 ? ` ${errors.length} image(s) failed: ${errors.join("; ")}.` : "";
+      if (errors.length > 0) toast.error(`${errors.length} design images failed to generate`);
+      const summary = `Generated ${groupSummary}: ${made.map((g) => `"${g.title}"`).join(", ")}.${failedNote}${capNote}`;
+      const countLabel = groupSummary;
       const shortNote =
         made.length === 1
-          ? `Here's your ${itemLabel} design. Tap Apply when you like it.`
-          : `Here are ${made.length} ${itemLabel} designs. Pick the one you like and tap Apply.`;
+          ? `Here's your ${groupSummary}. Tap Apply when you like it.`
+          : `Here are ${groupSummary}. Choose an image and tap Apply.`;
       const userMessage =
         shortNote +
         (errors.length > 0 ? ` (${errors.length} couldn't be generated.)` : "") +
-        (capNote ? ` (Max ${MAX_DESIGN_IMAGES} per request.)` : "");
+        (omittedByLimit
+          ? ` ${omittedByLimit} additional image${omittedByLimit === 1 ? " was" : "s were"} omitted by the ${MAX_DESIGN_IMAGES}-image request limit.`
+          : "");
       appendChatTurn("assistant", userMessage);
       return {
         success: true,
         userMessage: countLabel,
-        message: `${summary} None of them is in the room until applied: call apply_generated_image with option = the number the user names ("option 2", "the second one" -> option 2); without one it applies option 1. The options and a short note are already shown in chat: reply in ONE short friendly sentence (e.g. "Which one do you like?") and do not list the titles or repeat these instructions.`,
+        message: `${summary} None of them is in the room until applied: call apply_generated_image with option = the number the user names ("option 2", "the second one" -> option 2); without one it applies option 1. Options appear in the requested group order. The images and a short note are already shown in chat: reply in ONE short friendly sentence and do not list the titles or repeat these instructions.`,
       };
     },
     [appendChatTurn, startImageJob, tickImageJob, endImageJob],
@@ -1804,6 +1849,7 @@ export function AIDesignAssistantSidebar({
       editPrevious?: boolean;
       title?: string;
       count?: number;
+      items?: ImageGenerationRequest[];
     }): Promise<{ success: boolean; message: string; userMessage?: string }> => {
       const proj = projectRef.current;
       const cleanPrompt = args.prompt?.trim();
@@ -1814,23 +1860,43 @@ export function AIDesignAssistantSidebar({
         };
       }
 
-      // "make option 2 darker": edit that option of the latest set.
-      if (args.editPrevious && !editingChatImageRef.current && lastImageSetRef.current.length > 1) {
-        const picked = pickImageOption(lastUserTextRef.current, lastImageSetRef.current);
-        if (picked) activeGeneratedImageRef.current = picked;
-      }
-      const sourceImage =
-        editingChatImageRef.current ||
-        (args.editPrevious ? activeGeneratedImageRef.current : null);
-
+      // Wait for this voice utterance before deciding whether it asks for a
+      // fresh design set or an edit of the currently displayed image.
       lastImageGenAtRef.current = Date.now();
-      // In voice the transcript can arrive after the tool call: wait briefly
-      // for THIS utterance instead of counting from the previous sentence.
       const countText =
         assistantModeRef.current === "voice"
           ? await waitForVoiceUtterance(2500)
           : lastUserTextRef.current;
-      lastImageGenAtRef.current = Date.now();
+      const isNewDesignRequest = isDesignGenerationRequest(countText);
+
+      if (isNewDesignRequest && args.items?.length) {
+        const normalized = normalizeImageGenerationRequests(args.items);
+        if (normalized.requests.length === 0) {
+          return {
+            success: false,
+            message: "Please describe at least one item type to generate.",
+          };
+        }
+        return await generateDesignImageSet(
+          normalized.requests,
+          normalized.requestedTotal,
+        );
+      }
+
+      // "make option 2 darker": edit that option of the latest set.
+      if (
+        !isNewDesignRequest &&
+        args.editPrevious &&
+        !editingChatImageRef.current &&
+        lastImageSetRef.current.length > 1
+      ) {
+        const picked = pickImageOption(lastUserTextRef.current, lastImageSetRef.current);
+        if (picked) activeGeneratedImageRef.current = picked;
+      }
+      const sourceImage = isNewDesignRequest
+        ? null
+        : editingChatImageRef.current ||
+          (args.editPrevious ? activeGeneratedImageRef.current : null);
 
       // How many images: the user's own words decide (1 for one item, their
       // number up to 4, 3 for a plural request); edits are always one.
@@ -1840,7 +1906,17 @@ export function AIDesignAssistantSidebar({
         isEdit: Boolean(sourceImage),
       });
       if (countDecision.count > 1) {
-        return await generateDesignImageSet(cleanPrompt, args, countDecision.count, countDecision.requested);
+        return await generateDesignImageSet(
+          [
+            {
+              prompt: cleanPrompt,
+              itemType: args.itemType,
+              title: args.title,
+              count: countDecision.count,
+            },
+          ],
+          countDecision.requested,
+        );
       }
 
       const jobId = startImageJob(args.itemType || sourceImage?.itemType || "design", 1, Boolean(sourceImage));
@@ -1936,6 +2012,7 @@ export function AIDesignAssistantSidebar({
           typeof data.applianceSpecNote === "string" ? data.applianceSpecNote : undefined,
       };
 
+      lastImageSetRef.current = [];
       activeGeneratedImageRef.current = genImg;
       generatedImageThisTurnRef.current = true;
       setEditingChatImage(null);
@@ -1949,7 +2026,7 @@ export function AIDesignAssistantSidebar({
           : genImg.windowSpec
             ? ` Its 3D window is ready (${Math.round(genImg.windowSpec.width)}" W x ${Math.round(genImg.windowSpec.height)}" H, ${genImg.windowSpec.windowType.replace(/_/g, " ")}): press Apply to Window to build it.`
             : genImg.cabinetSpec
-              ? ` Its 3D cabinet is ready (${Math.round(genImg.cabinetSpec.width)}" W x ${Math.round(genImg.cabinetSpec.depth)}" D x ${Math.round(genImg.cabinetSpec.height)}" H): press Place 3D Cabinet to add it to the room.`
+              ? ` Its 3D cabinet is ready (${Math.round(genImg.cabinetSpec.width)}" W x ${Math.round(genImg.cabinetSpec.depth)}" D x ${Math.round(genImg.cabinetSpec.height)}" H): press Place to add it to the room.`
               : "";
       const applianceLine = genImg.applianceSpec
         ? ` Its 3D appliance is ready (${genImg.applianceSpec.width}" ${genImg.applianceSpec.appliance.replace(/_/g, " ")}, ${genImg.applianceSpec.finishColor}): press Place 3D Appliance to add it to the room.`
@@ -2150,9 +2227,11 @@ export function AIDesignAssistantSidebar({
     onGenerateDesignImage: handleGenerateDesignImageAction,
     onApplyGeneratedImage: async (args) => {
       const set = lastImageSetRef.current;
+      const selectedByText = pickImageOption(lastUserTextRef.current, set);
       const picked =
-        (args.imageId && set.find((g) => g.id === args.imageId)) ||
+        selectedByText ||
         (args.option && args.option >= 1 && args.option <= set.length ? set[args.option - 1] : null) ||
+        (args.imageId && set.find((g) => g.id === args.imageId)) ||
         (set.length > 1 ? pickImageOption(lastUserTextRef.current, set) : null);
       if (picked) activeGeneratedImageRef.current = picked;
       const targetImg = activeGeneratedImageRef.current;
@@ -5924,10 +6003,6 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
             <LumaVoiceHeader
               assistantMode={assistantMode}
               onChangeAssistantMode={handleChangeAssistantMode}
-              connectionStatus={connectionStatus}
-              isCallActive={isCallActive}
-              isSpeaking={isSpeaking}
-              isListening={isListening}
               isVoiceMuted={isVoiceMuted}
               onToggleMute={handleToggleMute}
             />

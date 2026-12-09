@@ -807,7 +807,7 @@ export const LUMA_TOOLS: Array<Record<string, unknown>> = [
     type: "function",
     name: "generate_design_image",
     description:
-      "Generates a photorealistic image of a single architectural design, surface finish, or custom item directly in the chat (e.g. 'generate American style ceiling design', 'generate a waterfall quartz countertop', 'generate a wooden chandelier'), or edits the most recently generated chat image when editPrevious is true (e.g. 'make the beams darker', 'add recessed lighting to that image').",
+      "Generates distinct standalone photorealistic images of architectural designs, surface finishes, or custom items directly in chat. For one item type, use prompt/itemType/count. If the user asks for multiple item types, use items with one separate prompt, itemType, and count per type; never combine different items into one image. Preserve the user's requested count for each type. Each image is standalone, never a collage or contact sheet. Maximum 4 images total per request. Set editPrevious true only when changing the most recently generated image itself; a request for new designs is not an edit.",
     parameters: {
       type: "object",
       properties: {
@@ -833,7 +833,36 @@ export const LUMA_TOOLS: Array<Record<string, unknown>> = [
         count: {
           type: "number",
           description:
-            "How many different design images to generate (1-4). 1 for a single item ('a door design'); the user's number when they give one ('2 door designs', max 4); 3 for a plural request without a number ('door designs', 'some ceiling ideas'). Always 1 when editPrevious is true.",
+            "How many different images for this one item type. Use the user's exact count when specified; use 3 for a plural request without a number. The app generates at most 4 images total per request and clearly reports any omitted images.",
+        },
+        items: {
+          type: "array",
+          description:
+            "Use for requests with multiple item types. Add one entry per type in the order requested, each with a prompt describing only that type, its category, and its own count. Map upper/wall cabinets to Wall cabinet, lower/base cabinets to Base cabinet, tables to Furniture, and ovens to Appliance. Example: '2 wall cabinet designs and 2 base cabinet designs' => Wall cabinet count 2, then Base cabinet count 2. Total count across all entries must not exceed 4; never combine different types into one prompt/image.",
+          items: {
+            type: "object",
+            properties: {
+              prompt: {
+                type: "string",
+                description: "Visual prompt for exactly this one item type.",
+              },
+              itemType: {
+                type: "string",
+                description:
+                  "The category of this entry only: upper/wall cabinet = Wall cabinet; lower/base cabinet = Base cabinet; table = Furniture; oven = Appliance.",
+              },
+              title: {
+                type: "string",
+                description: "Short title for this item group.",
+              },
+              count: {
+                type: "number",
+                description:
+                  "Number of separate images requested for this item type; the app generates at most 4 images total per request.",
+              },
+            },
+            required: ["prompt", "itemType", "count"],
+          },
         },
       },
       required: ["prompt"],

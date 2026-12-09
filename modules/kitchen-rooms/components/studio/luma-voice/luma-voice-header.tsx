@@ -1,20 +1,13 @@
 "use client";
 
 import React from "react";
-import { AudioLines, MessageSquareText, Volume2, VolumeX } from "lucide-react";
-import { LumaMiniOrb } from "./luma-three-orb";
+import { AudioLines, Bot, MessageSquareText, Volume2, VolumeX } from "lucide-react";
 
-export type ConnectionStatus = "idle" | "connecting" | "connected" | "error" | "closed";
 export type LumaAssistantMode = "chat" | "voice";
 
 interface LumaVoiceHeaderProps {
   assistantMode: LumaAssistantMode;
   onChangeAssistantMode: (mode: LumaAssistantMode) => void;
-  connectionStatus: ConnectionStatus;
-  isCallActive: boolean;
-  isSpeaking: boolean;
-  /** True while the mic is already capturing (also during the connecting phase). */
-  isListening?: boolean;
   isVoiceMuted: boolean;
   onToggleMute: () => void;
 }
@@ -22,44 +15,9 @@ interface LumaVoiceHeaderProps {
 export function LumaVoiceHeader({
   assistantMode,
   onChangeAssistantMode,
-  connectionStatus,
-  isCallActive,
-  isSpeaking,
-  isListening = false,
   isVoiceMuted,
   onToggleMute,
 }: LumaVoiceHeaderProps) {
-  const isRealtime = connectionStatus === "connected";
-  const isConnecting = connectionStatus === "connecting";
-  const isError = connectionStatus === "error";
-
-  const statusText =
-    assistantMode === "chat"
-      ? isVoiceMuted
-        ? "Text replies · Audio muted"
-        : "Online · Ready to help"
-      : isError || connectionStatus === "closed"
-        ? "Connection unavailable"
-        : isConnecting
-          ? // Never claim to be listening before the live session is up.
-            "Connecting..."
-          : isRealtime && isCallActive
-            ? "Connected · Listening"
-            : isCallActive
-              ? "Starting voice..."
-              : "Voice paused";
-
-  const dotClass =
-    assistantMode === "chat"
-      ? "bg-emerald-500"
-      : isError || connectionStatus === "closed"
-        ? "bg-rose-500"
-        : isConnecting || (isCallActive && !isRealtime)
-          ? "bg-amber-400 animate-pulse"
-          : isRealtime && isCallActive
-            ? "bg-emerald-500 animate-pulse"
-            : "bg-slate-300";
-
   const tabClass = (active: boolean) =>
     `inline-flex items-center gap-1 px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
       active
@@ -70,18 +28,13 @@ export function LumaVoiceHeader({
   return (
     <header className="w-full flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
       <div className="flex items-center gap-2.5 min-w-0">
-        <LumaMiniOrb
-          active={assistantMode === "chat" || (isCallActive && !isError)}
-          speaking={isSpeaking}
-        />
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#003f7d] text-white shadow-sm">
+          <Bot className="size-5" aria-hidden="true" />
+        </span>
         <div className="text-left min-w-0">
-          <h3 className="text-[14px] font-semibold text-slate-900 tracking-tight truncate">
+          <h3 className="text-[14px] font-semibold leading-tight text-slate-900 tracking-tight truncate">
             RS Remodeling AI
           </h3>
-          <p className="flex items-center gap-1.5 text-[11px] text-slate-500 leading-tight truncate">
-            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`} aria-hidden />
-            <span className="truncate">{statusText}</span>
-          </p>
         </div>
       </div>
 

@@ -49,6 +49,7 @@ function HomeContent() {
 
   const [setupMode, setSetupMode] = useState<"overview" | "menu" | "scratch" | "templates" | "recent">(initialMode);
   const [selectedTemplateCategory, setSelectedTemplateCategory] = useState<"kitchen" | "bathroom">(initialCat);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   useEffect(() => {
     const mode = searchParams.get("mode");
@@ -98,18 +99,36 @@ function HomeContent() {
   };
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-[#f1f5f9] text-foreground relative select-none">
-      {/* Full-height Left Sidebar - Always displayed */}
+    <div className="flex h-dvh min-w-0 overflow-hidden bg-[#f1f5f9] text-foreground relative select-none">
+      {/* Desktop sidebar and mobile navigation drawer */}
       <StartingSidebar
         setupMode={setupMode}
-        onSetSetupMode={handleNavigateMode}
+        onSetSetupMode={(mode) => {
+          setIsMobileSidebarOpen(false);
+          handleNavigateMode(mode);
+        }}
         selectedTemplateCategory={selectedTemplateCategory}
-        onSelectTemplateCategory={handleSelectTemplateCategory}
-        onCreateFromScratch={() => router.push(kitchenPath("/create-project"))}
+        onSelectTemplateCategory={(category) => {
+          setIsMobileSidebarOpen(false);
+          handleSelectTemplateCategory(category);
+        }}
+        onCreateFromScratch={() => {
+          setIsMobileSidebarOpen(false);
+          router.push(kitchenPath("/create-project"));
+        }}
+        isMobileOpen={isMobileSidebarOpen}
       />
+      {isMobileSidebarOpen && (
+        <button
+          type="button"
+          aria-label="Dismiss navigation overlay"
+          onClick={() => setIsMobileSidebarOpen(false)}
+          className="fixed inset-x-0 top-14 bottom-0 z-40 bg-slate-950/30 md:hidden"
+        />
+      )}
 
       {/* Main Workspace Column: Navbar on Top + Overview / Templates / Recent View below */}
-      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[#f8fafc]">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden bg-[#f8fafc]">
         <StudioNavbar
           isCanvas={false}
           pageTitle={
@@ -120,9 +139,11 @@ function HomeContent() {
               : "Overview"
           }
           onOpenNotifications={() => setSetupMode("overview")}
+          onToggleMobileSidebar={() => setIsMobileSidebarOpen((open) => !open)}
+          isMobileSidebarOpen={isMobileSidebarOpen}
         />
 
-        <main className="flex-1 min-w-0 h-full overflow-hidden bg-[#f8fafc]">
+        <main className="flex-1 min-w-0 min-h-0 overflow-hidden bg-[#f8fafc]">
           {setupMode === "templates" ? (
             <TemplatesCardsView
               category={selectedTemplateCategory}

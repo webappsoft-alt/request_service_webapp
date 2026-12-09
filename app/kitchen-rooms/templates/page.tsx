@@ -16,6 +16,7 @@ function TemplatesPageContent() {
 
   const initialCat = searchParams.get("category") === "bathroom" ? "bathroom" : "kitchen";
   const [selectedCategory, setSelectedCategory] = useState<"kitchen" | "bathroom">(initialCat);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   useEffect(() => {
     const cat = searchParams.get("category");
@@ -44,26 +45,44 @@ function TemplatesPageContent() {
   };
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-[#f1f5f9] text-foreground relative select-none">
+    <div className="flex h-dvh min-w-0 overflow-hidden bg-[#f1f5f9] text-foreground relative select-none">
       <StartingSidebar
         setupMode="templates"
-        onSetSetupMode={handleNavigateMode}
+        onSetSetupMode={(mode) => {
+          setIsMobileSidebarOpen(false);
+          handleNavigateMode(mode);
+        }}
         selectedTemplateCategory={selectedCategory}
         onSelectTemplateCategory={(cat) => {
+          setIsMobileSidebarOpen(false);
           setSelectedCategory(cat);
           router.push(kitchenPath(`/templates?category=${cat}`));
         }}
-        onCreateFromScratch={() => router.push(kitchenPath("/create-project"))}
+        onCreateFromScratch={() => {
+          setIsMobileSidebarOpen(false);
+          router.push(kitchenPath("/create-project"));
+        }}
+        isMobileOpen={isMobileSidebarOpen}
       />
+      {isMobileSidebarOpen && (
+        <button
+          type="button"
+          aria-label="Dismiss navigation overlay"
+          onClick={() => setIsMobileSidebarOpen(false)}
+          className="fixed inset-x-0 top-14 bottom-0 z-40 bg-slate-950/30 md:hidden"
+        />
+      )}
 
-      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[#f8fafc]">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden bg-[#f8fafc]">
         <StudioNavbar
           isCanvas={false}
           pageTitle={`Room Templates · ${selectedCategory === "kitchen" ? "Kitchens" : "Bathrooms"}`}
           onOpenNotifications={() => router.push(kitchenPath("/"))}
+          onToggleMobileSidebar={() => setIsMobileSidebarOpen((open) => !open)}
+          isMobileSidebarOpen={isMobileSidebarOpen}
         />
 
-        <main className="flex-1 min-w-0 h-full overflow-hidden bg-[#f8fafc]">
+        <main className="flex-1 min-w-0 min-h-0 overflow-hidden bg-[#f8fafc]">
           <TemplatesCardsView
             category={selectedCategory}
             onSelectCategory={(cat) => {

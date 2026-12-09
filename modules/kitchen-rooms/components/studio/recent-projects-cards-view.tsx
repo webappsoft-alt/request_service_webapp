@@ -94,9 +94,9 @@ export const RecentProjectsCardsView: React.FC<RecentProjectsCardsViewProps> = (
   };
 
   return (
-    <div className="h-full w-full bg-[#f8fafc] flex flex-col overflow-y-auto p-6 md:p-8 space-y-6 animate-in fade-in-50 duration-200">
+    <div className="h-full min-w-0 w-full bg-[#f8fafc] flex flex-col overflow-y-auto p-4 sm:p-6 xl:p-8 space-y-4 sm:space-y-6 animate-in fade-in-50 duration-200">
       {/* Top Banner Card (Border and shadow removed as requested) */}
-      <div className="bg-white rounded-2xl px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">
+      <div className="bg-white rounded-2xl px-4 sm:px-6 py-4 sm:py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">
         <div>
           <div className="flex items-center gap-2.5">
             <h2 className="text-xl font-bold text-slate-900 tracking-tight">
@@ -122,7 +122,7 @@ export const RecentProjectsCardsView: React.FC<RecentProjectsCardsViewProps> = (
 
       {/* Loading Skeleton Cards Grid */}
       {isLoading && projects.length === 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-in fade-in-50 duration-200">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-6 animate-in fade-in-50 duration-200">
           {[...Array(6)].map((_, idx) => (
             <div
               key={idx}
@@ -157,7 +157,7 @@ export const RecentProjectsCardsView: React.FC<RecentProjectsCardsViewProps> = (
         </div>
       ) : projects.length === 0 ? (
         /* Empty State */
-        <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-12 flex flex-col items-center justify-center text-center space-y-4">
+        <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-6 sm:p-12 flex flex-col items-center justify-center text-center space-y-4">
           <div className="w-14 h-14 rounded-2xl bg-[#f0f5fa] text-[#002f5e] flex items-center justify-center">
             <FolderOpen className="h-7 w-7" />
           </div>
@@ -177,7 +177,7 @@ export const RecentProjectsCardsView: React.FC<RecentProjectsCardsViewProps> = (
         </div>
       ) : (
         /* Projects Cards Grid (Clean Flat Bordered Architectural Design) */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-6">
           {projects.map((proj) => (
             <div
               key={proj.id}
@@ -233,7 +233,7 @@ export const RecentProjectsCardsView: React.FC<RecentProjectsCardsViewProps> = (
               </div>
 
               {/* Card Body */}
-              <div className="p-5 space-y-3 flex-1 flex flex-col justify-between">
+              <div className="p-4 sm:p-5 space-y-3 flex-1 flex flex-col justify-between">
                 <div>
                   <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
                     <div className="w-5 h-5 rounded-md bg-[#eef3f9] text-[#003f7d] font-bold text-[9px] flex items-center justify-center uppercase shrink-0">

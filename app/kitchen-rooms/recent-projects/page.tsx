@@ -1,7 +1,7 @@
 "use client";
 
 import { kitchenPath } from "@/modules/kitchen-rooms/lib/kitchen-paths";
-import React, { Suspense } from "react";
+import React, { Suspense, useState } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { StartingSidebar } from "@/modules/kitchen-rooms/components/studio/starting-sidebar";
@@ -26,6 +26,7 @@ const RecentProjectsCardsView = dynamic(
 function RecentProjectsContent() {
   const router = useRouter();
   const { loadRecentProject } = useProject();
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   const handleNavigateMode = (mode: "overview" | "menu" | "scratch" | "templates" | "recent") => {
     if (mode === "scratch") {
@@ -47,23 +48,43 @@ function RecentProjectsContent() {
   };
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-[#f1f5f9] text-foreground relative select-none">
+    <div className="flex h-dvh min-w-0 overflow-hidden bg-[#f1f5f9] text-foreground relative select-none">
       <StartingSidebar
         setupMode="recent"
-        onSetSetupMode={handleNavigateMode}
+        onSetSetupMode={(mode) => {
+          setIsMobileSidebarOpen(false);
+          handleNavigateMode(mode);
+        }}
         selectedTemplateCategory="kitchen"
-        onSelectTemplateCategory={(cat) => router.push(kitchenPath(`/templates?category=${cat}`))}
-        onCreateFromScratch={() => router.push(kitchenPath("/create-project"))}
+        onSelectTemplateCategory={(cat) => {
+          setIsMobileSidebarOpen(false);
+          router.push(kitchenPath(`/templates?category=${cat}`));
+        }}
+        onCreateFromScratch={() => {
+          setIsMobileSidebarOpen(false);
+          router.push(kitchenPath("/create-project"));
+        }}
+        isMobileOpen={isMobileSidebarOpen}
       />
+      {isMobileSidebarOpen && (
+        <button
+          type="button"
+          aria-label="Dismiss navigation overlay"
+          onClick={() => setIsMobileSidebarOpen(false)}
+          className="fixed inset-x-0 top-14 bottom-0 z-40 bg-slate-950/30 md:hidden"
+        />
+      )}
 
-      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[#f8fafc]">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden bg-[#f8fafc]">
         <StudioNavbar
           isCanvas={false}
           pageTitle="Recent Projects"
           onOpenNotifications={() => router.push(kitchenPath("/"))}
+          onToggleMobileSidebar={() => setIsMobileSidebarOpen((open) => !open)}
+          isMobileSidebarOpen={isMobileSidebarOpen}
         />
 
-        <main className="flex-1 min-w-0 h-full overflow-hidden bg-[#f8fafc]">
+        <main className="flex-1 min-w-0 min-h-0 overflow-hidden bg-[#f8fafc]">
           <RecentProjectsCardsView
             onLoadRecentProject={handleLoadRecentProject}
             onCreateFromScratch={() => router.push(kitchenPath("/create-project"))}

@@ -199,15 +199,15 @@ export const StudioOverviewView: React.FC<StudioOverviewViewProps> = ({
   const bathroomStroke = totalProjects > 0 ? (bathroomPct / 100) * circumference : 0;
 
   return (
-    <div className="h-full w-full bg-[#f8fafc] flex flex-col overflow-y-auto p-6 md:p-8 space-y-6 animate-in fade-in-50 duration-200">
+    <div className="h-full min-w-0 w-full bg-[#f8fafc] flex flex-col overflow-y-auto p-3 sm:p-5 xl:p-8 space-y-3 sm:space-y-5 animate-in fade-in-50 duration-200">
       {/* 1. Header Card (Flat borderless, shadowless style) */}
-      <div className="bg-white rounded-2xl px-6 py-5 shrink-0">
+      <div className="bg-white rounded-2xl px-4 sm:px-6 py-4 sm:py-5 shrink-0">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
               Studio Overview
             </h1>
-            <p className="text-xs text-slate-500 mt-1 font-medium">
+            <p className="text-xs sm:text-sm leading-relaxed text-slate-500 mt-1 font-medium">
               Welcome back! Here is an overview of your active design projects, creation trends, and client updates.
             </p>
           </div>
@@ -215,7 +215,7 @@ export const StudioOverviewView: React.FC<StudioOverviewViewProps> = ({
           <button
             type="button"
             onClick={onCreateFromScratch}
-            className="px-4 py-2.5 rounded-xl bg-[#003f7d] hover:bg-[#003264] text-white text-xs font-bold transition-all shadow-xs flex items-center gap-2 cursor-pointer self-start sm:self-auto"
+            className="px-3.5 sm:px-4 py-2.5 rounded-xl bg-[#003f7d] hover:bg-[#003264] text-white text-xs sm:text-sm font-bold transition-all shadow-xs flex items-center gap-2 cursor-pointer self-start sm:self-auto"
           >
             <Plus className="h-4 w-4" />
             <span>Create from Scratch</span>
@@ -224,18 +224,18 @@ export const StudioOverviewView: React.FC<StudioOverviewViewProps> = ({
       </div>
 
       {/* 2. Key Metrics Row (Dynamic values from DB) */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-4">
+      <div className="grid grid-cols-1 min-[380px]:grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-4">
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-3 sm:p-4">
           <div className="flex items-center justify-between text-slate-400">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <span className="text-[10px] sm:text-[11px] leading-snug font-semibold uppercase tracking-wider text-slate-500">
               Total Projects
             </span>
             <div className="w-8 h-8 rounded-lg bg-blue-50 text-[#003f7d] flex items-center justify-center">
               <FolderOpen className="h-4 w-4" />
             </div>
           </div>
-          <div className="text-2xl font-bold text-slate-900 mt-2">{totalProjects}</div>
-          <div className="text-[11px] text-emerald-600 font-semibold flex items-center gap-1 mt-1">
+          <div className="text-xl sm:text-2xl font-bold text-slate-900 mt-2">{totalProjects}</div>
+          <div className="text-[11px] sm:text-xs leading-relaxed text-emerald-600 font-semibold flex items-center gap-1 mt-1">
             <TrendingUp className="h-3 w-3" />
             <span>
               {createdThisMonth > 0
@@ -245,47 +245,47 @@ export const StudioOverviewView: React.FC<StudioOverviewViewProps> = ({
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-4">
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-3 sm:p-4">
           <div className="flex items-center justify-between text-slate-400">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <span className="text-[10px] sm:text-[11px] leading-snug font-semibold uppercase tracking-wider text-slate-500">
               Kitchen Designs
             </span>
             <div className="w-8 h-8 rounded-lg bg-blue-50 text-[#003f7d] flex items-center justify-center">
               <CookingPot className="h-4 w-4" />
             </div>
           </div>
-          <div className="text-2xl font-bold text-slate-900 mt-2">{kitchenCount}</div>
-          <div className="text-[11px] text-slate-500 font-medium mt-1">
+          <div className="text-xl sm:text-2xl font-bold text-slate-900 mt-2">{kitchenCount}</div>
+          <div className="text-[11px] sm:text-xs leading-relaxed text-slate-500 font-medium mt-1">
             {kitchenPct}% of total room projects
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-4">
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-3 sm:p-4">
           <div className="flex items-center justify-between text-slate-400">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <span className="text-[10px] sm:text-[11px] leading-snug font-semibold uppercase tracking-wider text-slate-500">
               Bathroom Designs
             </span>
             <div className="w-8 h-8 rounded-lg bg-sky-50 text-[#0284c7] flex items-center justify-center">
               <Bath className="h-4 w-4" />
             </div>
           </div>
-          <div className="text-2xl font-bold text-slate-900 mt-2">{bathroomCount}</div>
-          <div className="text-[11px] text-slate-500 font-medium mt-1">
+          <div className="text-xl sm:text-2xl font-bold text-slate-900 mt-2">{bathroomCount}</div>
+          <div className="text-[11px] sm:text-xs leading-relaxed text-slate-500 font-medium mt-1">
             {bathroomPct}% of total room projects
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-4">
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-3 sm:p-4">
           <div className="flex items-center justify-between text-slate-400">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <span className="text-[10px] sm:text-[11px] leading-snug font-semibold uppercase tracking-wider text-slate-500">
               Draft Status
             </span>
             <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
               <CheckCircle2 className="h-4 w-4" />
             </div>
           </div>
-          <div className="text-2xl font-bold text-slate-900 mt-2">{configuredPct}%</div>
-          <div className="text-[11px] text-emerald-600 font-semibold flex items-center gap-1 mt-1">
+          <div className="text-xl sm:text-2xl font-bold text-slate-900 mt-2">{configuredPct}%</div>
+          <div className="text-[11px] sm:text-xs leading-relaxed text-emerald-600 font-semibold flex items-center gap-1 mt-1">
             <span>
               {configuredCount > 0
                 ? `${configuredCount} of ${totalProjects} rooms configured`
@@ -296,9 +296,9 @@ export const StudioOverviewView: React.FC<StudioOverviewViewProps> = ({
       </div>
 
       {/* 3. Graphs Row: Timeline Graph + Donut Chart */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-3 sm:gap-5">
         {/* Graph A: Projects Created Timeline (Bar Chart) */}
-        <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200/90 p-5 flex flex-col justify-between">
+        <div className="xl:col-span-8 bg-white rounded-2xl border border-slate-200/90 p-3 sm:p-5 flex flex-col justify-between">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
             <div>
               <h2 className="text-sm font-bold text-slate-900 tracking-tight flex items-center gap-2">
@@ -315,7 +315,7 @@ export const StudioOverviewView: React.FC<StudioOverviewViewProps> = ({
               <button
                 type="button"
                 onClick={() => setTimelinePeriod("week")}
-                className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
+                className={`whitespace-nowrap px-2 sm:px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
                   timelinePeriod === "week"
                     ? "bg-[#003f7d] text-white shadow-xs"
                     : "text-slate-600 hover:text-slate-900"
@@ -326,7 +326,7 @@ export const StudioOverviewView: React.FC<StudioOverviewViewProps> = ({
               <button
                 type="button"
                 onClick={() => setTimelinePeriod("month")}
-                className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
+                className={`whitespace-nowrap px-2 sm:px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
                   timelinePeriod === "month"
                     ? "bg-[#003f7d] text-white shadow-xs"
                     : "text-slate-600 hover:text-slate-900"
@@ -337,7 +337,7 @@ export const StudioOverviewView: React.FC<StudioOverviewViewProps> = ({
               <button
                 type="button"
                 onClick={() => setTimelinePeriod("all")}
-                className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
+                className={`whitespace-nowrap px-2 sm:px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
                   timelinePeriod === "all"
                     ? "bg-[#003f7d] text-white shadow-xs"
                     : "text-slate-600 hover:text-slate-900"
@@ -376,7 +376,7 @@ export const StudioOverviewView: React.FC<StudioOverviewViewProps> = ({
         </div>
 
         {/* Graph B: Donut Chart (Kitchen vs Bathroom) */}
-        <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200/90 p-5 flex flex-col justify-between">
+        <div className="xl:col-span-4 bg-white rounded-2xl border border-slate-200/90 p-3 sm:p-5 flex flex-col justify-between">
           <div className="pb-3 border-b border-slate-100">
             <h2 className="text-sm font-bold text-slate-900 tracking-tight flex items-center gap-2">
               <Layers className="h-4 w-4 text-[#003f7d]" />
@@ -463,9 +463,9 @@ export const StudioOverviewView: React.FC<StudioOverviewViewProps> = ({
       </div>
 
       {/* 4. Bottom Row: Recent Projects + Real Activity Updates */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-3 sm:gap-5">
         {/* Left Side: Recent Projects */}
-        <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/90 p-5 flex flex-col justify-between">
+        <div className="xl:col-span-7 bg-white rounded-2xl border border-slate-200/90 p-3 sm:p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>
@@ -551,7 +551,7 @@ export const StudioOverviewView: React.FC<StudioOverviewViewProps> = ({
         </div>
 
         {/* Right Side: Studio Notifications / Real Updates */}
-        <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200/90 p-5 flex flex-col justify-between">
+        <div className="xl:col-span-5 bg-white rounded-2xl border border-slate-200/90 p-3 sm:p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>

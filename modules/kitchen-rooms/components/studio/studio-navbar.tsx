@@ -27,6 +27,8 @@ import {
   ArrowRight,
   ChevronRight,
   RefreshCw,
+  Menu,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -119,6 +121,8 @@ export interface StudioNavbarProps {
   breadcrumbParent?: { label: string; href: string };
   onOpenNotifications?: () => void;
   onOpenAIAssistant?: () => void;
+  onToggleMobileSidebar?: () => void;
+  isMobileSidebarOpen?: boolean;
 }
 
 const NAVBAR_NOTIFICATIONS = [
@@ -177,6 +181,8 @@ export function StudioNavbar({
   breadcrumbParent,
   onOpenNotifications,
   onOpenAIAssistant,
+  onToggleMobileSidebar,
+  isMobileSidebarOpen = false,
 }: StudioNavbarProps) {
   const isBathroom = Boolean(roomType?.toLowerCase().includes("bath"));
 
@@ -386,10 +392,21 @@ export function StudioNavbar({
       {/* ========================================================= */}
       {!isCanvas ? (
         // Non-canvas Pages (Recent Projects, Templates)
-        <div className="order-1 flex flex-1 items-center gap-3 xl:flex-none">
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-sm md:text-base font-bold text-slate-900 tracking-tight flex items-center gap-2">
-              <span>{pageTitle}</span>
+        <div className="order-1 flex min-w-0 flex-1 items-center gap-2.5 xl:flex-none">
+          {onToggleMobileSidebar && (
+            <button
+              type="button"
+              onClick={onToggleMobileSidebar}
+              aria-label={isMobileSidebarOpen ? "Close navigation menu" : "Open navigation menu"}
+              aria-expanded={isMobileSidebarOpen}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 md:hidden"
+            >
+              {isMobileSidebarOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            </button>
+          )}
+          <div className="flex min-w-0 items-center gap-2.5">
+            <h1 className="min-w-0 truncate text-sm font-bold tracking-tight text-slate-900 sm:text-base">
+              <span className="block truncate">{pageTitle}</span>
             </h1>
           </div>
         </div>

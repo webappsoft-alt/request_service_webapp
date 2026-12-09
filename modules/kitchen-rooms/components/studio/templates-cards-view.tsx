@@ -30,9 +30,9 @@ export const TemplatesCardsView: React.FC<TemplatesCardsViewProps> = ({
   const templates = ROOM_TEMPLATES.filter((t) => t.category === category);
 
   return (
-    <div className="h-full w-full bg-[#f8fafc] flex flex-col overflow-y-auto p-6 md:p-8 space-y-6 animate-in fade-in-50 duration-200">
+    <div className="h-full min-w-0 w-full bg-[#f8fafc] flex flex-col overflow-y-auto p-4 sm:p-6 xl:p-8 space-y-4 sm:space-y-6 animate-in fade-in-50 duration-200">
       {/* Top Banner (Border and shadow removed as requested) */}
-      <div className="bg-white rounded-2xl px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">
+      <div className="bg-white rounded-2xl px-4 sm:px-6 py-4 sm:py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">
         <div>
           <h2 className="text-xl font-bold text-slate-900 tracking-tight">
             Choose a {category === "kitchen" ? "Kitchen" : "Bathroom"} Template
@@ -72,7 +72,7 @@ export const TemplatesCardsView: React.FC<TemplatesCardsViewProps> = ({
       </div>
 
       {/* Cards Grid (Clean Flat Bordered Modern Architectural Cards) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-6">
         {templates.map((template) => {
           const widthFt = Math.round(template.dimensions.widthInches / 12);
           const lengthFt = Math.round(template.dimensions.lengthInches / 12);

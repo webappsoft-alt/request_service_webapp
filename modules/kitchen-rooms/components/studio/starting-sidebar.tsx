@@ -34,6 +34,7 @@ interface StartingSidebarProps {
   selectedTemplateCategory: "kitchen" | "bathroom";
   onSelectTemplateCategory: (cat: "kitchen" | "bathroom") => void;
   onCreateFromScratch: () => void;
+  isMobileOpen?: boolean;
   userName?: string;
   userRole?: string;
   userAvatar?: string;
@@ -46,6 +47,7 @@ export const StartingSidebar: React.FC<StartingSidebarProps> = ({
   selectedTemplateCategory,
   onSelectTemplateCategory,
   onCreateFromScratch,
+  isMobileOpen = false,
   onLogout,
 }) => {
   const router = useRouter();
@@ -60,6 +62,15 @@ export const StartingSidebar: React.FC<StartingSidebarProps> = ({
     }>
   >([]);
   const templatesRef = React.useRef<HTMLDivElement>(null);
+  const navButtonLayout = `justify-center lg:justify-start px-1 lg:px-3 py-2.5 gap-0 lg:gap-3 ${
+    isMobileOpen ? "max-md:justify-start max-md:gap-3 max-md:px-3" : ""
+  }`;
+  const subNavButtonLayout = `justify-center lg:justify-start px-1 lg:px-3 py-2 gap-0 lg:gap-2.5 ${
+    isMobileOpen ? "max-md:justify-start max-md:gap-2.5 max-md:px-3" : ""
+  }`;
+  const navLabelClass = isMobileOpen
+    ? "hidden truncate max-md:inline lg:inline"
+    : "hidden truncate lg:inline";
 
   useEffect(() => {
     let cancelled = false;
@@ -141,20 +152,32 @@ export const StartingSidebar: React.FC<StartingSidebarProps> = ({
   };
 
   return (
-    <aside className="shrink-0 w-16 md:w-[270px] h-full bg-white border-r border-[#cbd5e1] flex flex-col justify-between text-slate-800 select-none z-20 shadow-xs">
+    <aside
+      className={`shrink-0 bg-white border-r border-[#cbd5e1] flex-col justify-between text-slate-800 select-none ${
+        isMobileOpen
+          ? "fixed top-14 bottom-0 left-0 z-[60] flex h-auto w-[85vw] max-w-[260px] shadow-xl md:static md:z-20 md:h-full md:w-14 md:max-w-none md:shadow-xs lg:w-[260px]"
+          : "hidden h-full w-14 md:flex md:static md:z-20 lg:w-[260px]"
+      }`}
+    >
       {/* Top Header matching navbar height (h-14) */}
-      <div className="h-14 px-1 md:px-4 flex items-center justify-center md:justify-start border-b border-[#cbd5e1] shrink-0">
+      <div
+        className={`h-14 px-1 lg:px-4 flex items-center justify-center lg:justify-start border-b border-[#cbd5e1] shrink-0 ${
+          isMobileOpen ? "max-md:justify-start max-md:px-4" : ""
+        }`}
+      >
         <button
           type="button"
           onClick={() => onSetSetupMode("overview")}
           aria-label="Kitchen Planner Studio Plan"
           title="Kitchen Planner Studio Plan"
-          className="flex items-center justify-center md:justify-start gap-2.5 text-left w-full cursor-pointer hover:opacity-90 transition-opacity"
+          className={`flex items-center justify-center lg:justify-start gap-2.5 text-left w-full cursor-pointer hover:opacity-90 transition-opacity ${
+            isMobileOpen ? "max-md:justify-start" : ""
+          }`}
         >
           <div className="w-8 h-8 rounded-lg bg-[#003f7d] text-white flex items-center justify-center font-bold text-sm shadow-xs shrink-0">
             <Box className="h-4.5 w-4.5" />
           </div>
-          <div className="hidden md:flex flex-col min-w-0">
+          <div className={`${isMobileOpen ? "hidden max-md:flex lg:flex" : "hidden lg:flex"} flex-col min-w-0`}>
             <span className="font-bold text-sm tracking-tight text-slate-900 leading-tight truncate">
               Kitchen Planner
             </span>
@@ -166,9 +189,13 @@ export const StartingSidebar: React.FC<StartingSidebarProps> = ({
       </div>
 
       {/* Main Navigation Links */}
-      <div className="flex-1 px-1 md:px-3.5 py-4 space-y-4 overflow-y-auto md:overflow-visible">
+      <div
+        className={`flex-1 px-1 lg:px-3.5 py-4 space-y-4 overflow-y-auto lg:overflow-visible ${
+          isMobileOpen ? "max-md:px-3" : ""
+        }`}
+      >
         {/* Quick Search Bar */}
-        <div className="hidden px-0.5 md:block">
+        <div className="hidden px-0.5 lg:block">
           <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 transition-colors border border-slate-200 text-slate-600 focus-within:border-[#003f7d] focus-within:ring-1 focus-within:ring-[#003f7d]/20">
             <Search className="h-4 w-4 text-slate-400 shrink-0" />
             <input
@@ -183,7 +210,7 @@ export const StartingSidebar: React.FC<StartingSidebarProps> = ({
 
         {/* Project Shortcuts Group */}
         <div className="space-y-1 pt-1">
-          <div className="hidden px-3 py-1 text-[11px] font-semibold text-slate-400 uppercase tracking-wider md:block">
+          <div className="hidden px-3 py-1 text-[11px] font-semibold text-slate-400 uppercase tracking-wider lg:block">
             Project shortcuts
           </div>
 
@@ -193,7 +220,7 @@ export const StartingSidebar: React.FC<StartingSidebarProps> = ({
             onClick={() => onSetSetupMode("overview")}
             aria-label="Overview"
             title="Overview"
-            className={`w-full justify-center md:justify-start px-1 md:px-3 py-2.5 rounded-xl font-medium text-xs flex items-center gap-0 md:gap-3 transition-colors cursor-pointer group ${
+            className={`w-full ${navButtonLayout} rounded-xl font-medium text-xs flex items-center transition-colors cursor-pointer group ${
               setupMode === "overview" || setupMode === "menu"
                 ? "bg-[#003f7d] text-white font-semibold shadow-xs"
                 : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
@@ -206,9 +233,11 @@ export const StartingSidebar: React.FC<StartingSidebarProps> = ({
                   : "text-slate-500 group-hover:text-slate-800"
               }`}
             />
-            <span className="hidden truncate md:inline">Overview</span>
+            <span className={navLabelClass}>Overview</span>
             <span
-              className={`hidden ml-auto text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md md:inline-flex ${
+              className={`hidden ml-auto text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md ${
+                isMobileOpen ? "max-md:inline-flex lg:inline-flex" : "lg:inline-flex"
+              } ${
                 setupMode === "overview" || setupMode === "menu"
                   ? "bg-white/20 text-white"
                   : "bg-slate-100 text-slate-500"
@@ -224,7 +253,7 @@ export const StartingSidebar: React.FC<StartingSidebarProps> = ({
             onClick={onCreateFromScratch}
             aria-label="Create from Scratch"
             title="Create from Scratch"
-            className={`w-full justify-center md:justify-start px-1 md:px-3 py-2.5 rounded-xl font-medium text-xs flex items-center gap-0 md:gap-3 transition-colors cursor-pointer group ${
+            className={`w-full ${navButtonLayout} rounded-xl font-medium text-xs flex items-center transition-colors cursor-pointer group ${
               setupMode === "scratch"
                 ? "bg-[#003f7d] text-white font-semibold shadow-xs"
                 : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
@@ -237,9 +266,11 @@ export const StartingSidebar: React.FC<StartingSidebarProps> = ({
                   : "text-slate-500 group-hover:text-slate-800"
               }`}
             />
-            <span className="hidden truncate md:inline">Create from Scratch</span>
+            <span className={navLabelClass}>Create from Scratch</span>
             <span
-              className={`hidden ml-auto text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md md:inline-flex ${
+              className={`hidden ml-auto text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md ${
+                isMobileOpen ? "max-md:inline-flex lg:inline-flex" : "lg:inline-flex"
+              } ${
                 setupMode === "scratch"
                   ? "bg-white/20 text-white"
                   : "bg-slate-100 text-slate-500"
@@ -259,7 +290,7 @@ export const StartingSidebar: React.FC<StartingSidebarProps> = ({
               }}
               aria-label="Room Templates"
               title="Room Templates"
-              className={`w-full justify-center md:justify-start px-1 md:px-3 py-2.5 rounded-xl text-xs font-medium flex items-center gap-0 md:gap-3 transition-all cursor-pointer group ${
+              className={`w-full ${navButtonLayout} rounded-xl text-xs font-medium flex items-center transition-all cursor-pointer group ${
                 setupMode === "templates"
                   ? "bg-[#eef3f9] text-[#003f7d] font-semibold border border-[#003f7d]/20"
                   : isTemplatesOpen
@@ -274,9 +305,9 @@ export const StartingSidebar: React.FC<StartingSidebarProps> = ({
                     : "text-slate-500 group-hover:text-slate-800"
                 }`}
               />
-              <span className="hidden truncate md:inline">Room Templates</span>
+              <span className={navLabelClass}>Room Templates</span>
               <ChevronRight
-                className={`hidden h-4 w-4 ml-auto shrink-0 transition-transform duration-200 md:block ${
+                className={`hidden h-4 w-4 ml-auto shrink-0 transition-transform duration-200 lg:block ${
                   setupMode === "templates" || isTemplatesOpen
                     ? "rotate-90 text-[#003f7d]"
                     : "text-slate-400 group-hover:text-slate-700"
@@ -295,7 +326,7 @@ export const StartingSidebar: React.FC<StartingSidebarProps> = ({
                   }}
                   aria-label="Kitchen Layouts"
                   title="Kitchen Layouts"
-                  className={`w-full justify-center md:justify-start px-1 md:px-3 py-2 rounded-lg text-xs font-medium flex items-center gap-0 md:gap-2.5 transition-colors cursor-pointer ${
+                  className={`w-full ${subNavButtonLayout} rounded-lg text-xs font-medium flex items-center transition-colors cursor-pointer ${
                     setupMode === "templates" && selectedTemplateCategory === "kitchen"
                       ? "bg-[#003f7d] text-white font-semibold shadow-xs"
                       : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
@@ -308,7 +339,7 @@ export const StartingSidebar: React.FC<StartingSidebarProps> = ({
                         : "text-[#003f7d]"
                     }`}
                   />
-                  <span className="hidden truncate md:inline">Kitchen Layouts</span>
+                  <span className={navLabelClass}>Kitchen Layouts</span>
                 </button>
 
                 <button
@@ -319,7 +350,7 @@ export const StartingSidebar: React.FC<StartingSidebarProps> = ({
                   }}
                   aria-label="Bathroom Layouts"
                   title="Bathroom Layouts"
-                  className={`w-full justify-center md:justify-start px-1 md:px-3 py-2 rounded-lg text-xs font-medium flex items-center gap-0 md:gap-2.5 transition-colors cursor-pointer ${
+                  className={`w-full ${subNavButtonLayout} rounded-lg text-xs font-medium flex items-center transition-colors cursor-pointer ${
                     setupMode === "templates" && selectedTemplateCategory === "bathroom"
                       ? "bg-[#003f7d] text-white font-semibold shadow-xs"
                       : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
@@ -332,7 +363,7 @@ export const StartingSidebar: React.FC<StartingSidebarProps> = ({
                         : "text-[#003f7d]"
                     }`}
                   />
-                  <span className="hidden truncate md:inline">Bathroom Layouts</span>
+                  <span className={navLabelClass}>Bathroom Layouts</span>
                 </button>
               </div>
             )}
@@ -343,7 +374,7 @@ export const StartingSidebar: React.FC<StartingSidebarProps> = ({
             onClick={() => onSetSetupMode("recent")}
             aria-label="Recent Projects"
             title="Recent Projects"
-            className={`w-full justify-center md:justify-start px-1 md:px-3 py-2.5 rounded-xl text-xs font-medium flex items-center gap-0 md:gap-3 transition-colors cursor-pointer group ${
+            className={`w-full ${navButtonLayout} rounded-xl text-xs font-medium flex items-center transition-colors cursor-pointer group ${
               setupMode === "recent"
                 ? "bg-[#003f7d] text-white font-semibold shadow-xs"
                 : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
@@ -356,12 +387,12 @@ export const StartingSidebar: React.FC<StartingSidebarProps> = ({
                   : "text-slate-500 group-hover:text-slate-800"
               }`}
             />
-            <span className="hidden truncate md:inline">Recent Projects</span>
+            <span className={navLabelClass}>Recent Projects</span>
           </button>
 
           {/* 5. User Specific Designs (Surfaced in Sidebar Menu) */}
           {userDesigns.length > 0 && (
-            <div className="hidden md:block pt-3 space-y-1.5 border-t border-slate-100 mt-3">
+            <div className="hidden lg:block pt-3 space-y-1.5 border-t border-slate-100 mt-3">
               <div className="px-3 py-1 flex items-center justify-between">
                 <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
                   Your Designs
@@ -433,15 +464,17 @@ export const StartingSidebar: React.FC<StartingSidebarProps> = ({
       </div>
 
       {/* Bottom Logout Button Only */}
-      <div className="p-1 md:p-3 border-t border-slate-200 bg-slate-50/80 shrink-0">
+      <div className="p-1 lg:p-3 border-t border-slate-200 bg-slate-50/80 shrink-0">
         <button
           onClick={handleLogout}
           aria-label="Log out of session"
-          className="w-full py-2 px-1 md:px-3 rounded-xl bg-white hover:bg-slate-100 text-slate-700 hover:text-rose-600 text-xs font-semibold flex items-center justify-center gap-0 md:gap-2 transition-colors cursor-pointer border border-slate-200/90 shadow-2xs group"
+          className={`w-full py-2 px-1 lg:px-3 rounded-xl bg-white hover:bg-slate-100 text-slate-700 hover:text-rose-600 text-xs font-semibold flex items-center justify-center gap-0 lg:gap-2 transition-colors cursor-pointer border border-slate-200/90 shadow-2xs group ${
+            isMobileOpen ? "max-md:justify-start max-md:gap-2 max-md:px-3" : ""
+          }`}
           title="Log out of session"
         >
           <LogOut className="h-4 w-4 text-slate-500 group-hover:text-rose-600 transition-colors" />
-          <span className="hidden md:inline">Log Out</span>
+          <span className={navLabelClass}>Log Out</span>
         </button>
       </div>
     </aside>

@@ -361,7 +361,7 @@ export const ProjectSetupPageView: React.FC<ProjectSetupPageViewProps> = ({
     <div className="h-full w-full bg-white text-slate-900 flex flex-col overflow-hidden relative select-none animate-in fade-in duration-200">
       
       {/* Top Header Row with enlarged Cross Icon & Title */}
-      <div className="flex items-center gap-4 px-8 sm:px-14 pt-8 z-20 shrink-0">
+      <div className="flex items-center gap-3 px-4 sm:px-8 xl:px-14 pt-4 sm:pt-8 z-20 shrink-0">
         <button
           type="button"
           onClick={onClose}
@@ -376,7 +376,7 @@ export const ProjectSetupPageView: React.FC<ProjectSetupPageViewProps> = ({
       </div>
 
       {/* Main Container: Left Form + Right Studio 3D Cards */}
-      <div className="flex-1 flex flex-col lg:flex-row items-center justify-between px-8 sm:px-14 lg:px-24 py-8 z-10 overflow-y-auto">
+      <div className="flex-1 flex flex-col 2xl:flex-row items-center justify-between px-4 sm:px-8 xl:px-24 py-4 sm:py-8 z-10 overflow-y-auto">
         
         {/* Left Side: Dynamic Form Pages */}
         <div
@@ -424,11 +424,11 @@ export const ProjectSetupPageView: React.FC<ProjectSetupPageViewProps> = ({
                   <label className="text-xs font-bold text-slate-700 tracking-wide uppercase">
                     Room Type
                   </label>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-2 gap-2 sm:gap-3">
                     <button
                       type="button"
                       onClick={() => setRoomType("kitchen")}
-                      className={`py-3 px-4 rounded-xl border-2 text-xs font-bold flex items-center justify-center gap-2.5 transition-all cursor-pointer ${
+                      className={`py-3 px-2 sm:px-4 rounded-xl border-2 text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 sm:gap-2.5 transition-all cursor-pointer ${
                         roomType === "kitchen"
                           ? "border-[#005bb5] bg-blue-50/70 text-[#005bb5] shadow-xs"
                           : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
@@ -440,7 +440,7 @@ export const ProjectSetupPageView: React.FC<ProjectSetupPageViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setRoomType("bathroom")}
-                      className={`py-3 px-4 rounded-xl border-2 text-xs font-bold flex items-center justify-center gap-2.5 transition-all cursor-pointer ${
+                      className={`py-3 px-2 sm:px-4 rounded-xl border-2 text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 sm:gap-2.5 transition-all cursor-pointer ${
                         roomType === "bathroom"
                           ? "border-[#005bb5] bg-blue-50/70 text-[#005bb5] shadow-xs"
                           : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
@@ -1129,8 +1129,8 @@ export const ProjectSetupPageView: React.FC<ProjectSetupPageViewProps> = ({
               {/* Summary Cards */}
               <div className="rounded-2xl bg-slate-50/70 p-5 space-y-4 text-xs">
                 {/* Header: Project Name & Room Type */}
-                <div className="flex items-center justify-between pb-2 border-b border-slate-200/60">
-                  <div className="flex items-center gap-3">
+                <div className="flex flex-col gap-3 pb-2 border-b border-slate-200/60 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex min-w-0 items-center gap-3">
                     <div className="w-9 h-9 rounded-xl bg-blue-50 text-[#005bb5] flex items-center justify-center font-bold text-sm shrink-0">
                       {roomType === "kitchen" ? (
                         <CookingPot className="h-4 w-4" />
@@ -1138,16 +1138,16 @@ export const ProjectSetupPageView: React.FC<ProjectSetupPageViewProps> = ({
                         <Bath className="h-4 w-4" />
                       )}
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <span className="text-xs font-bold text-black block">
                         Project name
                       </span>
-                      <div className="text-base font-bold text-slate-900 leading-tight mt-0.5">
+                      <div className="break-words text-base font-bold text-slate-900 leading-tight mt-0.5">
                         {projectName}
                       </div>
                     </div>
                   </div>
-                  <span className="px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-[#005bb5] border border-blue-100 flex items-center gap-1.5">
+                  <span className="self-start px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-[#005bb5] border border-blue-100 flex items-center gap-1.5 sm:self-auto">
                     {roomType === "kitchen" ? (
                       <>
                         <CookingPot className="h-3 w-3" />
@@ -1167,7 +1167,7 @@ export const ProjectSetupPageView: React.FC<ProjectSetupPageViewProps> = ({
                   <span className="text-xs font-bold text-black block mb-2">
                     Room dimensions
                   </span>
-                  <div className="grid grid-cols-3 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <div className="p-3 rounded-xl bg-white shadow-xs">
                       <div className="text-[11px] font-semibold text-black">Width</div>
                       <div className="text-sm font-bold text-slate-900 mt-0.5">
@@ -1199,7 +1199,7 @@ export const ProjectSetupPageView: React.FC<ProjectSetupPageViewProps> = ({
                   <span className="text-xs font-bold text-black block mb-2">
                     Selected surfaces & finishes
                   </span>
-                  <div className="grid grid-cols-3 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     {/* Flooring */}
                     <div className="p-2.5 rounded-xl bg-white shadow-xs flex flex-col justify-between">
                       <div
@@ -1277,7 +1277,7 @@ export const ProjectSetupPageView: React.FC<ProjectSetupPageViewProps> = ({
         </div>
 
         {/* Right Side: Floating 3D Cards with generous spacing and unclipped layout */}
-        <div className="hidden lg:flex w-[480px] h-[520px] relative items-center justify-center shrink-0 select-none">
+        <div className="hidden 2xl:flex w-[480px] h-[520px] relative items-center justify-center shrink-0 select-none">
           {/* Subtle Ambient Backlights */}
           <div className="absolute w-80 h-80 rounded-full bg-[#005bb5]/10 blur-3xl -top-10 -right-10 pointer-events-none" />
           <div className="absolute w-80 h-80 rounded-full bg-blue-100/60 blur-3xl bottom-0 right-10 pointer-events-none" />

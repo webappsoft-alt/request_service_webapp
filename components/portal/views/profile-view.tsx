@@ -1114,13 +1114,17 @@ export function ProfileView() {
                     onValueChange={setEmployeeCount}
                   >
                     <SelectTrigger id="team" className="w-full">
-                      <SelectValue placeholder="Optional" />
+                      <SelectValue placeholder="Select team size" />
                     </SelectTrigger>
                     <SelectContent
                       position="popper"
                       align="start"
                       className="z-[100] w-[var(--radix-select-trigger-width)]"
                     >
+                      {/* A saved size outside the list (older imports, e.g. "2-10") still shows. */}
+                      {employeeCount && !(TEAM_SIZES as readonly string[]).includes(employeeCount) ? (
+                        <SelectItem value={employeeCount}>{employeeCount}</SelectItem>
+                      ) : null}
                       {TEAM_SIZES.map((size) => (
                         <SelectItem key={size} value={size}>
                           {size}

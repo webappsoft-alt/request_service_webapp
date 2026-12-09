@@ -1253,7 +1253,10 @@
   margin: 0;
 }
 
-.rs-map .leaflet-popup-content a[data-slot="button"][data-variant="default"] {
+/* Default Button renders no data-variant attribute, so match that too — otherwise Leaflet's
+   `.leaflet-container a { color: #0078A8 }` paints "Request Quote" blue on the blue button. */
+.rs-map .leaflet-popup-content a[data-slot="button"][data-variant="default"],
+.rs-map .leaflet-popup-content a[data-slot="button"]:not([data-variant]) {
   color: var(--primary-foreground);
 }
 

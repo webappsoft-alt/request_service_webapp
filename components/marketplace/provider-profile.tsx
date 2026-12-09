@@ -207,11 +207,6 @@ export function ProviderProfile({
                             {provider.externalRating.totalReviews === 1 ? "review" : "reviews"})
                           </span>
                         ) : null}
-                        <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                          {!provider.externalRating.source || provider.externalRating.source === "google"
-                            ? "Google"
-                            : provider.externalRating.source}
-                        </span>
                       </span>
                     ) : null}
                   </div>

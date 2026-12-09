@@ -393,7 +393,7 @@ export function ProviderCard({
         ? {
             average: external.average,
             count: external.totalReviews,
-            title: `${external.source ? external.source.charAt(0).toUpperCase() + external.source.slice(1) : "Google"} rating`,
+            title: "Business rating",
           }
         : null;
     const coverage = coverageSummary(provider);

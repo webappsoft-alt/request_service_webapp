@@ -65,6 +65,54 @@ Modules, layout, notification channels and API conventions: see
 
 Newest first. Format: **what** — why · files.
 
+### 2026-12-09
+
+- **Admin Pro Overview — grid rows instead of stretched columns; one loading skeleton.**
+  - The Overview is now rows of matching cards at their natural height (nothing stretched to fill a column): Business profile | Account · Activity Summary (all tiles in one row) · About + Coverage | Working hours · Premium | Wallet · Services + Payment Methods | Jobs you offer (two-column list) · Gallery · Portfolio. Previously "Jobs you offer" was stretched to fill an empty column.
+  - Loading: the page now fetches the profile alongside the record and shows one skeleton (tab bar + the Overview's rows) until both are in — no second, differently shaped skeleton. The header no longer flashes "Professional Detail / Pending / Inactive" while loading (title placeholder; badges and actions appear once loaded).
+  - Files: `admin/src/components/admin-detail/company-business-profile.jsx`, `admin/src/pages/company-detail.jsx`.
+
+- **Admin Pro Overview: Premium + wallet, coverage count, layout; webapp rating/team-size/map fixes.**
+  - Admin Overview coverage chips now list one chip per covered city ("Austin, TX"), the same rows as the editor's Coverage card (was showing every neighborhood, e.g. 8 chips vs 3 cities).
+  - Admin Overview gains the Pro's "Premium Business Profile" card (Standard/Premium, price, expiry / renewal / given-by-admin, wallet balance, Premium payments list) with Give Premium / Add days / End Premium (same dialogs as Finance → Premium, now exported) and the "Current wallet balance" card (money in / out breakdown, awaiting-confirmation note, link to the full ledger). Columns rebalanced and the last card in each column fills down — no empty space.
+  - Team size: a saved value outside the list (e.g. "2-10" from imports) now shows instead of a blank select, in the Pro editor and the admin editor; admin maps the "Just me" default to its option; placeholder "Select team size". No data rewritten.
+  - Customer side: the rating no longer says "Google" (profile header pill, reviews summary "N reviews", card tooltip "Business rating").
+  - Map popup "Request Quote" was blue text on the blue button: the default Button has no `data-variant`, so the popup CSS now also matches `a[data-slot="button"]:not([data-variant])`.
+  - Files: `admin/src/components/admin-detail/company-business-profile.jsx`, `admin/src/components/admin-detail/company-premium-wallet.jsx` (new), `admin/src/pages/premium.jsx`, `admin/src/pages/company-profile-edit.jsx`, `admin/src/store/api/companiesApi.js`, `admin/src/store/api/financeApi.js`, `request_service_webapp/components/portal/views/profile-view.tsx`, `components/marketplace/provider-profile.tsx`, `components/marketplace/provider-reviews.tsx`, `components/shared/provider-card.tsx`, `app/globals.css`.
+
+- **Admin — Pro detail & editor now match the Pro's own screens.**
+  - Company detail header: "Back to professionals" is now an icon-only round back button left of the title (`PageHeader` gained `onBack` / `backLabel`).
+  - Overview tab rebuilt to mirror the Pro's Business Profile page: Business profile card (owner, role, phone, email, address, website), About the company with years / team / Licensed / Insured chips, Coverage areas ("Neighborhood · City, ST"), Working hours, Services, Jobs you offer, Main business gallery (banner + photos, "N of 7"), Project portfolio table. Each card links to the matching editor step. Admin-only Account (owner link, status, plan, rating, identity, slug, dates), Activity Summary and Payment Methods stay in the right column.
+  - Editor Hours step: Pro-style rows — "Open" checkbox, two 15-minute time dropdowns (12-hour labels, stored "HH:mm"), "Closed" text when off, warning when closing ≤ opening.
+  - Editor Portfolio step: Pro-style "Add portfolio project" form (title, category → subcategory, description, "Upload photos" dropzone, cover / remove) and a "Project portfolio" table (thumb, title, description, category, subcategory, status, Show/Hide, edit, delete) with search and CSV export. Subcategory is now saved (API already supported it).
+  - Editor loading skeleton tightened: real step labels and actions inside cards, no empty band between header and form.
+  - Files: `admin/src/components/layout/logo.jsx`, `admin/src/pages/company-detail.jsx`, `admin/src/components/admin-detail/company-business-profile.jsx` (new), `admin/src/pages/company-profile-edit.jsx`.
+- **Admin Material Costs edit dialog cleaned up** (user: "what is this"). Files: admin/src/pages/material-costs.jsx.
+  - The header shows the product name (falls back to the search text). The card shows "Estimate search" + the query.
+  - "Home Depot price" shows the current price on API rows; it showed "—" before because only admin-overridden rows store `apiUnitCost`.
+  - Admin price and Note fields are top-aligned: flex columns + `items-start`, where a stretched grid had pushed the price input below its label.
+  - Removed 10 fake `qamxd923v6…` / `qamxd93j14…` rows (SKU Q1SKU, mocked prices) from `material_cost_cache` on cluster0.cirxmlq, with the user's OK. My 2026-12-07 QA "aborted transaction" runs had actually written them. Only those 10 `_id`s were deleted; 10 real rows remain. Note: `.env` now points to cluster0.cirxmlq (switched 2026-12-09); the 96-row Colorado seed is on the previous cluster0.gykyn8t.
+- **Admin Coverage card now uses the Pro's "Add service area" dialog** (user request: same as the Pro side).
+  - "Add service area" opens a dialog: a searchable State picker (defaults to the Pro's business state), then a searchable multi-select of every city in that state (`GET /public/us-cities?state=XX&limit=5000`, the same list as the Pro dialog; ZIP Code counts show in the menu). The button reads "Add city" / "Add N cities".
+  - Adding saves right away (POST `/admin/companies/:id/service-areas`), like the Pro side. × on a chip asks for confirmation, then removes the city right away (DELETE …/:areaId).
+  - Only the coverage rows update locally, so unsaved edits on other steps are kept.
+  - This replaces the earlier autocomplete + save-on-Update version; the unused `regionsOnly` autocomplete mode was removed.
+  - Files: admin/src/pages/company-profile-edit.jsx (`CoverageSection`, `AddServiceAreaDialog`), admin/src/store/api/companiesApi.js (`getUsStateCities`), admin/src/components/shared/google-address-autocomplete.jsx.
+- **Admin Pro editor: working Coverage card; skeleton loaders** (user request). Files are in admin/ (no separate admin log).
+  - Coverage card (`pages/company-profile-edit.jsx`, Business step):
+    - Admins add a city or ZIP Code with the City/ZIP autocomplete (new `regionsOnly` mode in `components/shared/google-address-autocomplete.jsx`: `(regions)` predictions, never businesses).
+    - Cities can be removed with × on each chip. New chips are marked "New"; duplicates are refused.
+    - Changes are part of the form and save with Update / Submit, like the other fields: removed cities → DELETE `/admin/companies/:id/service-areas/:areaId`; added cities → POST `/admin/companies/:id/service-areas { state, cityNames }`, one call per state. The profile is then refetched.
+    - New RTK mutations: `addCompanyServiceAreas`, `deleteCompanyServiceArea` (`store/api/companiesApi.js`).
+  - Loaders: the top-left "Loading profile…" text is replaced with `ProfileEditorSkeleton`, shaped like the header, step bar, actions and Account form. The Services jobs list, the Portfolio grid and the company-create jobs list use skeletons instead of "Loading…" text (`pages/company-create.jsx`).
+  - Audit: every other admin page already loads with skeletons (tables, detail pages, dashboard) or centered spinners (`CenteredSpinner` / `TabLoading`, comments, reviews, users, chat panes). Spinners left inside buttons and toggles are action feedback, not page loaders.
+  - Verified read-only against the live DB, with a script that blocks every DB write:
+    - Mian Home Services' profile and coverage (Round Rock, Austin) load.
+    - City lookup and body/param validation behave as expected, and both new routes are registered.
+    - Pro search (Austin, TX) returns results, and a material-cost cache lookup returns the stored price with no SerpApi call.
+    - No live edit-and-revert test was run (live DB).
+- **Admin Professionals list: Email column** (user request). New sortable "Email" column after Address. The email is a mailto link, with "—" when there is none; unclaimed placeholders are already blanked by the API layer. It is included in search and CSV export. Files: admin/src/pages/companies.jsx; backend allows `sortBy=email` (see backend log).
+
 ### 2026-12-08
 - **Admin editor: Work email always editable, unclaimed listings included** (user request). Removed the "No email yet" / "Set when the business owner claims this listing" state; placeholder `name@company.com`. Backend: see backend log. Files: admin/src/pages/company-profile-edit.jsx.
 - **Location search: no businesses; fake unclaimed emails hidden; Pro profile fields optional and email editable; admin placeholders and pointer cursor** (user request).

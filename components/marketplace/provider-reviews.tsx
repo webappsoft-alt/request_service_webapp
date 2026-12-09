@@ -3,12 +3,7 @@ import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ExternalRating, Review } from "@/lib/types";
 
-function sourceName(source: string | undefined) {
-  if (!source || source.toLowerCase() === "google") return "Google";
-  return source.charAt(0).toUpperCase() + source.slice(1);
-}
-
-/** The business's rating from its listing source (Google) — labelled, never mixed into ours. */
+/** The business's rating from its listing source — rating only (no source name), never mixed into ours. */
 function ExternalRatingSummary({ external }: { external: ExternalRating }) {
   const count = external.totalReviews || 0;
   return (
@@ -17,8 +12,7 @@ function ExternalRatingSummary({ external }: { external: ExternalRating }) {
       <div className="min-w-0">
         <Stars value={external.average} />
         <p className="mt-1 text-sm text-muted-foreground">
-          {count ? `${count.toLocaleString("en-US")} ${count === 1 ? "review" : "reviews"} on ` : "Rated on "}
-          {sourceName(external.source)}
+          {count ? `${count.toLocaleString("en-US")} ${count === 1 ? "review" : "reviews"}` : "Business rating"}
         </p>
       </div>
     </div>

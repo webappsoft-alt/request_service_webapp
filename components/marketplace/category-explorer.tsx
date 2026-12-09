@@ -1072,8 +1072,7 @@ export function CategoryExplorer({
             <div className="flex w-full items-center gap-2 sm:w-auto">
             <Button
               type="button"
-              variant="outline"
-              className="h-10 shrink-0 gap-2 bg-card"
+              className="h-9 shrink-0 gap-2 px-3.5"
               onClick={() => {
                 setShowMap((value) => !value);
                 setScrollFocusIds([]);
@@ -1085,14 +1084,14 @@ export function CategoryExplorer({
               ) : (
                 <MapIcon className="size-4" aria-hidden="true" />
               )}
-              {showMap ? "Hide map" : "Show map"}
+              {showMap ? "Hide Map" : "Show Map"}
             </Button>
             <Select
               value={sort || undefined}
               onValueChange={(value) => setSort(value as SortKey)}
             >
               <SelectTrigger
-                className="h-10 min-w-0 flex-1 bg-card sm:w-auto sm:flex-none"
+                className="min-w-0 flex-1 bg-card py-1.5 data-[size=default]:h-9 sm:w-auto sm:flex-none"
                 aria-label="Sort"
               >
                 <SelectValue placeholder="Sort" />
@@ -1142,6 +1141,8 @@ export function CategoryExplorer({
                       <ProviderCard
                         provider={provider}
                         visual
+                        // Directory only: a slightly darker outer border so each card stands out.
+                        className="border-border-card"
                         origin={distanceOrigin}
                         active={active}
                         place={parsePlaceInput(

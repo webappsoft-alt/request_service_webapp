@@ -88,11 +88,13 @@ export function ProviderProfile({
     ? (live.relatedProviders ?? [])
     : getRelatedProviders(provider);
   const explore = getProfileExplore(provider, categories, place);
+  const coverageAreas = live?.coverageAreas;
+  const areaLabels = live?.areaLabels;
   const areaItems = useMemo<
     { key: string; name: string; coverage?: ProviderCoverageAreaLink }[]
   >(() => {
-    if (live?.coverageAreas?.length) {
-      return live.coverageAreas.map((area, index) => {
+    if (coverageAreas?.length) {
+      return coverageAreas.map((area, index) => {
         const key =
           [area.zip, area.city, area.state, area.name, String(area.lat), String(area.lng)]
             .filter(Boolean)
@@ -100,8 +102,8 @@ export function ProviderProfile({
         return { key, name: area.name, coverage: area };
       });
     }
-    if (live?.areaLabels?.length) {
-      return live.areaLabels.map((name, index) => ({
+    if (areaLabels?.length) {
+      return areaLabels.map((name, index) => ({
         key: `${name}-label-${index}`,
         name,
       }));
@@ -113,7 +115,7 @@ export function ProviderProfile({
         name,
       };
     });
-  }, [provider.serviceArea, live?.coverageAreas, live?.areaLabels]);
+  }, [provider.serviceArea, coverageAreas, areaLabels]);
 
   const coverageByName = new Map(
     (live?.coverageAreas ?? []).map((area) => [area.name, area]),
@@ -309,7 +311,7 @@ export function ProviderProfile({
 
           <aside className="flex flex-col gap-3 lg:sticky lg:top-24 lg:self-start">
             <Card>
-              <CardHeader className="border-b">
+              <CardHeader className="border-b border-border-soft">
                 <CardTitle>Business information</CardTitle>
               </CardHeader>
               <CardContent className="grid gap-4 pt-4">
@@ -398,7 +400,7 @@ export function ProviderProfile({
             </Card>
 
             <Card>
-              <CardHeader className="border-b">
+              <CardHeader className="border-b border-border-soft">
                 <CardTitle>Get a written estimate</CardTitle>
               </CardHeader>
               <CardContent className="flex flex-col gap-3 pt-4">

@@ -67,6 +67,22 @@ Newest first. Format: **what** — why · files.
 
 ### 2026-12-09
 
+- **Find a Professional + Pro Profile UI polish** (user request, with screenshots).
+  - **Directory cards:** the outer border is slightly darker (`border-border-card`, #cbd5e1 light /
+    #3b4b61 dark, instead of the soft border), passed through the `className` prop, so only the
+    directory changes; the Job detail and map-popup cards keep the soft border.
+  - **"Hide Map" / "Show Map":** capital M; the primary filled button (was outline) so it stands out
+    from Sort; `h-9` (was `h-10`).
+  - **Sort:** `data-[size=default]:h-9` (was 40 px; a plain `h-9` loses to the select's own size rule).
+  - **Pro Profile:** the divider under "Business information" and "Get a written estimate" uses
+    `border-border-soft` (#e2e8f0). Outer card borders and button borders are unchanged.
+  - **Lint fix:** in `provider-profile.tsx`, `live?.coverageAreas` / `live?.areaLabels` are hoisted
+    into locals for the `areaItems` memo. This fixes the existing React-compiler
+    "preserve-manual-memoization" error with no behavior change.
+  - **Verified:** `tsc` OK; ESLint 0 errors (4 old warnings in `category-explorer.tsx`); `next build`
+    exit 0.
+  - Files: `components/marketplace/category-explorer.tsx`, `components/marketplace/provider-profile.tsx`.
+
 - **Material pricing UI: no expiry labels, no "Home Depot" text, fields lock while a price loads** (user request).
   - **Admin → Material Costs (`admin/src/pages/material-costs.jsx`):**
     - The Freshness column shows "Checked <date>" (or "Edited <date>") instead of "Expires <date>".

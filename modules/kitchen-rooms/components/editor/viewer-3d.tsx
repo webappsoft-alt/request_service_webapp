@@ -5525,13 +5525,13 @@ export function Viewer3D({
         <div
           role="group"
           aria-label="3D camera view"
-          className="absolute right-4 top-4 z-30 flex items-center gap-1 rounded-xl border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur-xs"
+          className="absolute right-2.5 top-2.5 sm:right-4 sm:top-4 z-30 flex items-center gap-0.5 sm:gap-1 rounded-xl border border-slate-200 bg-white/95 p-0.5 sm:p-1 shadow-md backdrop-blur-xs"
         >
           <button
             type="button"
             aria-pressed={cameraViewMode === "inside"}
             onClick={() => switchToInsideView()}
-            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+            className={`flex items-center gap-1 sm:gap-1.5 rounded-lg px-2 py-1 sm:px-3 sm:py-1.5 text-[11px] sm:text-xs font-medium transition-colors cursor-pointer ${
               cameraViewMode === "inside"
                 ? "bg-[#eef3f9] font-bold text-[#003f7d]"
                 : "text-slate-700 hover:bg-slate-100"
@@ -5545,7 +5545,7 @@ export function Viewer3D({
             type="button"
             aria-pressed={cameraViewMode === "outside"}
             onClick={() => switchToOutsideView()}
-            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+            className={`flex items-center gap-1 sm:gap-1.5 rounded-lg px-2 py-1 sm:px-3 sm:py-1.5 text-[11px] sm:text-xs font-medium transition-colors cursor-pointer ${
               cameraViewMode === "outside"
                 ? "bg-[#eef3f9] font-bold text-[#003f7d]"
                 : "text-slate-700 hover:bg-slate-100"
@@ -5621,7 +5621,7 @@ export function Viewer3D({
           selObj.name.toLowerCase().includes("table +");
         if (!isSet) return null;
         return (
-          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 bg-white/95 backdrop-blur-md px-4 py-2 rounded-full shadow-2xl border border-emerald-500 text-xs font-semibold text-emerald-900 animate-in fade-in slide-in-from-top-2">
+          <div className="absolute top-14 sm:top-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 bg-white/95 backdrop-blur-md px-3 sm:px-4 py-1.5 sm:py-2 rounded-full shadow-2xl border border-emerald-500 text-xs font-semibold text-emerald-900 animate-in fade-in slide-in-from-top-2 max-w-[calc(100%-24px)]">
             <button
               onClick={() => handleUngroupDiningSet(selObj.id)}
               className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-full font-bold shadow-md transition hover:scale-105 active:scale-95 cursor-pointer"
@@ -5667,7 +5667,7 @@ export function Viewer3D({
 
       {/* Floating 3D Lighting Studio Panel */}
       {lightingPanelOpen && (
-        <div className="absolute left-4 bottom-16 z-40 bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/90 shadow-2xl p-3.5 w-64 text-xs animate-in fade-in slide-in-from-bottom-2">
+        <div className="absolute left-2.5 right-2.5 sm:right-auto sm:left-4 bottom-14 sm:bottom-16 z-40 bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/90 shadow-2xl p-3.5 w-auto sm:w-64 max-w-[300px] text-xs animate-in fade-in slide-in-from-bottom-2">
           <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-200">
             <div className="flex items-center gap-1.5 font-bold text-slate-800">
               <Sun className="h-4 w-4 text-amber-500" />

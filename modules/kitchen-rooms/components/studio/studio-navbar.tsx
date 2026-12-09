@@ -23,7 +23,6 @@ import {
   CheckCheck,
   Check,
   Layers,
-  ArrowLeft,
   ArrowRight,
   ChevronRight,
   RefreshCw,
@@ -386,22 +385,24 @@ export function StudioNavbar({
   };
 
   return (
-    <header className="min-h-14 h-auto xl:h-14 bg-white border-b border-[#cbd5e1] px-3.5 sm:px-5 py-1.5 xl:py-0 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 xl:flex-nowrap shrink-0 select-none z-50 relative print:hidden">
+    <header
+      className="bg-white border-b border-slate-200 flex flex-wrap items-center justify-between xl:h-14 xl:flex-nowrap xl:px-5 shrink-0 select-none z-50 relative print:hidden"
+    >
       {/* ========================================================= */}
-      {/* LEFT SECTION: n8n-style Minimalist Project Header & Meta   */}
+      {/* LEFT SECTION: Minimalist Header & Editable Project Title   */}
       {/* ========================================================= */}
       {!isCanvas ? (
         // Non-canvas Pages (Recent Projects, Templates)
-        <div className="order-1 flex min-w-0 flex-1 items-center gap-2.5 xl:flex-none">
+        <div className="order-1 flex min-w-0 flex-1 items-center gap-2.5 pl-3 py-2.5 sm:pl-5 xl:flex-none xl:pl-0 xl:py-0">
           {onToggleMobileSidebar && (
             <button
               type="button"
               onClick={onToggleMobileSidebar}
               aria-label={isMobileSidebarOpen ? "Close navigation menu" : "Open navigation menu"}
               aria-expanded={isMobileSidebarOpen}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 md:hidden"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 md:hidden cursor-pointer"
             >
-              {isMobileSidebarOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+              {isMobileSidebarOpen ? <X className="h-4.5 w-4.5" /> : <Menu className="h-4.5 w-4.5" />}
             </button>
           )}
           <div className="flex min-w-0 items-center gap-2.5">
@@ -411,23 +412,21 @@ export function StudioNavbar({
           </div>
         </div>
       ) : (
-        // Canvas Workspace: n8n-style Breadcrumb & Editable Title
-        <div className="order-1 flex min-w-0 max-w-full flex-1 items-center gap-2 sm:gap-2.5 xl:max-w-[38%] xl:flex-none">
-          {!hideBrand && (
-            <div className="flex items-center shrink-0">
-              {/* Back link to originating page */}
-              <Link
-                href={kitchenPath(parentBreadcrumb.href)}
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-                title={`Back to ${parentBreadcrumb.label}`}
-              >
-                <ArrowLeft className="h-4 w-4" />
-              </Link>
-            </div>
+        // Canvas Workspace: Mobile Menu Toggle + Breadcrumb & Editable Title
+        <div className="order-1 flex min-w-0 max-w-full flex-1 items-center gap-2 sm:gap-2.5 pl-3 py-2 sm:pl-5 xl:min-w-0 xl:max-w-none xl:pl-0 xl:py-0">
+          {onToggleMobileSidebar && (
+            <button
+              type="button"
+              onClick={onToggleMobileSidebar}
+              aria-label={isMobileSidebarOpen ? "Close design tools menu" : "Open design tools menu"}
+              aria-expanded={isMobileSidebarOpen}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 active:scale-95 md:hidden cursor-pointer"
+            >
+              {isMobileSidebarOpen ? <X className="h-4.5 w-4.5" /> : <Menu className="h-4.5 w-4.5" />}
+            </button>
           )}
-
           {/* Breadcrumb Navigation: [Origin Page] / [Project Name] */}
-          <div className="flex min-w-0 items-center gap-1.5 text-xs sm:text-sm font-bold">
+          <div className="flex min-w-0 items-center gap-1.5 text-sm font-semibold">
             <Link
               href={kitchenPath(parentBreadcrumb.href)}
               className="hidden shrink-0 text-slate-900 hover:text-slate-700 transition-colors font-bold sm:inline"
@@ -453,7 +452,7 @@ export function StudioNavbar({
                   onChange={(e) => setTempTitle(e.target.value)}
                   onBlur={handleCommitTitle}
                   onKeyDown={handleTitleKeyDown}
-                  className="text-xs sm:text-sm font-bold text-slate-900 bg-white border border-[#003f7d] rounded px-1.5 py-0.5 outline-none w-[120px] sm:w-[190px] transition-all"
+                  className="text-sm font-semibold text-slate-900 bg-white border border-[#003f7d] rounded px-1.5 py-0.5 outline-none w-[130px] sm:w-[190px] transition-all"
                   placeholder="Project Name..."
                   maxLength={60}
                 />
@@ -461,7 +460,7 @@ export function StudioNavbar({
                 <button
                   type="button"
                   onClick={() => setIsEditingTitle(true)}
-                  className="max-w-[42vw] truncate p-0 text-left text-xs font-bold text-slate-900 hover:text-slate-700 transition-colors cursor-pointer select-none sm:max-w-[260px] sm:text-sm"
+                  className="max-w-[46vw] truncate p-0 text-left text-sm font-semibold text-slate-900 hover:text-slate-700 transition-colors cursor-pointer select-none sm:max-w-[260px]"
                   title="Click to rename project"
                 >
                   <span className="truncate leading-none" suppressHydrationWarning>
@@ -479,7 +478,7 @@ export function StudioNavbar({
       {/* CENTER SECTION: Interactive Stepper (1 -> 2 -> 3 -> 4)    */}
       {/* ========================================================= */}
       {isCanvas && onSelectTab ? (
-        <nav aria-label="Workflow Stages" className="order-3 flex min-w-0 basis-full items-center justify-start gap-1 overflow-x-auto px-1 sm:justify-center no-scrollbar xl:order-2 xl:basis-auto xl:flex-1 xl:gap-2 xl:overflow-visible xl:px-2 xl:max-w-xl xl:mx-auto">
+        <nav aria-label="Workflow Stages" className="order-3 flex min-w-0 basis-full items-center justify-center gap-1.5 sm:gap-2 overflow-x-auto bg-slate-50/80 border-t border-slate-100 px-3 py-1.5 sm:px-5 no-scrollbar xl:order-2 xl:basis-auto xl:flex-none xl:bg-transparent xl:border-t-0 xl:px-2 xl:py-0 xl:overflow-visible">
           {WORKFLOW_STEPS.map((step, idx) => {
             const isActive = activeTab === step.tab;
             const isCompleted = currentStep ? currentStep.stepNumber > step.stepNumber : false;
@@ -487,7 +486,7 @@ export function StudioNavbar({
               <React.Fragment key={step.tab}>
                 {idx > 0 && (
                   <div
-                    className={`w-3 sm:w-6 h-[2px] transition-colors ${
+                    className={`w-4 sm:w-6 h-[1.5px] rounded-full transition-colors ${
                       isCompleted ? "bg-[#003f7d]" : "bg-slate-200"
                     }`}
                   />
@@ -495,12 +494,12 @@ export function StudioNavbar({
                 <button
                   type="button"
                   onClick={() => handleAdvanceStep(step.tab)}
-                  className={`flex items-center gap-1 px-1.5 py-1 sm:gap-1.5 sm:px-2.5 rounded-full text-xs transition-all cursor-pointer select-none shrink-0 ${
+                  className={`flex items-center gap-1.5 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-xs transition-all cursor-pointer select-none shrink-0 ${
                     isActive
-                      ? "bg-[#003f7d] text-white font-bold shadow-xs ring-2 ring-[#003f7d]/20"
+                      ? "bg-[#003f7d] text-white font-semibold shadow-xs"
                       : isCompleted
                         ? "bg-blue-50 text-[#003f7d] hover:bg-blue-100 font-semibold"
-                        : "text-slate-500 hover:text-slate-800 hover:bg-slate-100 font-medium"
+                        : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60 font-medium"
                   }`}
                   title={`Go to Stage ${step.stepNumber}: ${step.label} (${step.description})`}
                   aria-label={`Stage ${step.stepNumber}: ${step.label}`}
@@ -511,7 +510,7 @@ export function StudioNavbar({
                         ? "bg-white text-[#003f7d]"
                         : isCompleted
                           ? "bg-[#003f7d] text-white"
-                          : "bg-slate-200 text-slate-600"
+                          : "bg-white border border-slate-200 text-slate-600 xl:bg-slate-200 xl:border-transparent"
                     }`}
                   >
                     {isCompleted ? <Check className="h-2.5 w-2.5" /> : step.stepNumber}
@@ -531,7 +530,7 @@ export function StudioNavbar({
       {/* ========================================================= */}
       {/* RIGHT SECTION: Export, AI Assistant, Notifications, User   */}
       {/* ========================================================= */}
-      <div className="order-2 flex shrink-0 items-center gap-2 sm:gap-2.5 xl:order-3">
+      <div className={`order-2 flex shrink-0 items-center gap-1.5 sm:gap-2.5 pr-3 py-2 sm:pr-5 xl:pr-0 xl:py-0 xl:order-3 ${isCanvas ? "xl:flex-1 xl:justify-end" : ""}`}>
         {/* Canvas-specific Actions: Auto-save text & Direct Export */}
         {isCanvas && (
           <>
@@ -560,19 +559,19 @@ export function StudioNavbar({
                       onExportCSV();
                     }
                   }}
-                  className={`inline-flex items-center h-8 gap-1.5 text-xs text-white bg-[#003f7d] hover:bg-[#002f5e] px-2.5 sm:px-3.5 font-bold cursor-pointer transition-colors ${
+                  className={`inline-flex items-center h-8 gap-1.5 text-xs text-white bg-[#003f7d] hover:bg-[#002f5e] px-2.5 sm:px-3.5 font-semibold cursor-pointer transition-colors shadow-xs ${
                     onExportCSV || onExportSVG ? "rounded-l-lg" : "rounded-lg"
                   }`}
                   title="Export Project Package (PDF)"
                 >
                   <Download className="h-3.5 w-3.5 text-white shrink-0" />
-                  <span className="hidden sm:inline">Export</span>
+                  <span>Export</span>
                 </button>
                 {(onExportCSV || onExportSVG) && (
                   <button
                     type="button"
                     onClick={() => setIsExportMenuOpen((prev) => !prev)}
-                    className="inline-flex items-center justify-center h-8 text-white bg-[#003f7d] hover:bg-[#002f5e] px-2 rounded-r-lg border-l border-white/20 cursor-pointer transition-colors"
+                    className="inline-flex items-center justify-center h-8 text-white bg-[#003f7d] hover:bg-[#002f5e] px-1.5 sm:px-2 rounded-r-lg border-l border-white/20 cursor-pointer transition-colors shadow-xs"
                     title="More export formats"
                     aria-label="Export options"
                   >
@@ -630,8 +629,8 @@ export function StudioNavbar({
           </>
         )}
 
-        {/* 1. NOTIFICATION BELL & DROPDOWN */}
-        <div className="relative" ref={notifRef}>
+        {/* 1. NOTIFICATION BELL & DROPDOWN (hidden on mobile inside canvas for a cleaner bar) */}
+        <div className={`${isCanvas ? "hidden sm:block " : ""}relative`} ref={notifRef}>
           <button
             type="button"
             onClick={() => setIsNotifOpen((prev) => !prev)}
@@ -751,8 +750,8 @@ export function StudioNavbar({
 
         <div className="w-[1px] h-5 bg-slate-200 hidden sm:block" />
 
-        {/* 2. LOGGED IN USER PROFILE & DROPDOWN */}
-        <div className="relative" ref={userMenuRef}>
+        {/* 2. LOGGED IN USER PROFILE & DROPDOWN (hidden on mobile inside canvas for a cleaner bar) */}
+        <div className={`${isCanvas ? "hidden sm:block " : ""}relative`} ref={userMenuRef}>
           <button
             type="button"
             onClick={() => setIsUserMenuOpen((prev) => !prev)}

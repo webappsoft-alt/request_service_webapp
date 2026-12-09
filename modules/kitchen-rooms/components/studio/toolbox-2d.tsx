@@ -92,6 +92,7 @@ export interface Toolbox2DProps {
   onCreateFromScratch?: () => void;
   projectName?: string;
   onClose?: () => void;
+  onRequestCloseMobileMenu?: () => void;
   onApplyLayout?: (
     layoutType:
       | "single"
@@ -685,6 +686,7 @@ export function Toolbox2D({
   onCreateFromScratch,
   projectName = "Custom Room Project",
   onClose,
+  onRequestCloseMobileMenu,
   onApplyLayout,
   onToggleSolidWall,
   onToggleWall,
@@ -1717,6 +1719,20 @@ export function Toolbox2D({
         aria-label="Studio Rail"
         className="w-[74px] min-w-[74px] h-full bg-[#002f5e] border-r border-[#001e3d] flex flex-col items-center py-2 z-20 overflow-y-auto no-scrollbar rounded-l-lg shadow-lg"
       >
+        {onRequestCloseMobileMenu && (
+          <button
+            type="button"
+            onClick={() => {
+              setIsHoveredOpen(false);
+              onRequestCloseMobileMenu();
+            }}
+            aria-label="Close design tools menu"
+            title="Close menu"
+            className="md:hidden mb-1.5 w-9 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
         <div className="w-full flex flex-col space-y-1">
           {railTabs.map((tab) => {
             const Icon = tab.icon;
@@ -1774,7 +1790,9 @@ export function Toolbox2D({
           onMouseEnter={handleMouseEnterDrawer}
           onMouseLeave={handleMouseLeave}
           className={`absolute left-[74px] top-0 bottom-0 ${
-            activeRailTab === "layouts" ? "w-96 min-w-[24rem]" : "w-84 min-w-84"
+            activeRailTab === "layouts"
+              ? "w-[calc(100vw-88px)] max-w-[360px] md:w-96 md:min-w-[24rem] md:max-w-none"
+              : "w-[calc(100vw-88px)] max-w-[336px] md:w-84 md:min-w-84 md:max-w-none"
           } flex flex-col bg-white border-r border-slate-300 shadow-2xl z-40 rounded-r-lg overflow-hidden animate-in fade-in slide-in-from-left-2 duration-150`}
         >
           {/* Header: Page Title */}
@@ -2135,7 +2153,7 @@ export function Toolbox2D({
                     </div>
 
                     <div
-                      className={`grid ${templateCols === 3 ? "grid-cols-3" : "grid-cols-2"} gap-2`}
+                      className={`grid ${templateCols === 3 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2"} gap-2`}
                     >
                       {kitchenTemplates.map((tmpl) => {
                         const widthFt = Math.round(
@@ -2210,7 +2228,7 @@ export function Toolbox2D({
                     </div>
 
                     <div
-                      className={`grid ${templateCols === 3 ? "grid-cols-3" : "grid-cols-2"} gap-2`}
+                      className={`grid ${templateCols === 3 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2"} gap-2`}
                     >
                       {bathroomTemplates.map((tmpl) => {
                         const widthFt = Math.round(

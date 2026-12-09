@@ -6874,8 +6874,8 @@ export function Planner2D({
       )}
 
       {/* Sleek Architectural Coordinate Badge */}
-      <div className="absolute bottom-3 left-4 z-10 pointer-events-none select-none">
-        <div className="bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-full px-3 py-1 text-[11px] font-mono text-slate-600 shadow-xs flex items-center gap-2">
+      <div className="absolute bottom-2.5 left-2.5 sm:bottom-3 sm:left-4 z-10 pointer-events-none select-none">
+        <div className="bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-full px-2 sm:px-3 py-0.5 sm:py-1 text-[10px] sm:text-[11px] font-mono text-slate-600 shadow-xs flex items-center gap-1.5 sm:gap-2">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
           {cursorRoomCoords &&
           cursorRoomCoords.x >= 0 &&

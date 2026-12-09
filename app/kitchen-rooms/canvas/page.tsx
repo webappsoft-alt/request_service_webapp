@@ -84,6 +84,7 @@ import {
   Loader2,
   MessageSquare,
   Copy,
+  Menu,
 } from "lucide-react";
 import { toast } from "sonner";
 import { calculateStackedElevation, findNearestFreeFloorSpot, isFloorItem, isWallMountedItem } from "@/modules/kitchen-rooms/lib/object-stacking";
@@ -137,6 +138,9 @@ export default function CanvasPage() {
 
   const handleSelectTab = useCallback((tab: StudioTab) => {
     setActiveTabState(tab);
+    if (tab !== "design") {
+      setIsMobileToolboxOpen(false);
+    }
     if (typeof window !== "undefined") {
       try {
         localStorage.setItem("canvas_active_tab", tab);
@@ -1188,6 +1192,7 @@ export default function CanvasPage() {
   const [isRightPanelOpen, setIsRightPanelOpen] = useState(false);
   const [isMaterialsOpen, setIsMaterialsOpen] = useState(true);
   const [isToolboxOpen, setIsToolboxOpen] = useState(true);
+  const [isMobileToolboxOpen, setIsMobileToolboxOpen] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<"item" | "room">("room");
   const [selectedHardware, setSelectedHardware] = useState<
     "gold-bar" | "gold-pull" | "matte-black" | "nickel"
@@ -1339,6 +1344,9 @@ export default function CanvasPage() {
         } catch {
           // Ignore fallback
         }
+      }
+      if (mode === "elevation") {
+        setIsMobileToolboxOpen(false);
       }
       if (mode === "3d") {
         setActiveTool3D("move");
@@ -2273,6 +2281,11 @@ export default function CanvasPage() {
     }
   };
 
+  const showDesktopToolbox =
+    designMode === "2d" ||
+    (designMode !== "elevation" && activeTool3D === "move" && isToolboxOpen);
+  const showMobileToolbox = designMode !== "elevation" && isMobileToolboxOpen;
+
   return (
     <div className="flex flex-col h-dvh overflow-hidden bg-background text-foreground relative">
       {/* CRM Hub View */}
@@ -2480,57 +2493,86 @@ export default function CanvasPage() {
 
         {renderContractBanner()}
 
-        <div className="flex-1 flex overflow-hidden p-3 gap-3 relative bg-[#f1f5f9]">
-          {/* Left Toolbox - Add items sidebar (shown in 2D, Elevation, and 3D Move mode) */}
+        <div className="flex-1 flex overflow-hidden p-1.5 sm:p-3 gap-1.5 sm:gap-3 relative bg-[#f1f5f9]">
+          {/* Left Toolbox - Hidden by default on mobile; shown in 2D and 3D Move mode on desktop */}
           {/* Drawings is view-only: no editing toolbox there. */}
-          {(designMode === "2d" ||
-            (designMode !== "elevation" && activeTool3D === "move" && isToolboxOpen)) && (
-            <aside
-              className={`${
-                designMode === "3d"
-                  ? "absolute left-3 top-3 bottom-3 z-40 shadow-2xl rounded-lg overflow-visible border border-slate-300 bg-[#002f5e] animate-in slide-in-from-left duration-200"
-                  : "shrink-0 w-[72px] h-full rounded-lg overflow-visible border border-slate-300 bg-[#002f5e] shadow-xs relative z-30"
-              }`}
-            >
-              <Toolbox2D
-                roomType={project.roomType}
-                onAddObject={(item) => safeHandleAddObject(item)}
-                dimensions={project.dimensions}
-                onUpdateDimensions={safeUpdateDimensions}
-                openings={project.openings}
-                onAddOpening={safeAddOpening}
-                onUpdateOpening={safeUpdateOpening}
-                onDeleteOpening={safeDeleteOpening}
-                selectedOpeningId={selectedOpeningId}
-                onSelectOpening={handleSelectOpening}
-                onApplyTemplate={safeApplyTemplate}
-                onClearRoom={safeClearRoom}
-                onCreateFromScratch={() => router.push(kitchenPath("/create-project"))}
-                projectName={project.name}
-                onClose={() => setIsToolboxOpen(false)}
-                projectId={project.id}
-                designMode={designMode}
-                captureSceneImage={captureSceneImage}
-                onApplyLayout={safeApplyLayout}
-                onToggleSolidWall={safeToggleSolidWall}
-                onToggleWall={safeToggleWall}
-                onSetAllWalls={safeSetAllWalls}
-                onAddIslandWall={safeAddIslandWall}
-                onSelectCollection={safeHandleSelectCollection}
-                onBackToStartMenu={() => router.push(kitchenPath("/"))}
-                onLoadRecentProject={loadRecentProject}
-                materials={project.materials}
-                onUpdateMaterials={safeUpdateMaterials}
-                onEditUploadInChat={handleEditUploadInChat}
-                getLatestProject={getLatestProject}
-                onAddDesignObjects={safeAddMultipleObjects}
-                onSelectDesignMode={handleSelectDesignMode}
-              />
-            </aside>
+          {(showDesktopToolbox || showMobileToolbox) && (
+            <>
+              {showMobileToolbox && (
+                <button
+                  type="button"
+                  aria-label="Close design tools menu"
+                  onClick={() => setIsMobileToolboxOpen(false)}
+                  className="absolute inset-0 z-40 bg-slate-950/30 md:hidden"
+                />
+              )}
+              <aside
+                className={`${
+                  showMobileToolbox ? "flex" : "hidden"
+                } ${
+                  showDesktopToolbox ? "md:flex" : "md:hidden"
+                } max-md:absolute max-md:left-1.5 max-md:top-1.5 max-md:bottom-1.5 max-md:z-50 max-md:shadow-2xl max-md:rounded-lg max-md:overflow-visible max-md:border max-md:border-slate-300 max-md:bg-[#002f5e] ${
+                  designMode === "3d"
+                    ? "md:absolute md:left-3 md:top-3 md:bottom-3 md:z-40 md:shadow-2xl md:rounded-lg md:overflow-visible md:border md:border-slate-300 md:bg-[#002f5e] md:animate-in md:slide-in-from-left md:duration-200"
+                    : "md:shrink-0 md:w-[72px] md:h-full md:rounded-lg md:overflow-visible md:border md:border-slate-300 md:bg-[#002f5e] md:shadow-xs md:relative md:z-30"
+                }`}
+              >
+                <Toolbox2D
+                  roomType={project.roomType}
+                  onAddObject={(item) => safeHandleAddObject(item)}
+                  dimensions={project.dimensions}
+                  onUpdateDimensions={safeUpdateDimensions}
+                  openings={project.openings}
+                  onAddOpening={safeAddOpening}
+                  onUpdateOpening={safeUpdateOpening}
+                  onDeleteOpening={safeDeleteOpening}
+                  selectedOpeningId={selectedOpeningId}
+                  onSelectOpening={handleSelectOpening}
+                  onApplyTemplate={safeApplyTemplate}
+                  onClearRoom={safeClearRoom}
+                  onCreateFromScratch={() => router.push(kitchenPath("/create-project"))}
+                  projectName={project.name}
+                  onClose={() => {
+                    setIsMobileToolboxOpen(false);
+                    setIsToolboxOpen(false);
+                  }}
+                  onRequestCloseMobileMenu={() => setIsMobileToolboxOpen(false)}
+                  projectId={project.id}
+                  designMode={designMode}
+                  captureSceneImage={captureSceneImage}
+                  onApplyLayout={safeApplyLayout}
+                  onToggleSolidWall={safeToggleSolidWall}
+                  onToggleWall={safeToggleWall}
+                  onSetAllWalls={safeSetAllWalls}
+                  onAddIslandWall={safeAddIslandWall}
+                  onSelectCollection={safeHandleSelectCollection}
+                  onBackToStartMenu={() => router.push(kitchenPath("/"))}
+                  onLoadRecentProject={loadRecentProject}
+                  materials={project.materials}
+                  onUpdateMaterials={safeUpdateMaterials}
+                  onEditUploadInChat={handleEditUploadInChat}
+                  getLatestProject={getLatestProject}
+                  onAddDesignObjects={safeAddMultipleObjects}
+                  onSelectDesignMode={handleSelectDesignMode}
+                />
+              </aside>
+            </>
           )}
 
           {/* Center Canvas / Scene Workspace */}
           <main className="flex-1 h-full min-w-0 relative bg-white rounded-lg shadow-xs overflow-hidden flex flex-col">
+            {/* Mobile Menu Icon to open the Design Tools Sidebar */}
+            {designMode !== "elevation" && !isMobileToolboxOpen && (
+              <button
+                type="button"
+                onClick={() => setIsMobileToolboxOpen(true)}
+                aria-label="Open design tools menu"
+                title="Open design tools menu"
+                className="absolute left-2.5 top-2.5 z-30 inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white/95 text-slate-700 shadow-md backdrop-blur-xs transition-colors hover:bg-slate-50 hover:text-slate-900 active:scale-95 md:hidden cursor-pointer"
+              >
+                <Menu className="h-4 w-4" />
+              </button>
+            )}
             {/* Elevation View Layer - kept co-mounted for zero-latency instant switching */}
             <div
               className={`relative flex-1 min-h-0 w-full h-full overflow-hidden ${
@@ -2730,7 +2772,11 @@ export default function CanvasPage() {
                 <button
                   type="button"
                   onClick={() => setIsClientFeedbackOpen(true)}
-                  className="absolute right-4 top-3.5 z-40 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#003f7d] hover:bg-[#002f5e] text-white text-xs font-semibold shadow-md cursor-pointer transition-colors"
+                  className={`absolute right-2.5 sm:right-4 ${
+                    designMode === "3d" || designMode === "split"
+                      ? "top-13 sm:top-16"
+                      : "top-2.5 sm:top-3.5"
+                  } z-30 inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#003f7d] hover:bg-[#002f5e] text-white text-[11px] sm:text-xs font-semibold shadow-md cursor-pointer transition-colors`}
                 >
                   <MessageSquare className="w-3.5 h-3.5" />
                   <span>
@@ -2748,8 +2794,10 @@ export default function CanvasPage() {
               type="button"
               onClick={handleToggleAIAssistant}
               className={`${
-                isAIAssistantOpen ? "w-12 p-0 justify-center" : "gap-2 pl-4 pr-5"
-              } h-12 absolute right-4 bottom-16 z-50 flex items-center transition-all duration-200 cursor-pointer shadow-[0_8px_25px_rgba(0,47,94,0.35)] hover:shadow-[0_12px_32px_rgba(0,47,94,0.5)] active:scale-95 border border-white/20 bg-[#002f5e] hover:bg-[#002447] text-white rounded-full group hover:scale-105`}
+                isAIAssistantOpen
+                  ? "w-10 sm:w-12 p-0 justify-center z-50"
+                  : "gap-1.5 sm:gap-2 pl-3 pr-3.5 sm:pl-4 sm:pr-5 z-30"
+              } h-9 sm:h-12 absolute right-2.5 sm:right-4 bottom-13.5 sm:bottom-16 flex items-center transition-all duration-200 cursor-pointer shadow-[0_8px_25px_rgba(0,47,94,0.35)] hover:shadow-[0_12px_32px_rgba(0,47,94,0.5)] active:scale-95 border border-white/20 bg-[#002f5e] hover:bg-[#002447] text-white rounded-full group hover:scale-105`}
               title={
                 isAIAssistantOpen ? "Close RS Remodeling AI" : "Open RS Remodeling AI"
               }
@@ -2758,14 +2806,14 @@ export default function CanvasPage() {
               }
             >
               {isAIAssistantOpen ? (
-                <X className="w-6.5 h-6.5 text-white transition-transform duration-200 group-hover:rotate-90" />
+                <X className="w-5 h-5 sm:w-6.5 sm:h-6.5 text-white transition-transform duration-200 group-hover:rotate-90" />
               ) : (
                 <>
-                  <span className="whitespace-nowrap text-sm font-normal">
+                  <span className="whitespace-nowrap text-xs sm:text-sm font-normal">
                     RS Remodeling AI
                   </span>
                   <span
-                    className="shrink-0 text-lg leading-none transition-transform duration-200 group-hover:scale-110"
+                    className="shrink-0 text-base sm:text-lg leading-none transition-transform duration-200 group-hover:scale-110"
                     aria-hidden="true"
                   >
                     ✨
@@ -2777,8 +2825,8 @@ export default function CanvasPage() {
 
           {/* Right Sidebar Drawer Inspector - strictly for 3D View mode */}
           {designMode === "3d" && !isAIAssistantOpen && isRightPanelOpen && (
-            <aside className="absolute right-3 top-3 bottom-[60px] w-[360px] z-40 bg-white rounded-t-xl rounded-b-none shadow-[0_10px_40px_rgba(0,0,0,0.16)] flex flex-col min-h-0 overflow-hidden">
-              <div className="w-[360px] h-full min-h-0 flex flex-col overflow-hidden">
+            <aside className="absolute left-2 right-2 sm:left-auto sm:right-3 top-2 sm:top-3 bottom-[52px] sm:bottom-[60px] w-auto sm:w-[360px] z-40 bg-white rounded-t-xl rounded-b-none shadow-[0_10px_40px_rgba(0,0,0,0.16)] flex flex-col min-h-0 overflow-hidden">
+              <div className="w-full sm:w-[360px] h-full min-h-0 flex flex-col overflow-hidden">
                 <PropertyInspector
                   projectId={project.id}
                   roomType={project.roomType}
@@ -2804,7 +2852,10 @@ export default function CanvasPage() {
                   }}
                   inspectorTab={inspectorTab}
                   onTabChange={setInspectorTab}
-                  onToggleToolbox={() => setIsToolboxOpen(true)}
+                  onToggleToolbox={() => {
+                    setIsToolboxOpen(true);
+                    setIsMobileToolboxOpen(true);
+                  }}
                 />
               </div>
             </aside>
@@ -2815,7 +2866,7 @@ export default function CanvasPage() {
             isClientFeedbackOpen &&
             !isAIAssistantOpen &&
             !(designMode === "3d" && isRightPanelOpen) && (
-              <div className="absolute inset-y-3 right-3 z-40 w-[calc(100%-96px)] max-w-[340px] min-w-0 md:relative md:inset-auto md:w-[340px] md:max-w-none">
+              <div className="absolute inset-x-2 inset-y-2 sm:inset-y-3 sm:left-auto sm:right-3 z-40 w-auto sm:w-[340px] min-w-0 md:relative md:inset-auto md:w-[340px] md:max-w-none">
                 <ClientFeedbackSidebar
                   approval={project.proposalApproval}
                   activeChangeOrder={activeChangeOrder}

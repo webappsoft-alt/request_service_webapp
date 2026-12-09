@@ -68,18 +68,18 @@ export function BottomToolbar2D({
       aria-label="Design controls"
       aria-orientation="horizontal"
       tabIndex={0}
-      className={`h-12 bg-white border-t border-[#cbd5e1] ${
-        isToolboxOverlayVisible ? "pl-20 pr-2" : "px-2 sm:px-4"
+      className={`h-11 sm:h-12 bg-white border-t border-[#cbd5e1] ${
+        isToolboxOverlayVisible ? "px-1.5 sm:px-4 md:pl-20 md:pr-2" : "px-1.5 sm:px-4"
       } flex items-center justify-start text-xs text-slate-700 shrink-0 select-none shadow-2xs z-20 w-full overflow-x-auto overscroll-x-contain touch-pan-x`}
     >
-      <div className="mx-auto flex w-max min-w-full flex-nowrap items-center justify-start gap-1.5 xl:justify-center sm:gap-2">
+      <div className="mx-auto flex w-max min-w-full flex-nowrap items-center justify-center gap-1 sm:gap-2">
         {/* 1. Center: 2D, 3D, Split and Zoom Options */}
-        <div className="flex shrink-0 flex-nowrap items-center gap-1 bg-slate-100/90 p-1 sm:p-0.5 rounded-xl border border-slate-200 shadow-2xs">
+        <div className="flex shrink-0 flex-nowrap items-center gap-0.5 sm:gap-1 bg-slate-100/90 p-0.5 rounded-xl border border-slate-200 shadow-2xs">
           {/* 2D Plan */}
           <button
             type="button"
             onClick={() => onSelectDesignMode?.("2d")}
-            className={`flex items-center gap-1.5 px-1.5 py-1 rounded-lg font-semibold transition-all cursor-pointer sm:px-3 ${
+            className={`flex items-center gap-1 sm:gap-1.5 px-1.5 py-1 rounded-lg font-semibold transition-all cursor-pointer sm:px-3 ${
               designMode === "2d"
                 ? "bg-[#003f7d] text-white shadow-xs font-bold"
                 : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
@@ -96,7 +96,7 @@ export function BottomToolbar2D({
           <button
             type="button"
             onClick={() => onSelectDesignMode?.("3d")}
-            className={`flex items-center gap-1.5 px-1.5 py-1 rounded-lg font-semibold transition-all cursor-pointer sm:px-3 ${
+            className={`flex items-center gap-1 sm:gap-1.5 px-1.5 py-1 rounded-lg font-semibold transition-all cursor-pointer sm:px-3 ${
               designMode === "3d"
                 ? "bg-[#003f7d] text-white shadow-xs font-bold"
                 : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
@@ -113,7 +113,7 @@ export function BottomToolbar2D({
           <button
             type="button"
             onClick={() => onSelectDesignMode?.("split")}
-            className={`flex items-center gap-1.5 px-1.5 py-1 rounded-lg font-semibold transition-all cursor-pointer sm:px-3 ${
+            className={`flex items-center gap-1 sm:gap-1.5 px-1.5 py-1 rounded-lg font-semibold transition-all cursor-pointer sm:px-3 ${
               designMode === "split"
                 ? "bg-[#003f7d] text-white shadow-xs font-bold"
                 : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
@@ -131,7 +131,7 @@ export function BottomToolbar2D({
           <button
             type="button"
             onClick={onZoomOut}
-            className="p-0.5 sm:p-1 hover:bg-slate-200/80 rounded-md text-slate-700 cursor-pointer transition-colors"
+            className="p-1 hover:bg-slate-200/80 rounded-md text-slate-700 cursor-pointer transition-colors"
             title="Zoom Out"
             aria-label="Zoom out"
           >
@@ -139,7 +139,7 @@ export function BottomToolbar2D({
           </button>
 
           {/* Zoom Level */}
-          <span className="font-mono text-xs w-8 sm:w-9 text-center font-bold text-slate-800">
+          <span className="font-mono text-[11px] sm:text-xs w-7 sm:w-9 text-center font-bold text-slate-800">
             {Math.round(zoom)}%
           </span>
 
@@ -147,7 +147,7 @@ export function BottomToolbar2D({
           <button
             type="button"
             onClick={onZoomIn}
-            className="p-0.5 sm:p-1 hover:bg-slate-200/80 rounded-md text-slate-700 cursor-pointer transition-colors"
+            className="p-1 hover:bg-slate-200/80 rounded-md text-slate-700 cursor-pointer transition-colors"
             title="Zoom In"
             aria-label="Zoom in"
           >
@@ -160,7 +160,7 @@ export function BottomToolbar2D({
           <button
             type="button"
             onClick={onResetZoom}
-            className="p-0.5 sm:p-1 hover:bg-slate-200/80 rounded-md text-slate-700 cursor-pointer transition-colors"
+            className="p-1 hover:bg-slate-200/80 rounded-md text-slate-700 cursor-pointer transition-colors"
             title="Fit Room to Screen"
             aria-label="Fit room to screen"
           >
@@ -169,13 +169,13 @@ export function BottomToolbar2D({
         </div>
 
         {/* 2. Actions & 3D Options: 360 Play & Ceiling (3D & Split only), Undo & Redo (Universal) */}
-        <div className="flex shrink-0 items-center gap-1 bg-slate-100/90 p-1 sm:p-0.5 rounded-xl border border-slate-200 shadow-2xs">
+        <div className="flex shrink-0 items-center gap-0.5 sm:gap-1 bg-slate-100/90 p-0.5 rounded-xl border border-slate-200 shadow-2xs">
           {/* Play 360° / Pause 360° - only in 3D / Split */}
           {(designMode === "3d" || designMode === "split") && onToggleAutoRotate && (
             <button
               type="button"
               onClick={onToggleAutoRotate}
-              className={`flex items-center gap-1.5 px-3 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 px-1.5 sm:px-3 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
                 isAutoRotate
                   ? "bg-[#003f7d] text-white shadow-xs font-bold"
                   : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
@@ -193,7 +193,7 @@ export function BottomToolbar2D({
             <button
               type="button"
               onClick={onToggleCeiling}
-              className={`flex items-center gap-1.5 px-3 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 px-1.5 sm:px-3 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
                 showCeiling
                   ? "bg-[#003f7d] text-white shadow-xs font-bold"
                   : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
@@ -207,7 +207,7 @@ export function BottomToolbar2D({
           )}
 
           {(designMode === "3d" || designMode === "split") && (onToggleAutoRotate || onToggleCeiling) && (
-            <div className="w-[1px] h-4 bg-slate-300 mx-0.5" />
+            <div className="w-[1px] h-4 bg-slate-300 mx-0.5 hidden sm:block" />
           )}
 
           {/* Undo */}

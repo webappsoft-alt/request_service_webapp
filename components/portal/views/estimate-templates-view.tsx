@@ -811,6 +811,10 @@ function TemplateEditorBody({
     return next.length ? next : [createEmptyLine("labor")];
   });
   const mix = useMemo(() => jobCostMix(lines), [lines]);
+  const pricingContext = useMemo(
+    () => ({ categoryKey: row.categoryKey, categoryName: row.categoryName, subcategoryName: row.subcategoryName }),
+    [row.categoryKey, row.categoryName, row.subcategoryName],
+  );
 
   async function save() {
     const items = linesToTemplateItems(lines);
@@ -875,7 +879,8 @@ function TemplateEditorBody({
         </div>
         <div className="space-y-1.5">
           <Label>Line items</Label>
-          <SectionedLineItemsEditor lines={lines} onChange={setLines} />
+          {/* Material lines: suggestions for this template's trade + price on pick / on leaving the field. */}
+          <SectionedLineItemsEditor lines={lines} onChange={setLines} materialPricing={pricingContext} />
         </div>
         <div className="flex flex-wrap justify-end gap-x-6 gap-y-1 text-sm text-slate-600">
           <span>

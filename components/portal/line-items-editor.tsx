@@ -18,6 +18,8 @@ import {
 import { MANUAL_COST_SOURCE, priceFromCost, profitFromPrice } from "@/lib/estimate-line-extras";
 import type { MaterialPricingContext } from "@/lib/api/material-pricing-client";
 import { useMaterialAutoPrice, type SizeHint } from "@/components/portal/use-material-auto-price";
+import { MaterialSuggest } from "@/components/portal/material-suggest";
+import type { MaterialSuggestion } from "@/lib/api/material-pricing-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -136,6 +138,7 @@ export function LineItemsEditor({
     onChange,
     spreadsheet: sheet,
   });
+  const suggestOn = Boolean(materialPricing) && !locked && showPricing;
   function patch(id: string, next: Partial<JobCostLine>) {
     if (locked) return;
     onChange(
@@ -275,6 +278,14 @@ export function LineItemsEditor({
                 pricing={autoPrice.pricingIds.has(line.id)}
                 sizeHint={autoPrice.hints.get(line.id) ?? null}
                 onDescriptionBlur={materialPricing ? () => void autoPrice.onDescriptionBlur(line.id) : undefined}
+                suggest={
+                  suggestOn
+                    ? {
+                        context: materialPricing,
+                        onPick: (suggestion) => autoPrice.applySuggestion(line.id, suggestion),
+                      }
+                    : null
+                }
                 onChange={patch}
                 onRemove={() => remove(line.id)}
               />
@@ -304,6 +315,7 @@ function LineItemRow({
   pricing = false,
   sizeHint = null,
   onDescriptionBlur,
+  suggest = null,
   onChange,
   onRemove,
 }: {
@@ -320,6 +332,11 @@ function LineItemRow({
   /** No exact size priced: the closest cached size (shown under the description, never applied). */
   sizeHint?: SizeHint | null;
   onDescriptionBlur?: () => void;
+  /** Material autocomplete (estimate builder / templates): suggestions scoped to the line's section + trade. */
+  suggest?: {
+    context: MaterialPricingContext | null | undefined;
+    onPick: (suggestion: MaterialSuggestion) => void;
+  } | null;
   onChange: (id: string, patch: Partial<JobCostLine>) => void;
   onRemove: () => void;
 }) {
@@ -371,7 +388,7 @@ function LineItemRow({
    * typing digit by digit). With no price yet, the price starts at cost (0% profit).
    */
   function setCost(raw: string) {
-    // A typed cost is the Pro's own: it drops the Home Depot SKU / zip / date.
+    // A typed cost is the Pro's own: it drops the catalog SKU / zip / date.
     if (raw === "") {
       onChange(line.id, { unitCost: null, profitPercent: null, ...MANUAL_COST_SOURCE, costSource: undefined });
       return;
@@ -393,7 +410,7 @@ function LineItemRow({
   ) : null;
   const homeDepotTitle = fromHomeDepot
     ? [
-        "Home Depot cost",
+        "Supplier catalog price",
         line.costSku ? `SKU ${line.costSku}` : "",
         line.costZip ? `ZIP ${line.costZip}` : "",
         line.costFetchedAt ? `checked ${new Date(line.costFetchedAt).toLocaleDateString()}` : "",
@@ -445,19 +462,29 @@ function LineItemRow({
       <TableCell className="min-w-0 whitespace-normal align-top py-2">
         <div className="flex w-full min-w-0 flex-col gap-1">
           <div className="relative w-full min-w-0">
-            <Input
-              aria-label="Description"
-              disabled={locked}
-              placeholder={placeholderForKind(line.kind)}
-              value={line.description}
-              onChange={(event) => onChange(line.id, { description: event.target.value })}
+            <MaterialSuggest
+              enabled={Boolean(suggest) && line.kind === "materials" && !locked}
+              context={suggest?.context}
+              section={line.section || ""}
+              onPick={(suggestion) => suggest?.onPick(suggestion)}
               onBlur={onDescriptionBlur}
-              className={cn(
-                softField,
-                "w-full min-w-0 text-sm",
-                showImages && materialImage ? "pr-14" : undefined,
+            >
+              {(suggestProps) => (
+                <Input
+                  {...suggestProps}
+                  aria-label="Description"
+                  disabled={locked}
+                  placeholder={placeholderForKind(line.kind)}
+                  value={line.description}
+                  onChange={(event) => onChange(line.id, { description: event.target.value })}
+                  className={cn(
+                    softField,
+                    "w-full min-w-0 text-sm",
+                    showImages && materialImage ? "pr-14" : undefined,
+                  )}
+                />
               )}
-            />
+            </MaterialSuggest>
             {showImages && materialImage ? (
               <div className="absolute right-1.5 bottom-1 z-10">
                 <div className="relative shrink-0">
@@ -680,7 +707,9 @@ function LineItemRow({
               <Input
                 aria-label="Unit cost"
                 className={cn(softField, numberField, "w-full pl-4 pr-0.5 text-center tabular-nums", compact && "text-xs", pricing && "pr-5")}
-                disabled={locked}
+                // Locked only while the price lookup runs (no typing over / racing it); free again right after.
+                disabled={locked || pricing}
+                title={pricing ? "Fetching the material price…" : undefined}
                 inputMode="decimal"
                 min={0}
                 placeholder="—"
@@ -699,7 +728,7 @@ function LineItemRow({
                 data-testid="hd-cost-tag"
               >
                 <Tag className="size-2.5" aria-hidden="true" />
-                Home Depot
+                Catalog price
               </span>
             ) : null}
           </TableCell>
@@ -709,7 +738,7 @@ function LineItemRow({
                 aria-label="Profit percent"
                 title={hasCost ? undefined : "Enter a cost first"}
                 className={cn(softField, numberField, "w-full pr-4 pl-0.5 text-center tabular-nums", compact && "text-xs")}
-                disabled={locked || !hasCost}
+                disabled={locked || !hasCost || pricing}
                 inputMode="decimal"
                 placeholder="—"
                 step="0.1"
@@ -744,7 +773,8 @@ function LineItemRow({
               compact && "text-xs",
               !spreadsheet && pricing && "pr-5",
             )}
-            disabled={locked}
+            disabled={locked || pricing}
+            title={pricing ? "Fetching the material price…" : undefined}
             inputMode="decimal"
             min={0}
             placeholder="0"

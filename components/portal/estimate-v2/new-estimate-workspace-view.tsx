@@ -1597,7 +1597,7 @@ export function NewEstimateWorkspaceView({ opportunityId }: { opportunityId: str
             if (!patches.size) return;
             setLines((current) => applyCostPatches(current, patches));
             toast.success(
-              `Home Depot cost added to ${patches.size} material line${patches.size === 1 ? "" : "s"} — set your profit % to price them.`,
+              `Material cost added to ${patches.size} material line${patches.size === 1 ? "" : "s"} — set your profit % to price them.`,
             );
           })
           .catch(() => undefined);

@@ -1,4 +1,4 @@
-import { postData } from "@/components/api/apiFuntions";
+import { getData, postData } from "@/components/api/apiFuntions";
 import { providerCrmApi } from "@/components/api/ApiRoutesFile";
 import type { JobCostLine } from "@/components/portal/use-job-costing";
 
@@ -65,6 +65,9 @@ type LookupLinesResponse = {
   summary: Partial<Record<MaterialCostLineResult["status"], number>>;
 };
 
+/** Longest a price lookup may keep a line's price fields locked. */
+const LOOKUP_TIMEOUT_MS = 12_000;
+
 function unwrap<T>(response: unknown): T {
   const root = (response || {}) as Record<string, unknown>;
   return (root.data ?? root) as T;
@@ -108,7 +111,8 @@ export async function fetchHomeDepotCosts(
       ...Object.fromEntries(Object.entries(context).filter(([, value]) => typeof value === "string" && value.trim())),
       overwrite: Boolean(options?.overwrite),
     },
-    { silent: options?.silent },
+    // The server answers within ~9 s (slow lookups come back "pending"); never wait longer than this.
+    { silent: options?.silent, config: { timeout: LOOKUP_TIMEOUT_MS } },
   );
   const data = unwrap<LookupLinesResponse>(response);
   const patches = new Map<string, Partial<JobCostLine>>();
@@ -137,4 +141,89 @@ export function applyCostPatches(lines: JobCostLine[], patches: Map<string, Part
     const patch = patches.get(line.id);
     return patch ? { ...line, ...patch } : line;
   });
+}
+
+/** One material suggestion while typing (backend: material-pricing/suggest.js — DB only). */
+export type MaterialSuggestion = {
+  /** Material text to put on the line (the same text later lookups price). */
+  name: string;
+  /** Home Depot product title of the priced row ("" for a catalog name). */
+  title: string;
+  /** null = no saved price yet: picking it fetches one. */
+  unitCost: number | null;
+  unit: string;
+  sku: string;
+  brand: string;
+  thumbnail: string;
+  zipCode: string;
+  city: string;
+  state: string;
+  fetchedAt: string | null;
+  priceSource: "api" | "admin" | null;
+  categoryId: string | null;
+  subCategoryId: string | null;
+  categoryName: string;
+  subCategoryName: string;
+  /** subcategory / category = the line's trade · estimate = the estimate's trade (section named another) · other · all (no trade known) */
+  scope: "subcategory" | "category" | "estimate" | "other" | "all";
+};
+
+export type MaterialSuggestResult = {
+  items: MaterialSuggestion[];
+  /** Job zip the prices were ranked for. */
+  zip: string;
+  context: { source: "section" | "estimate"; categoryName: string; subCategoryName: string } | null;
+};
+
+/** Trade context for suggestions: the pricing context + the line's section heading. */
+export type MaterialSuggestContext = MaterialPricingContext & {
+  categoryId?: string;
+  subCategoryId?: string;
+};
+
+const SUGGEST_CACHE_MS = 60_000;
+const suggestCache = new Map<string, { at: number; data: MaterialSuggestResult }>();
+
+/** Suggestions for `query` (≥ 2 chars), scoped to the section / estimate trade. Cached for a minute per query + trade. */
+export async function suggestMaterials(query: string, context: MaterialSuggestContext | null | undefined, section = "") {
+  const q = query.trim().replace(/\s+/g, " ").slice(0, 120);
+  const params: Record<string, string> = { q, limit: "8" };
+  if (section.trim()) params.section = section.trim().slice(0, 120);
+  const { jobSiteZip, ...rest } = context || {};
+  if (jobSiteZip?.trim()) params.zip = jobSiteZip.trim();
+  for (const [key, value] of Object.entries(rest)) {
+    if (typeof value === "string" && value.trim()) params[key] = value.trim();
+  }
+  const key = JSON.stringify(params).toLowerCase();
+  const hit = suggestCache.get(key);
+  if (hit && Date.now() - hit.at < SUGGEST_CACHE_MS) return hit.data;
+  const response = await getData(providerCrmApi.materialPricingSuggest, params, { silent: true });
+  const data = unwrap<MaterialSuggestResult>(response);
+  const result: MaterialSuggestResult = { items: Array.isArray(data?.items) ? data.items : [], zip: data?.zip || "", context: data?.context || null };
+  if (suggestCache.size > 200) suggestCache.clear();
+  suggestCache.set(key, { at: Date.now(), data: result });
+  return result;
+}
+
+/** Price one material for the job (DB first, Home Depot only on a miss) — used after picking a suggestion. */
+export async function lookupMaterialPrice(query: string, context: MaterialSuggestContext | null | undefined) {
+  const params: Record<string, string> = { q: query.trim().slice(0, 200) };
+  // The lookup takes a zip, not a customer: the job-site zip when known, else the Pro's.
+  const ctx = context || {};
+  if (ctx.jobSiteZip?.trim()) params.zip = ctx.jobSiteZip.trim();
+  for (const key of ["categoryId", "subCategoryId", "categoryKey", "categoryName", "subcategoryName"] as const) {
+    const value = ctx[key];
+    if (typeof value === "string" && value.trim()) params[key] = value.trim();
+  }
+  const response = await getData(providerCrmApi.materialPricingLookup, params, { silent: true, config: { timeout: LOOKUP_TIMEOUT_MS } });
+  const data = unwrap<{ zip: string; result: { found: boolean; unitCost: number | null; sku: string; zipCode: string; unit: string; fetchedAt: string | null } | null }>(response);
+  const result = data?.result;
+  if (!result?.found || !(Number(result.unitCost) > 0)) return null;
+  return {
+    unitCost: Number(result.unitCost),
+    costSku: result.sku || "",
+    costZip: result.zipCode || data.zip || "",
+    costFetchedAt: result.fetchedAt || null,
+    unit: result.unit || "",
+  };
 }

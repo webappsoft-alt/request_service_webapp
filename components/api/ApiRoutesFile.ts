@@ -275,6 +275,7 @@ export const providerCrmApi = {
   /** Home Depot material costs (cache-first SerpApi lookup) for estimate material lines. */
   materialPricingLookup: "provider/material-pricing/lookup",
   materialPricingLookupLines: "provider/material-pricing/lookup-lines",
+  materialPricingSuggest: "provider/material-pricing/suggest",
   /** Isolated estimate-v2 (Opportunity / Site Assessment). Removable with New estimate UI. */
   estimateV2Opportunities: "provider/estimate-v2/opportunities",
   estimateV2Opportunity: (id: string) => `provider/estimate-v2/opportunities/${id}`,

@@ -67,6 +67,55 @@ Newest first. Format: **what** — why · files.
 
 ### 2026-12-09
 
+- **Material pricing UI: no expiry labels, no "Home Depot" text, fields lock while a price loads** (user request).
+  - **Admin → Material Costs (`admin/src/pages/material-costs.jsx`):**
+    - The Freshness column shows "Checked <date>" (or "Edited <date>") instead of "Expires <date>".
+    - Badges are Up to date / Re-check due / No price yet / Admin price. Show filters: No price yet, Up to date, Re-check due.
+    - Dialog: "Last checked" and "Weekly sync" replace "Expires"; "Supplier price" replaces "Home Depot price"; "View product" link; unpriced rows stay listed.
+    - Home Depot text was removed from the page description, the navigation and the permission descriptions.
+  - **Webapp: no "Home Depot" label anywhere.**
+    - The tag under Cost reads "Catalog price".
+    - The suggestion rows show "Catalog price".
+    - The button is "Fetch Material Costs", and its toasts, the Co-pilot card's cost line and its tooltips use neutral wording.
+  - **Price lookup lock:**
+    - While a material line's price lookup runs, its Cost, Profit % and Price inputs are disabled, with a spinner and a "Fetching the material price…" tooltip. They re-enable as soon as the lookup ends (found, not found, timed out or failed).
+    - The Co-pilot card's Rate locks the same way.
+    - Client timeout is 12 s; the server answers within 9 s.
+    - A timed-out ("pending") line stays unpriced and the next blur asks again (by then the price is in the DB).
+  - **No silent skips:** one-word materials are now sent too (previously 2+ words were required). The server decides what is too vague to price, at no credit cost.
+  - **Checks:** `tsc` passes, eslint is clean (pre-existing `_drop` warning only), and `next build` passes. Admin eslint and `vite build` pass.
+  - **Files:** `components/portal/line-items-editor.tsx`, `use-material-auto-price.ts`, `material-suggest.tsx`, `estimate-v2/fetch-home-depot-costs-button.tsx`, `estimate-v2/new-estimate-workspace-view.tsx`, `pro-assistant/estimate-draft-card.tsx`, `lib/api/material-pricing-client.ts`; admin `src/pages/material-costs.jsx`, `src/lib/navigation.js`, `src/lib/permissions.js`.
+
+
+- **Material suggestion pick: instant fill with no extra API call; the price follows the new material** (user request, screenshot: after a pick, the old faucet price $151.38 stayed and a lookup spinner ran).
+  - **Priced suggestion:** description, Cost and Price are filled at once, with no lookup call (the job-ZIP re-check was removed).
+  - **Suggestion with no saved price:** exactly one lookup runs (DB first, Home Depot on a miss).
+  - **Price rule:** a price that came from the old material (empty, filled by us, equal to the old cost, or cost × profit %) follows the new cost and keeps the Pro's profit % on estimate spreadsheet lines. A hand-typed price stays, and only the profit % follows.
+  - **Unpriced pick:** the old material's cost and its derived price are cleared while the lookup runs. The kept profit % is re-applied when the price arrives.
+  - **Co-pilot draft card:** a derived rate follows the pick; a typed rate stays.
+  - **Files:** `components/portal/use-material-auto-price.ts`, `components/portal/line-items-editor.tsx`, `components/portal/material-suggest.tsx`, `components/pro-assistant/estimate-draft-card.tsx`.
+  - **Checks:** `tsc` passes, lint is clean (pre-existing `_drop` warning only), and `next build` passes.
+
+
+- **Material autocomplete on estimate, template and Co-pilot material lines, with the price filled on pick** (user request).
+  - **Dropdown (`components/portal/material-suggest.tsx`, new):** typing at least 2 characters in a material description opens it, after a 180 ms debounce, with a skeleton or "Searching…" while the API runs. Rows are grouped by trade ("Plumbing", "Toilet repair", "Other trades"). Each row shows the name, the Home Depot title or brand, and the price with its zip, or "Price on select". Arrow keys move the highlight, Enter or click picks, and Escape closes only the list (caught before a surrounding dialog sees it). Free text is never blocked: Enter only picks a highlighted row.
+  - **Portal behaviour:** the list is portaled with fixed position, so table cells and dialogs don't clip it. It uses the `data-searchable-select-menu` marker, so dialogs don't treat a click on it as outside.
+  - **Client cache:** results are cached for 60 s per query + trade (`suggestMaterials` in `lib/api/material-pricing-client.ts`).
+  - **Estimate builder and Create-estimate dialog (`LineItemsEditor`):** suggestions are scoped to the line's section, then the estimate's category / sub-category, using the existing `materialPricing` context.
+    - Picking a priced item fills the description and Cost. While the price is still the automatic one, Price is filled too with 0% profit; a typed price is kept and only the profit % follows.
+    - A pick without a saved price, or priced for another zip, runs the job-site lookup at once (DB first) with the spinner. A pick never wipes a saved price when that lookup misses.
+    - The new `applySuggestion` in `use-material-auto-price.ts` cancels any lookup still running for the old description. A later blur doesn't re-fetch.
+  - **Templates:** the template editor passes its category and sub-category, so it gets suggestions and auto-price. Only the price is saved, and it is filled on pick when empty.
+  - **AI Co-pilot estimate draft:** material lines get the same dropdown (trade = the card's category / sub-service, zip from the chosen customer's address). A priced pick fills the internal cost and the rate (only if the rate is empty). Otherwise one `/lookup` call runs, with a spinner in Rate, and an answer for an older pick is dropped.
+  - **Unchanged:** quantity and price stay editable everywhere, and labour / equipment lines, locked estimates, jobs and invoices get no suggestions.
+  - **Checks:** `tsc --noEmit` passes and the touched files lint clean (one pre-existing `_drop` warning).
+  - **Files:** `components/portal/material-suggest.tsx`, `components/portal/use-material-auto-price.ts`, `components/portal/line-items-editor.tsx`, `components/portal/views/estimate-templates-view.tsx`, `components/pro-assistant/estimate-draft-card.tsx`, `lib/api/material-pricing-client.ts`, `components/api/ApiRoutesFile.ts`.
+
+
+- **Admin tables show loading on every search / filter / page fetch.** Material Costs showed old rows (or nothing) while a search was running; it now shows the table loading state while the user types (debounced search not sent yet) and during every fetch. Same fetch-loading fix on AI Pricing, Premium (payments + subscribers) and Pro Wallets. Files: `admin/src/pages/material-costs.jsx`, `ai-pricing.jsx`, `premium.jsx`, `pro-wallets.jsx`.
+
+- **Admin Material Costs: search placeholder** now reads "Search material, category, price, SKU or ZIP…" (backend search extended to category names and price). File: `admin/src/pages/material-costs.jsx`.
+
 - **Admin Pro Overview — grid rows instead of stretched columns; one loading skeleton.**
   - The Overview is now rows of matching cards at their natural height (nothing stretched to fill a column): Business profile | Account · Activity Summary (all tiles in one row) · About + Coverage | Working hours · Premium | Wallet · Services + Payment Methods | Jobs you offer (two-column list) · Gallery · Portfolio. Previously "Jobs you offer" was stretched to fill an empty column.
   - Loading: the page now fetches the profile alongside the record and shows one skeleton (tab bar + the Overview's rows) until both are in — no second, differently shaped skeleton. The header no longer flashes "Professional Detail / Pending / Inactive" while loading (title placeholder; badges and actions appear once loaded).

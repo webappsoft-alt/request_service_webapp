@@ -14,6 +14,8 @@ import { cn } from "@/lib/utils";
 import { extractErrorMessage } from "@/components/api/extractErrorMessage";
 import { getServiceCategoryById } from "@/lib/data/services";
 import { findTemplateCategory, getEstimateTemplateCatalog } from "@/lib/api/estimate-templates-client";
+import { lookupMaterialPrice, type MaterialSuggestContext, type MaterialSuggestion } from "@/lib/api/material-pricing-client";
+import { MaterialSuggest } from "@/components/portal/material-suggest";
 import { useAppSelector } from "@/store/hooks";
 import { selectAuthProvider } from "@/store/authSlice";
 import {
@@ -236,6 +238,7 @@ function DraftLineRow({
   locked,
   canRemove,
   divider,
+  suggestContext,
   onChange,
   onRemove,
 }: {
@@ -244,10 +247,74 @@ function DraftLineRow({
   locked: boolean;
   canRemove: boolean;
   divider: boolean;
+  /** Trade + property of the draft: material suggestions and the price fetched on pick. */
+  suggestContext: MaterialSuggestContext;
   onChange: (patch: Partial<PaDraftItem>) => void;
   onRemove: () => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const itemRef = useRef(item);
+  useEffect(() => {
+    itemRef.current = item;
+  });
+  const [pricing, setPricing] = useState(false);
+  const pickTokenRef = useRef(0);
+
+  /**
+   * A material picked from the suggestions: the name goes on the line; a saved price fills the
+   * internal cost and the rate (only while the rate is empty). No saved price → one lookup (DB
+   * first, Home Depot on a miss). Qty / rate stay editable; an answer for an older pick is dropped.
+   */
+  async function pickSuggestion(suggestion: MaterialSuggestion) {
+    const token = ++pickTokenRef.current;
+    const description = suggestion.name.trim();
+    const cost = Number(suggestion.unitCost);
+    const current = itemRef.current;
+    // The rate came from the old material's cost (or is empty) → it follows the new one; a typed rate stays.
+    const rateDerived =
+      !(Number(current.unitPrice) > 0) ||
+      (current.costSource === "homedepot" && Number(current.unitCost) === Number(current.unitPrice));
+    if (suggestion.unitCost != null && cost > 0) {
+      setPricing(false);
+      onChange({
+        description,
+        unitCost: cost,
+        costSource: "homedepot",
+        costSku: suggestion.sku || "",
+        costZip: suggestion.zipCode || "",
+        costFetchedAt: suggestion.fetchedAt || null,
+        ...(rateDerived ? { unitPrice: cost } : {}),
+      });
+      return; // price already known — no lookup call
+    }
+    const staleCost = current.costSource === "homedepot";
+    onChange({
+      description,
+      ...(staleCost ? { unitCost: null, costSource: undefined, costSku: undefined, costZip: undefined, costFetchedAt: undefined } : {}),
+      ...(rateDerived ? { unitPrice: 0 } : {}),
+    });
+    setPricing(true);
+    try {
+      const found = await lookupMaterialPrice(description, suggestContext);
+      if (token !== pickTokenRef.current || itemRef.current.description.trim() !== description) return;
+      if (!found) {
+        toast.message("No saved price for this material yet — enter your rate.");
+        return;
+      }
+      onChange({
+        unitCost: found.unitCost,
+        costSource: "homedepot",
+        costSku: found.costSku,
+        costZip: found.costZip,
+        costFetchedAt: found.costFetchedAt,
+        ...(Number(itemRef.current.unitPrice) > 0 ? {} : { unitPrice: found.unitCost }),
+      });
+    } catch {
+      if (token === pickTokenRef.current) toast.error("Couldn't fetch the material price — enter your rate.");
+    } finally {
+      if (token === pickTokenRef.current) setPricing(false);
+    }
+  }
   const [uploading, setUploading] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const unit = normalizePricingUnit(item.unit, defaultPricingUnit(item.kind));
@@ -306,15 +373,26 @@ function DraftLineRow({
       )}
     >
       <div className="flex min-w-0 items-start gap-1.5 @2xl:contents">
-        <textarea
-          value={item.description}
-          disabled={locked}
-          rows={1}
-          placeholder="Title / description of the work or material"
-          onChange={(event) => onChange({ description: event.target.value })}
-          aria-label={`${label} description`}
-          className="min-h-[26px] min-w-0 flex-1 resize-none rounded border border-transparent bg-transparent px-1 py-[3px] text-xs leading-snug font-medium outline-none [field-sizing:content] placeholder:font-normal placeholder:text-muted-foreground/70 hover:border-border focus:border-primary/50 focus:bg-background"
-        />
+        <MaterialSuggest
+          enabled={isMaterial && !locked}
+          context={suggestContext}
+          section={item.section}
+          onPick={(suggestion) => void pickSuggestion(suggestion)}
+          className="flex-1"
+        >
+          {(suggestProps) => (
+            <textarea
+              {...suggestProps}
+              value={item.description}
+              disabled={locked}
+              rows={1}
+              placeholder={isMaterial ? "Material — type to search saved materials" : "Title / description of the work or material"}
+              onChange={(event) => onChange({ description: event.target.value })}
+              aria-label={`${label} description`}
+              className="block min-h-[26px] w-full min-w-0 resize-none rounded border border-transparent bg-transparent px-1 py-[3px] text-xs leading-snug font-medium outline-none [field-sizing:content] placeholder:font-normal placeholder:text-muted-foreground/70 hover:border-border focus:border-primary/50 focus:bg-background"
+            />
+          )}
+        </MaterialSuggest>
         <div className="w-[6.5rem] shrink-0 @2xl:w-full">
           <CardSelect
             value={item.kind}
@@ -365,15 +443,23 @@ function DraftLineRow({
         </div>
         <span className="relative min-w-0">
           <span className="pointer-events-none absolute top-1/2 left-1 -translate-y-1/2 text-[11px] text-muted-foreground">$</span>
+          {pricing ? (
+            <Loader2
+              className="pointer-events-none absolute top-1/2 right-1 size-3 -translate-y-1/2 animate-spin text-primary"
+              aria-label="Fetching material price"
+            />
+          ) : null}
           <input
             type="number"
             min={0}
             step="0.01"
             value={item.unitPrice}
-            disabled={locked}
+            // Locked only while the picked material's price is being fetched.
+            disabled={locked || pricing}
             onChange={(event) => onChange({ unitPrice: Number(event.target.value) })}
             aria-label={`${label} unit price`}
-            title="Rate"
+            aria-busy={pricing || undefined}
+            title={pricing ? "Fetching material price…" : item.costSource === "homedepot" && item.costSku ? `Rate · catalog SKU ${item.costSku}` : "Rate"}
             className="h-[26px] w-full min-w-0 rounded border bg-background pr-1 pl-2.5 text-right text-xs text-foreground tabular-nums outline-none focus:border-primary/50 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           />
         </span>
@@ -447,13 +533,13 @@ function DraftLineRow({
             // Internal cost from Home Depot (goes to the estimate's Cost column); the rate stays the Pro's.
             <span
               className="inline-flex h-6 items-center gap-1 rounded-md bg-orange-50 px-2 text-[11px] font-medium text-[#c2410c] dark:bg-orange-500/10 dark:text-orange-300"
-              title={["Home Depot cost (not shown to the customer)", item.costSku ? `SKU ${item.costSku}` : "", item.costZip ? `ZIP ${item.costZip}` : ""]
+              title={["Catalog material cost (not shown to the customer)", item.costSku ? `SKU ${item.costSku}` : "", item.costZip ? `ZIP ${item.costZip}` : ""]
                 .filter(Boolean)
                 .join(" · ")}
               data-testid="pa-hd-cost"
             >
               <Tag className="size-3" aria-hidden="true" />
-              Home Depot cost {formatMoney(Number(item.unitCost))}
+              Material cost {formatMoney(Number(item.unitCost))}
             </span>
           ) : null}
           <PhotoLightbox
@@ -821,6 +907,17 @@ export function EstimateDraftCard({
 
   const addresses = customer?.addresses || [];
   const selectedAddressId = addresses.some((a) => a.id === addressId) ? addressId : addresses[0]?.id || "";
+  /** Material suggestions: the draft's trade (+ the property for zip-nearest prices). */
+  const customerId = customer?.id || "";
+  const suggestContext = useMemo<MaterialSuggestContext>(
+    () => ({
+      ...(category ? { categoryName: category } : {}),
+      ...(validSubcategory ? { subcategoryName: validSubcategory } : {}),
+      ...(customerId ? { customerId } : {}),
+      ...(customerId && selectedAddressId ? { addressId: selectedAddressId } : {}),
+    }),
+    [category, validSubcategory, customerId, selectedAddressId],
+  );
 
   const total = useMemo(() => money2(items.reduce((t, i) => t + (Number(i.quantity) || 0) * (Number(i.unitPrice) || 0), 0)), [items]);
   const validItems = items.filter((i) => i.description.trim() && Number(i.quantity) > 0);
@@ -1199,6 +1296,7 @@ export function EstimateDraftCard({
                   locked={locked}
                   canRemove={items.length > 1}
                   divider={index > 0}
+                  suggestContext={suggestContext}
                   onChange={(patch) => update(item.key, patch)}
                   onRemove={() => setItems((prev) => prev.filter((i) => i.key !== item.key))}
                 />

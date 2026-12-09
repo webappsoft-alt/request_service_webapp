@@ -17,7 +17,7 @@ const ZIP_SOURCE_LABEL = {
 } as const;
 
 /**
- * "Fetch Home Depot Costs" — the Pro's explicit refresh: looks up every material line (a cost they
+ * "Fetch Material Costs" — the Pro's explicit refresh: looks up every material line (a cost they
  * typed is replaced, since they asked) and fills Cost only. Price and Profit % are never changed.
  */
 export function FetchHomeDepotCostsButton({
@@ -40,7 +40,7 @@ export function FetchHomeDepotCostsButton({
   async function run() {
     if (loading) return;
     if (!materialCount) {
-      toast.info("Add a material line first — Home Depot costs are looked up for material lines only.");
+      toast.info("Add a material line first — costs are looked up for material lines only.");
       return;
     }
     setLoading(true);
@@ -59,18 +59,18 @@ export function FetchHomeDepotCostsButton({
         .join(", ");
       if (priced) {
         toast.success(
-          `Home Depot cost added to ${priced} material line${priced === 1 ? "" : "s"} (${where}${result.zip ? ` ${result.zip}` : ""}).`,
+          `Material cost added to ${priced} material line${priced === 1 ? "" : "s"} (${where}${result.zip ? ` ${result.zip}` : ""}).`,
           { description: [extra, "Price and profit % unchanged — set your margin."].filter(Boolean).join(" · ") },
         );
       } else if (result.summary.unavailable) {
-        toast.error("Home Depot pricing isn't set up on this server.");
+        toast.error("Material pricing isn't set up on this server.");
       } else {
-        toast.info("No exact Home Depot match for these materials.", {
+        toast.info("No exact catalog match for these materials — they stay unpriced.", {
           description: extra || "Costs were left as they were.",
         });
       }
     } catch (error) {
-      toast.error(extractErrorMessage(error) || "Couldn't reach Home Depot pricing. Try again.");
+      toast.error(extractErrorMessage(error) || "Couldn't reach material pricing. Try again.");
     } finally {
       setLoading(false);
     }
@@ -83,7 +83,7 @@ export function FetchHomeDepotCostsButton({
       variant="outline"
       disabled={disabled || loading}
       onClick={() => void run()}
-      title="Look up the Home Depot cost of each material line for this job's ZIP. Fills Cost only — your price and profit % stay."
+      title="Look up the catalog cost of each material line for this job's ZIP. Fills Cost only — your price and profit % stay."
       className={cn("h-8 gap-1.5 text-xs font-medium", className)}
       data-testid="fetch-hd-costs"
     >
@@ -92,7 +92,7 @@ export function FetchHomeDepotCostsButton({
       ) : (
         <Tag className="size-3.5 text-[#f96302]" aria-hidden="true" />
       )}
-      {loading ? "Fetching costs…" : "Fetch Home Depot Costs"}
+      {loading ? "Fetching costs…" : "Fetch Material Costs"}
     </Button>
   );
 }

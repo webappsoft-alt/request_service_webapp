@@ -3,10 +3,25 @@
 import { kitchenPath } from "@/modules/kitchen-rooms/lib/kitchen-paths";
 import React, { Suspense } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import { StartingSidebar } from "@/modules/kitchen-rooms/components/studio/starting-sidebar";
 import { StudioNavbar } from "@/modules/kitchen-rooms/components/studio/studio-navbar";
-import { RecentProjectsCardsView } from "@/modules/kitchen-rooms/components/studio/recent-projects-cards-view";
 import { useProject } from "@/modules/kitchen-rooms/context/project-context";
+
+const RecentProjectsCardsView = dynamic(
+  () =>
+    import("@/modules/kitchen-rooms/components/studio/recent-projects-cards-view").then(
+      (module) => module.RecentProjectsCardsView,
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-full w-full items-center justify-center text-sm text-slate-500">
+        Loading recent projects...
+      </div>
+    ),
+  },
+);
 
 function RecentProjectsContent() {
   const router = useRouter();

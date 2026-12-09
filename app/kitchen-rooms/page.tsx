@@ -3,13 +3,41 @@
 import { kitchenPath } from "@/modules/kitchen-rooms/lib/kitchen-paths";
 import React, { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import dynamic from "next/dynamic";
 import { StartingSidebar } from "@/modules/kitchen-rooms/components/studio/starting-sidebar";
-import { StudioOverviewView } from "@/modules/kitchen-rooms/components/studio/studio-overview-view";
 import { TemplatesCardsView } from "@/modules/kitchen-rooms/components/studio/templates-cards-view";
-import { RecentProjectsCardsView } from "@/modules/kitchen-rooms/components/studio/recent-projects-cards-view";
 import { StudioNavbar } from "@/modules/kitchen-rooms/components/studio/studio-navbar";
 import { useProject } from "@/modules/kitchen-rooms/context/project-context";
 import { RoomTemplate } from "@/modules/kitchen-rooms/types/templates";
+
+const StudioOverviewView = dynamic(
+  () =>
+    import("@/modules/kitchen-rooms/components/studio/studio-overview-view").then(
+      (module) => module.StudioOverviewView,
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-full w-full items-center justify-center text-sm text-slate-500">
+        Loading studio overview...
+      </div>
+    ),
+  },
+);
+const RecentProjectsCardsView = dynamic(
+  () =>
+    import("@/modules/kitchen-rooms/components/studio/recent-projects-cards-view").then(
+      (module) => module.RecentProjectsCardsView,
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-full w-full items-center justify-center text-sm text-slate-500">
+        Loading recent projects...
+      </div>
+    ),
+  },
+);
 
 function HomeContent() {
   const router = useRouter();

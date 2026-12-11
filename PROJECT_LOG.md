@@ -67,6 +67,7 @@ Newest first. Format: **what** — why · files.
 
 ### 2026-12-11
 
+- **/services lists every matching professional:** the page showed the first 10 and counted only those. It now shows the API's real total and a Load More button ("Showing 10 of 195"), also when there are 0 services. Several ticked services all filter the pros (was: the first only); `?service=cat_electrical` or a category name opens the right filter; the skeleton stays until the pros arrive; a sub-service nobody lists offers "Show all … professionals". Files: `components/marketplace/services-directory.tsx`, `app/(marketing)/services/page.tsx`.
 - **Scraped listings show again; pending pros are hidden.** User request; API change, see the backend log.
   The "not accepting requests" toast is unchanged. Files: `lib/unclaimed-listing.ts` (comment only).
 

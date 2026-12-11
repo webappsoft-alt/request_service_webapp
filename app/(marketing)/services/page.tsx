@@ -15,9 +15,14 @@ import { buildMetadata } from "@/lib/seo";
 import type { PageParams } from "@/lib/page-props";
 import { usStateName } from "@/lib/data/us-states";
 
+/** "cat_house_cleaning" / "House Cleaning" → "house-cleaning" (ids and slugs pass through). */
+function categoryKey(value: string) {
+  return value.trim().toLowerCase().replace(/^cat_/, "").replace(/[_\s]+/g, "-");
+}
+
 export async function generateMetadata({ searchParams }: PageParams) {
   const params = await searchParams;
-  const service = firstSearchValue(params.service) || firstSearchValue(params.category);
+  const service = categoryKey(firstSearchValue(params.service) || firstSearchValue(params.category));
   const jobSlug = firstSearchValue(params.job);
   const category = service ? getServiceCategoryBySlug(service) : undefined;
   const job = category && jobSlug ? getJobRecord(category.slug, jobSlug)?.job : undefined;
@@ -71,8 +76,9 @@ export async function generateMetadata({ searchParams }: PageParams) {
 
 export default async function ServicesPage({ searchParams }: PageParams) {
   const params = await searchParams;
-  const selectedSlug =
-    firstSearchValue(params.service) || firstSearchValue(params.category);
+  const selectedSlug = categoryKey(
+    firstSearchValue(params.service) || firstSearchValue(params.category),
+  );
   const selectedCategory = selectedSlug
     ? getServiceCategoryBySlug(selectedSlug)
     : undefined;

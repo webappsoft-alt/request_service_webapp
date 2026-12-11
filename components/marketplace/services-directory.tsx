@@ -5,8 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Clock,
   LayoutGrid,
   ListFilter,
@@ -101,8 +99,6 @@ const SEARCH_DEBOUNCE_MS = 350;
 type SortKey = "price-asc" | "price-desc" | "rating";
 type ViewKey = "grid" | "list";
 
-const PAGE_SIZE = 10;
-
 function fixedServiceFromActive(
   service: PublicProfessionalActiveService,
   professional: PublicProfessional,
@@ -171,55 +167,6 @@ function serviceMatchesProvider(
   if (provider.slug?.toLowerCase() === key) return true;
   if (label && provider.companyName?.toLowerCase() === label) return true;
   return false;
-}
-
-function DirectoryPagination({
-  page,
-  pageCount,
-  onPage,
-  label,
-}: {
-  page: number;
-  pageCount: number;
-  onPage: (next: number) => void;
-  label: string;
-}) {
-  if (pageCount <= 1) return null;
-
-  return (
-    <nav aria-label={label} className="flex flex-wrap items-center justify-center gap-2 pt-1">
-      <Button
-        variant="outline"
-        size="icon"
-        aria-label="Previous page"
-        disabled={page === 1}
-        onClick={() => onPage(page - 1)}
-      >
-        <ChevronLeft />
-      </Button>
-      {Array.from({ length: pageCount }, (_, index) => index + 1).map((number) => (
-        <Button
-          key={number}
-          variant={number === page ? "default" : "outline"}
-          size="icon"
-          aria-label={`Page ${number}`}
-          aria-current={number === page ? "page" : undefined}
-          onClick={() => onPage(number)}
-        >
-          {number}
-        </Button>
-      ))}
-      <Button
-        variant="outline"
-        size="icon"
-        aria-label="Next page"
-        disabled={page === pageCount}
-        onClick={() => onPage(page + 1)}
-      >
-        <ChevronRight />
-      </Button>
-    </nav>
-  );
 }
 
 const viewOptions: { value: ViewKey; label: string; icon: LucideIcon }[] = [
@@ -556,7 +503,6 @@ export function ServicesDirectory({
   const [maxPrice, setMaxPrice] = useState(priceBounds.max);
   const [minRating, setMinRating] = useState(0);
   const [sort, setSort] = useState<SortKey>("price-asc");
-  const [page, setPage] = useState(1);
   const [view, setView] = useState<ViewKey>("list");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -649,6 +595,14 @@ export function ServicesDirectory({
   const professionalsForAvatars = useAppSelector(
     (state) => state.publicProfessionals.items,
   );
+  const professionalsTotal = useAppSelector((state) => state.publicProfessionals.total);
+  const professionalsLoading = useAppSelector((state) => state.publicProfessionals.loading);
+  const professionalsLoadingMore = useAppSelector(
+    (state) => state.publicProfessionals.loadingMore,
+  );
+  const professionalsHasNextPage = useAppSelector(
+    (state) => state.publicProfessionals.hasNextPage,
+  );
   const scopedProfessional = useAppSelector(
     (state) => state.publicProfessionals.detail,
   );
@@ -723,9 +677,9 @@ export function ServicesDirectory({
       .map(
         (key) =>
           parentCategories.find((item) => item.slug === key || item.id === key)
-            ?.id,
+            ?.id ?? key, // not loaded yet: the API takes the slug too
       )
-      .filter((id): id is string => Boolean(id));
+      .filter(Boolean);
 
     const usable = hasServiceGeoLocation(customerLocation);
     const next: PublicFixedServicesQuery = {
@@ -813,6 +767,8 @@ export function ServicesDirectory({
     (!displayServices.length &&
       (awaitingGeo ||
         fixedServicesLoading ||
+        // No services here: the professionals are the results, so wait for them.
+        (professionalsLoading && !providerId.trim()) ||
         pendingRefresh ||
         (!fixedServicesLoaded && !fixedServicesError && !providerId.trim())));
   const showRefreshOverlay =
@@ -857,12 +813,12 @@ export function ServicesDirectory({
     scopedProfessional,
   ]);
 
-  const pageCount = Math.max(1, Math.ceil(matchingProfessionals.length / PAGE_SIZE));
-  const currentPage = Math.min(page, pageCount);
-  const pageItems = matchingProfessionals.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE,
-  );
+  // The API's full count and "has more"; a single selected pro or the services fallback has neither.
+  const professionalsPaged = !providerId.trim() && professionalsForAvatars.length > 0;
+  const matchingProfessionalsTotal = professionalsPaged
+    ? Math.max(professionalsTotal, matchingProfessionals.length)
+    : matchingProfessionals.length;
+  const canLoadMoreProfessionals = professionalsPaged && professionalsHasNextPage;
   const selectedCategory =
     selectedParent ||
     serviceCategories.find((item) => item.slug === activeCategory);
@@ -915,7 +871,7 @@ export function ServicesDirectory({
         fetchPublicProfessionals({
           query: {
             search: apiQueryRef.current.search,
-            category: apiQueryRef.current.category?.[0],
+            category: apiQueryRef.current.category?.join(","),
             subCategory: apiQueryRef.current.subCategory,
             minRating: apiQueryRef.current.rating,
             // Prefer lat/lng when present (resolvePublicProfessionalsQuery also enforces this).
@@ -1102,10 +1058,6 @@ export function ServicesDirectory({
   }, [answers["sub-service"], apiSubcategories]);
 
   useEffect(() => {
-    setPage(1);
-  }, [answers, categories, location, minPrice, maxPrice, minRating, providerId, query, sort, zip]);
-
-  useEffect(() => {
     if (skipUrlRef.current) {
       skipUrlRef.current = false;
       return;
@@ -1166,11 +1118,6 @@ export function ServicesDirectory({
     }
     setAsking(true);
     resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-
-  function goToPage(next: number) {
-    setPage(next);
-    professionalsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function toggleCategory(slug: string) {
@@ -1471,7 +1418,7 @@ export function ServicesDirectory({
                 <p className="mt-1 text-sm text-muted-foreground">
                   {showInitialServicesSpinner
                     ? "\u00a0"
-                    : `${displayServicesTotal} ${displayServicesTotal === 1 ? "service" : "services"} · ${matchingProfessionals.length} ${matchingProfessionals.length === 1 ? "professional" : "professionals"}`}
+                    : `${displayServicesTotal} ${displayServicesTotal === 1 ? "service" : "services"} · ${matchingProfessionalsTotal} ${matchingProfessionalsTotal === 1 ? "professional" : "professionals"}`}
                 </p>
               </div>
 
@@ -1626,7 +1573,7 @@ export function ServicesDirectory({
                   </ul>
                 </div>
               </div>
-            ) : displayServices.length || pageItems.length ? (
+            ) : displayServices.length || matchingProfessionals.length ? (
               <div className="relative">
                 {showRefreshOverlay ? (
                   <div
@@ -1698,7 +1645,7 @@ export function ServicesDirectory({
                     </div>
                   ) : null}
 
-                  {pageItems.length ? (
+                  {matchingProfessionals.length ? (
                     <div
                       id="matching-professionals"
                       className="flex flex-col gap-3"
@@ -1715,7 +1662,7 @@ export function ServicesDirectory({
                           !showRefreshOverlay && "reveal-list",
                         )}
                       >
-                        {pageItems.map((provider) => (
+                        {matchingProfessionals.map((provider) => (
                           <li key={provider.id}>
                             <ProviderCard
                               provider={provider}
@@ -1727,22 +1674,38 @@ export function ServicesDirectory({
                           </li>
                         ))}
                       </ul>
-                      <DirectoryPagination
-                        page={currentPage}
-                        pageCount={pageCount}
-                        onPage={goToPage}
-                        label="Professional pages"
-                      />
+                      {canLoadMoreProfessionals ? (
+                        <div className="flex flex-col items-center gap-2 pt-1">
+                          <p className="text-sm text-muted-foreground" aria-live="polite">
+                            Showing {matchingProfessionals.length} of {matchingProfessionalsTotal} professionals
+                          </p>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={professionalsLoadingMore || professionalsLoading}
+                            onClick={() =>
+                              void dispatch(fetchPublicProfessionals({ append: true }))
+                            }
+                          >
+                            {professionalsLoadingMore ? "Loading…" : "Load More"}
+                          </Button>
+                        </div>
+                      ) : null}
                     </div>
                   ) : null}
                 </div>
               </div>
             ) : (
               <div className="flex flex-col items-center gap-3 rounded-xl border border-border-card bg-card px-5 py-14 text-center shadow-sm">
-                <p className="text-base font-medium">No services match those filters</p>
+                <p className="text-base font-medium">No services or professionals match those filters</p>
                 <p className="max-w-sm text-sm text-muted-foreground">
                   Try a different service, location, or clear the category and rating filters.
                 </p>
+                {answers["sub-service"] && selectedCategory ? (
+                  <Button size="sm" onClick={() => setAnswer("sub-service", answers["sub-service"])}>
+                    Show all {selectedCategory.name} professionals
+                  </Button>
+                ) : null}
                 <Button variant="outline" size="sm" onClick={resetFilters}>
                   Reset filters
                 </Button>

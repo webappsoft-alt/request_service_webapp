@@ -65,6 +65,68 @@ Modules, layout, notification channels and API conventions: see
 
 Newest first. Format: **what** — why · files.
 
+### 2026-12-11
+
+- **Shared hero height reduced by 2rem: now 38rem desktop / 43rem wide** (user review of the
+  45rem version). This applies to Home, Get a quote, Request service, Blog / Pro blog, How it works,
+  Kitchen & Bath and the Pro landing, all with the same values (`lg:(min-)h-[38rem]
+  xl:(min-)h-[43rem]`). Kitchen & Bath content plus padding still fits inside, so all heroes stay
+  identical. The files are the same as the entry below. `tsc` OK, `next build` exit 0.
+
+- **All photo heroes share one height: 40rem desktop / 45rem wide (matches Kitchen & Bath).**
+  - **Why:** the user saw that Kitchen & Bath (padding + content, about 45rem) was taller than the
+    home hero (fixed 40rem). They want every hero the same, and the Kitchen & Bath height is the
+    approved one.
+  - **Home:** `lg:h-[40rem] xl:h-[45rem]`.
+  - **Quote / Request service / Blog / How it works:** `lg:min-h-[40rem] xl:min-h-[45rem]`.
+  - **Kitchen & Bath:** now pinned with the same min height (`lg:min-h-[40rem] xl:min-h-[45rem]`,
+    `content-center`). Padding is reduced to 16 / 20 so the min height sets the height, not the
+    content; it looks the same as before.
+  - **Pro landing (no-screenshot variant):** `lg:flex lg:min-h-[40rem] lg:items-center
+    xl:min-h-[45rem]`; the Container gets `w-full`. The screenshot variant is unchanged.
+  - Phone and tablet sizes are unchanged. No images were touched.
+  - Text-only heroes (Contact, Pro SEO) keep their padding; they have no photo banner.
+  - `tsc` OK, ESLint clean, `next build` exit 0.
+
+- **Hero banners one step taller: the client-approved height.** The user asked for "a little more"
+  after reviewing the first increase, then confirmed this matches the client's reference look (a
+  premium full-width photo hero that fills most of the first screen). Treat these sizes as the
+  baseline. Only spacing changed; the images are untouched.
+  - **Home:** `sm:h-[24rem] lg:h-[36rem] xl:h-[40rem]` (was 22 / 32 / 35rem).
+  - **Photo heroes:** `sm:22rem lg:30rem xl:34rem` (was 21 / 27 / 30rem).
+  - **Pro landing:** `lg:pt-36 lg:pb-40 xl:pt-44 xl:pb-48`; the screenshot variant gets
+    `lg:pt-32 xl:pt-40`.
+  - **Kitchen & Bath:** `lg:py-28 xl:py-32`.
+  - **Contact:** `lg:py-24`. **Pro SEO pages:** `lg:pt-12 lg:pb-24`.
+  - Banners are still wider than each photo's aspect ratio, so the extra height adds no upscaling.
+  - Same files as the entry below. `tsc` OK, `next build` exit 0.
+
+- **Taller hero banners across the site** (user request): a grander, more spacious hero on large
+  screens. Only height and vertical padding changed; images, overlays, copy, nav, colors and the
+  search dock are untouched.
+  - **Home (and /home-v1):** `sm:h-[22rem] lg:h-[32rem] xl:h-[35rem]` (was 20 / 26 / 28rem). The
+    `pb-18` bottom padding still clears the overlapping search dock (`-mt-16`).
+  - **Photo heroes (Get a quote, Request service, Blog / Pro blog, How it works):** min height
+    `sm:21rem lg:27rem xl:30rem` (was 19 / 21rem). The image wrapper and Container stay in sync.
+  - **Pro landing (`ProHero`):** `lg:pt-32 lg:pb-36 xl:pt-36 xl:pb-40` (was `lg:pt-24 lg:pb-28`). The
+    screenshot variant only gets more top padding (`lg:pt-28 xl:pt-32`), so the overlapping
+    screenshot stays where it was.
+  - **Kitchen & Bath Design:** `lg:py-24 xl:py-28` (was 16 / 20).
+  - **Text heroes (Contact, Pro trade and city SEO pages):** `lg:py-20` / `lg:pt-10 lg:pb-20`.
+  - **Images:** none replaced or re-encoded. All keep `fill` + `object-cover`, their existing focal
+    position and `sizes="100vw"`. Every banner is still wider than the photo's aspect ratio, so
+    the scale is set by the viewport width and the extra height doesn't upscale them further.
+    The Kitchen & Bath (1280 px) and Pro (1400 px) photos were already upscaled on viewports
+    wider than their width, before this change.
+  - Phone and tablet sizes are unchanged except the `sm` step on photo heroes (+2rem).
+  - Files: `components/home/hero-section.tsx`, `components/marketplace/quote-hero.tsx`,
+    `components/marketplace/request-service-hero.tsx`, `components/blog/blog-hero.tsx`,
+    `components/home/how-it-works-content.tsx`, `components/pro/pro-hero.tsx`,
+    `components/pro/pro-seo-landing.tsx`, `app/(marketing)/kitchen-bath-design/page.tsx`,
+    `app/(marketing)/contact/page.tsx`.
+  - Verified: `tsc` OK, ESLint clean on the edited files, `next build` exit 0. Not checked in a
+    browser.
+
 ### 2026-12-09
 
 - **Find a Professional + Pro Profile UI polish** (user request, with screenshots).

@@ -44,7 +44,7 @@ export default function ContactPage() {
           aria-hidden="true"
         />
 
-        <Container className="flex flex-col items-center gap-4 py-10 text-center md:py-14">
+        <Container className="flex flex-col items-center gap-4 py-10 text-center md:py-14 lg:py-24">
           <nav aria-label="Breadcrumb">
             <ol className="flex items-center gap-2 text-sm text-muted-foreground">
               <li>

@@ -21,7 +21,7 @@ export function ProSeoHero({
   description: string;
 }) {
   return (
-    <section className="pt-6 pb-10 md:pt-7 md:pb-14">
+    <section className="pt-6 pb-10 md:pt-7 md:pb-14 lg:pt-12 lg:pb-24">
       <Container className="flex flex-col gap-8">
         <Breadcrumbs items={breadcrumbs} />
         <div className="flex max-w-3xl flex-col gap-4">

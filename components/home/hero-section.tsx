@@ -13,10 +13,10 @@ export function HeroSection() {
   return (
     <section className="relative isolate">
       {/* Phones: content-sized (min 18rem) so the eyebrow/headline never clip under the header. */}
-      {/* Desktop is a little taller (26 / 28rem, was 22 / 24rem) so the full-width photo shows more of the
+      {/* Desktop matches the shared hero height (38 / 43rem, all photo heroes; was 40 / 45, 36 / 40, 32 / 35, 26 / 28rem, before that 22 / 24rem) so the full-width photo shows more of the
           house — roof to porch — without stretching. (A split layout with a navy block was tried; the client
           prefers the full-width photo.) */}
-      <div className="relative min-h-72 w-full sm:h-[20rem] lg:h-[26rem] xl:h-[28rem]">
+      <div className="relative min-h-72 w-full sm:h-[24rem] lg:h-[38rem] xl:h-[43rem]">
         <Image
           // Local daylight photo of a family home (3200×2133; Next serves sized AVIF/WebP).
           src={HERO_BANNER_IMAGE}

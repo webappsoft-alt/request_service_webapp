@@ -82,7 +82,7 @@ export function RequestServiceHero({
 
   return (
     <section className="relative isolate overflow-hidden">
-      <div className="relative min-h-[17rem] w-full sm:min-h-[19rem] lg:min-h-[21rem]">
+      <div className="relative min-h-[17rem] w-full sm:min-h-[22rem] lg:min-h-[38rem] xl:min-h-[43rem]">
         <Image
           src={image}
           alt=""
@@ -100,7 +100,7 @@ export function RequestServiceHero({
           aria-hidden="true"
         />
 
-        <Container className="relative flex min-h-[17rem] flex-col justify-center gap-5 py-8 text-white sm:min-h-[19rem] md:py-10 lg:min-h-[21rem]">
+        <Container className="relative flex min-h-[17rem] flex-col justify-center gap-5 py-8 text-white sm:min-h-[22rem] md:py-10 lg:min-h-[38rem] xl:min-h-[43rem]">
           <nav aria-label="Breadcrumb">
             <ol className="flex flex-wrap items-center gap-2 text-sm text-white/70">
               <li>

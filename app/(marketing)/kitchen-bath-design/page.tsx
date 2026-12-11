@@ -206,7 +206,7 @@ export default async function KitchenBathDesignPage() {
           />
           <div className="absolute inset-x-0 bottom-0 -z-10 h-32 bg-linear-to-t from-[rgba(4,26,54,0.55)] to-transparent" aria-hidden="true" />
 
-          <Container className="grid grid-cols-1 gap-10 pt-6 pb-12 md:pt-8 md:pb-14 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:items-center lg:gap-16 lg:py-16 xl:py-20">
+          <Container className="grid grid-cols-1 gap-10 pt-6 pb-12 md:pt-8 md:pb-14 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:min-h-[38rem] lg:content-center lg:items-center lg:gap-16 lg:py-16 xl:min-h-[43rem] xl:py-20">
             <div className="enter-stagger flex flex-col items-start gap-4 text-white">
               <nav aria-label="Breadcrumb">
                 <ol className="flex items-center gap-2 text-[13px] text-white/60">

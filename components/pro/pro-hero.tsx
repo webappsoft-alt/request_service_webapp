@@ -40,8 +40,8 @@ export function ProHero({
       <div
         className={
           withScreenshot
-            ? "relative w-full overflow-hidden pt-12 pb-32 sm:pt-16 sm:pb-40 lg:pt-20 lg:pb-44"
-            : "relative w-full overflow-hidden pt-12 pb-16 sm:pt-16 sm:pb-20 lg:pt-24 lg:pb-28"
+            ? "relative w-full overflow-hidden pt-12 pb-32 sm:pt-16 sm:pb-40 lg:pt-32 lg:pb-44 xl:pt-40"
+            : "relative w-full overflow-hidden pt-12 pb-16 sm:pt-16 sm:pb-20 lg:flex lg:min-h-[38rem] lg:items-center lg:py-16 xl:min-h-[43rem]"
         }
       >
         <Image
@@ -57,7 +57,7 @@ export function ProHero({
           aria-hidden="true"
         />
 
-        <Container className="relative">
+        <Container className="relative w-full">
           <div className="mx-auto flex max-w-3xl flex-col items-center gap-4 text-center text-white">
             <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-white/85 ring-1 ring-white/20 backdrop-blur-sm">
               <ShieldCheck className="size-3.5" aria-hidden="true" />

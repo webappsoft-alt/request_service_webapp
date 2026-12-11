@@ -67,6 +67,9 @@ Newest first. Format: **what** — why · files.
 
 ### 2026-12-11
 
+- **Scraped listings show again; pending pros are hidden.** User request; API change, see the backend log.
+  The "not accepting requests" toast is unchanged. Files: `lib/unclaimed-listing.ts` (comment only).
+
 - **AI assistant: compact cards in the expanded chat.** User request: stretched pro and service cards were
   mostly empty. They now keep the small-chat card design at 20rem wide, side by side, wrapping to new rows;
   the buttons fill the card. Files: `components/bot-ai/cards/` (CarouselRail, ProviderCardCarousel, ServiceCardCarousel).

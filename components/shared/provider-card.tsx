@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, MapPin, MapPinned, Navigation, ShieldCheck, Star } from "lucide-react";
+import { ArrowRight, Building2, Check, MapPin, MapPinned, Navigation, ShieldCheck, Star } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 // Premium badge hidden on the customer side (client request) — ranking still applies.
 // import { PremiumBadge } from "@/components/shared/premium-badge";
@@ -16,7 +16,8 @@ import { getProviderPresence } from "@/lib/data/service-directory";
 import { getProviderCardCover } from "@/lib/data/provider-media";
 import { getServiceCategoryById } from "@/lib/data/services";
 import type { ExplorePlace } from "@/lib/data/profile-explore";
-import { formatProviderCardLocation } from "@/lib/format";
+import { formatProviderCardLocation, formatStartingPrice } from "@/lib/format";
+import { usStateName } from "@/lib/data/us-states";
 import { servicesForProviderHref } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import type { Provider } from "@/lib/types";
@@ -132,6 +133,32 @@ function ProviderCardLocation({
       <span className="min-w-0 truncate">{label}</span>
     </span>
   );
+}
+
+/** Directory row text: the pro's own words, or a plain trade + city sentence when there are too few. */
+function listCardDescription(provider: Provider, trade?: string): string {
+  const own = provider.description?.trim() || "";
+  if (own.length >= 60) return own;
+  const kind = trade ? `${trade} professional` : "home services professional";
+  const city = provider.city?.trim() ? capitalizeWords(provider.city.trim()) : "";
+  return city
+    ? `${kind} serving homeowners in ${city} and nearby areas.`
+    : `${kind} serving local homeowners.`;
+}
+
+/** Up to 3 facts for the directory row — only what the record says. */
+function listCardHighlights(provider: Provider, hideCredentials: boolean): string[] {
+  const state = usStateName(provider.state);
+  return [
+    hideCredentials ? "" : credentialLabel(provider.licensed, provider.insured),
+    state ? `Local ${state} business` : "",
+    !isUnclaimedListing(provider) && provider.yearsInBusiness > 0
+      ? `${provider.yearsInBusiness} ${provider.yearsInBusiness === 1 ? "year" : "years"} in business`
+      : "",
+    "Estimates available on request",
+  ]
+    .filter(Boolean)
+    .slice(0, 3);
 }
 
 /** Case/punctuation-insensitive key for matching a service label to a filter. */
@@ -266,8 +293,22 @@ export function ProviderCard({
   const hasCredentials = provider.licensed || provider.insured;
   const hasRating = provider.rating > 0;
   const presence = getProviderPresence(provider.id);
+  // One rating format for our reviews and the listing's source (Google) rating: "4.8 ★ (6,444 reviews)".
+  // The source stays in the tooltip; a source rating is never mixed into our own reviews.
+  const external = provider.externalRating;
+  const cardRating = hasRating
+    ? { average: provider.rating, count: provider.reviewCount, title: "Customer reviews on Request Service" }
+    : external && external.average > 0
+      ? {
+          average: external.average,
+          count: external.totalReviews,
+          title: "Business rating",
+        }
+      : null;
   const profileHref = professionalHref(provider.slug, place);
-  const description = provider.description?.trim() || "";
+  const unclaimed = isUnclaimedListing(provider);
+  const baseLabel = [provider.city, provider.state].map((part) => part?.trim()).filter(Boolean).join(", ");
+  const footerLabel = baseLabel ? `Based in ${capitalizeWords(baseLabel)}` : "";
   const contactName = provider.contact?.name?.trim() || "";
   const categoryBadge =
     categories[0]?.shortName ||
@@ -307,7 +348,8 @@ export function ProviderCard({
           <span className="absolute top-3 left-3 rounded-md bg-card/95 px-2.5 py-1 text-xs font-medium shadow-sm backdrop-blur-sm">
             {categoryBadge}
           </span>
-          {presence.online ? (
+          {/* Nobody has claimed this listing, so we can't say the business is available. */}
+          {presence.online && !unclaimed ? (
             <span className="absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-md bg-card/95 px-2.5 py-1 text-xs font-medium shadow-sm backdrop-blur-sm">
               <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
               Available now
@@ -332,40 +374,65 @@ export function ProviderCard({
                 </p>
               ) : null}
               <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-                {hasRating ? (
-                  <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                {cardRating ? (
+                  <span
+                    className="inline-flex items-center gap-1 font-medium text-foreground"
+                    title={cardRating.title}
+                  >
                     <Star className="size-3.5 fill-current text-warning" aria-hidden="true" />
-                    {provider.rating.toFixed(1)}
+                    {cardRating.average.toFixed(1)}
                     <span className="font-normal text-muted-foreground">
-                      ({provider.reviewCount} reviews)
+                      ({cardRating.count.toLocaleString("en-US")} {cardRating.count === 1 ? "review" : "reviews"})
                     </span>
                   </span>
                 ) : null}
                 <ProviderCardLocation city={provider.city} state={provider.state} servesLabel={servesLabel} />
-                {!hideCredentials && hasCredentials ? (
-                  <span className="text-sm text-muted-foreground">
-                    {credentialLabel(provider.licensed, provider.insured)}
-                  </span>
-                ) : null}
-                {provider.yearsInBusiness > 0 ? (
-                  <span className="text-sm text-muted-foreground">
-                    {provider.yearsInBusiness} years in business
-                  </span>
-                ) : null}
               </span>
             </div>
-            {description ? (
-              <p className="line-clamp-2 max-w-xl text-sm leading-6 text-muted-foreground">
-                {description}
-              </p>
-            ) : null}
+            <p className="line-clamp-2 max-w-xl text-sm leading-6 text-muted-foreground">
+              {listCardDescription(provider, categories[0]?.name)}
+            </p>
+            <ul className="flex flex-col gap-0.5">
+              {listCardHighlights(provider, hideCredentials).map((point) => (
+                <li key={point} className="flex items-start gap-1.5 text-sm leading-5 text-muted-foreground">
+                  <Check className="mt-0.5 size-3.5 shrink-0 text-success" aria-hidden="true" />
+                  <span>{point}</span>
+                </li>
+              ))}
+            </ul>
             {services.length ? (
               <ServiceBadges services={services} highlighted={highlighted} hidden={hiddenServices} />
             ) : null}
+            {footerLabel ? (
+              <p className="mt-auto inline-flex items-center gap-1.5 pt-1 text-sm font-medium text-foreground">
+                <Building2 className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                {footerLabel}
+              </p>
+            ) : null}
           </div>
 
-          <div className="flex shrink-0 flex-row items-end justify-end gap-4 sm:w-44 sm:flex-col sm:items-end sm:justify-end">
-            <Button asChild size="sm">
+          <div className="flex shrink-0 flex-row items-end justify-between gap-4 border-t border-border-soft pt-4 sm:w-44 sm:flex-col sm:border-t-0 sm:pt-0">
+            <div className="flex flex-col items-start gap-1 sm:items-end sm:text-right">
+              <span className="text-xs text-muted-foreground">
+                {unclaimed ? "Pricing" : provider.startingPrice ? "Typical start" : "Booking"}
+              </span>
+              {!unclaimed && provider.startingPrice ? (
+                <span className="text-2xl leading-none font-semibold tabular-nums">
+                  {formatStartingPrice(provider.startingPrice)}
+                </span>
+              ) : (
+                <span className="text-lg leading-tight font-semibold">
+                  {unclaimed ? "Quote on request" : "Direct booking"}
+                </span>
+              )}
+              {/* Client request: customers never see that a listing is unclaimed. */}
+              {unclaimed ? null : (
+                <span className="mt-1 inline-flex items-center rounded-md border border-border-soft px-2 py-0.5 text-xs text-muted-foreground">
+                  Registered pro
+                </span>
+              )}
+            </div>
+            <Button asChild className="h-10 shrink-0 rounded-lg px-4">
               <Link href={profileHref} onClick={handleProfileClick}>
                 View profile
                 <ArrowRight data-icon="inline-end" />
@@ -384,18 +451,6 @@ export function ProviderCard({
     // which made site Pros and scraped listings look different and left gaps above the buttons.
     const verified = !hideCredentials && hasCredentials;
     const distanceLabel = cardDistanceLabel(provider, origin);
-    // One rating format for our reviews and the listing's source (Google) rating: "4.8 ★ (6,444 reviews)".
-    // The source stays in the tooltip; a source rating is never mixed into our own reviews.
-    const external = provider.externalRating;
-    const cardRating = hasRating
-      ? { average: provider.rating, count: provider.reviewCount, title: "Customer reviews on Request Service" }
-      : external && external.average > 0
-        ? {
-            average: external.average,
-            count: external.totalReviews,
-            title: "Business rating",
-          }
-        : null;
     const coverage = coverageSummary(provider);
     const distancePill = distanceLabel ? (
       <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium whitespace-nowrap text-foreground/80">

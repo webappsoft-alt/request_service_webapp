@@ -67,6 +67,8 @@ Newest first. Format: **what** — why · files.
 
 ### 2026-12-11
 
+- **"Unclaimed listing" text removed from the /services pro cards** (client request: customers must not see it). File: `components/shared/provider-card.tsx`.
+- **/services "Matching professionals" list cards match the service cards:** rating line, trade + city sentence when the bio is under 60 characters, up to 3 factual checkmarks, "Based in …" footer, and a status block on the right ("Quote on request / Unclaimed listing", or the real starting price / "Direct booking" + "Registered pro"). Unclaimed listings no longer say "Available now"; "Owner for Greeley homes." now names the trade. Rating is the listing's stored one, as on the Find a Professional cards. Files: `components/shared/provider-card.tsx`, `store/publicProfessionalsSlice.ts`.
 - **/services lists every matching professional:** the page showed the first 10 and counted only those. It now shows the API's real total and a Load More button ("Showing 10 of 195"), also when there are 0 services. Several ticked services all filter the pros (was: the first only); `?service=cat_electrical` or a category name opens the right filter; the skeleton stays until the pros arrive; a sub-service nobody lists offers "Show all … professionals". Files: `components/marketplace/services-directory.tsx`, `app/(marketing)/services/page.tsx`.
 - **Scraped listings show again; pending pros are hidden.** User request; API change, see the backend log.
   The "not accepting requests" toast is unchanged. Files: `lib/unclaimed-listing.ts` (comment only).

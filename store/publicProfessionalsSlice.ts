@@ -917,8 +917,12 @@ export function publicProfessionalToProvider(
           ]
   ).filter(Boolean);
 
+  // tradeTitle is the contact's role; "Owner" / "Professional Specialist" isn't a trade
+  // ("Owner for Greeley homes."), so the category names it instead.
+  const roleTitle = professional.tradeDetails.tradeTitle?.trim() || "";
   const tradeLabel =
-    professional.tradeDetails.tradeTitle?.trim() ||
+    (/^((business )?owner|professional specialist)$/i.test(roleTitle) ? "" : roleTitle) ||
+    (resolvedCategoryNames[0] ? `${resolvedCategoryNames[0]} services` : "") ||
     serviceLabels[0] ||
     "Home services";
   const city = professional.location.city.trim();

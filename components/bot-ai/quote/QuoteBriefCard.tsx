@@ -26,7 +26,7 @@ const URGENCY_TONE: Record<BotQuoteBrief["urgency"], string> = {
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex gap-2 px-2.5 py-1.5">
-      <dt className="w-[30%] shrink-0 text-muted-foreground">{label}</dt>
+      <dt className="w-[30%] shrink-0 @2xl:w-36 text-muted-foreground">{label}</dt>
       <dd className="min-w-0 flex-1 font-medium">{children}</dd>
     </div>
   );
@@ -137,7 +137,7 @@ export function QuoteBriefCard({ message, brief }: { message: BotMessage; brief:
   }
 
   return (
-    <div className="rounded-xl border border-primary/25 bg-card p-3 text-card-foreground shadow-xs">
+    <div className="w-full rounded-xl border border-primary/25 bg-card p-3 @2xl:p-5 text-card-foreground shadow-xs">
       <div className="flex items-start gap-2">
         <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
           <ClipboardList className="size-3.5" aria-hidden />
@@ -161,7 +161,7 @@ export function QuoteBriefCard({ message, brief }: { message: BotMessage; brief:
 
       <p className="mt-2.5 text-[13px] leading-snug font-semibold">{brief.jobTitle}</p>
 
-      <dl className="mt-2 divide-y rounded-lg border bg-background text-[11px]">
+      <dl className="mt-2 divide-y rounded-lg border bg-background text-[11px] @2xl:text-xs">
         <Row label="Service">{[brief.trade, brief.subService].filter(Boolean).join(" → ")}</Row>
         <Row label="Issue">
           <span className="font-normal leading-snug">{brief.issueSummary}</span>
@@ -223,7 +223,7 @@ export function QuoteBriefCard({ message, brief }: { message: BotMessage; brief:
         </button>
       )}
 
-      <div className="mt-2.5 flex flex-col gap-2 border-t pt-2.5">
+      <div className="mt-2.5 grid grid-cols-1 gap-2 border-t pt-2.5 @2xl:grid-cols-2 @2xl:gap-x-4 @2xl:pt-4">
         {needsZip ? (
           <label className="flex flex-col gap-1">
             <span className="text-[11px] font-semibold">ZIP Code of the job</span>
@@ -232,7 +232,7 @@ export function QuoteBriefCard({ message, brief }: { message: BotMessage; brief:
               onChange={(event) => setZipDraft(event.target.value.replace(/\D/g, "").slice(0, 5))}
               inputMode="numeric"
               placeholder="e.g. 78701"
-              className="h-9 rounded-md border bg-background px-2.5 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="h-9 rounded-md border bg-background px-2.5 @2xl:h-10 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
             />
           </label>
         ) : null}
@@ -241,7 +241,7 @@ export function QuoteBriefCard({ message, brief }: { message: BotMessage; brief:
           <AuthPhoneInput value={phone} onChange={setPhone} required />
         </label>
         {name || email ? (
-          <p className="text-[10px] text-muted-foreground">{[name, email].filter(Boolean).join(" · ")}</p>
+          <p className="text-[10px] text-muted-foreground @2xl:col-span-full">{[name, email].filter(Boolean).join(" · ")}</p>
         ) : null}
       </div>
 
@@ -255,12 +255,12 @@ export function QuoteBriefCard({ message, brief }: { message: BotMessage; brief:
         type="button"
         onClick={() => void sendCode()}
         disabled={sending}
-        className="mt-2.5 inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md bg-primary text-[12px] font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-60"
+        className="mt-2.5 inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md bg-primary px-5 text-[12px] @2xl:h-9 @2xl:w-auto font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-60"
       >
         {sending ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : null}
         {!isAuthenticated ? "Sign in to send" : sending ? "Sending code…" : "Verify phone & send request"}
       </button>
-      <p className="mt-1.5 text-center text-[10px] text-muted-foreground">
+      <p className="mt-1.5 text-center text-[10px] @2xl:text-left text-muted-foreground">
         We&apos;ll text a verification code to {isValidPhone(phone) ? maskPhone(normalizePhone(phone)) : "your phone"} first.
       </p>
 

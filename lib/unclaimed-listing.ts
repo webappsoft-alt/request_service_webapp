@@ -4,8 +4,8 @@ import { UNCLAIMED_LISTING_COPY, UnclaimedListingToast } from "@/components/shar
 
 /**
  * Unclaimed scraped listings: Pros added from public business data (Google Maps) whose owner hasn't
- * claimed the listing / set a password yet. They show in search and on /pros/:slug like any Pro, and
- * their action buttons stay in place, but quotes, chat and bookings are blocked with this toast.
+ * claimed the listing / set a password yet. The API leaves them out of search and the AI assistant, but
+ * /pros/:slug still opens; their action buttons stay in place, but quotes, chat and bookings are blocked with this toast.
  * The API refuses the same actions (backend utils/unclaimedListing.js — keep the wording in sync).
  */
 export const UNCLAIMED_LISTING_TOAST = UNCLAIMED_LISTING_COPY;

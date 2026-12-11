@@ -68,6 +68,8 @@ function apiBase() {
 export async function fetchPublicProfessionalsForSeo(options: {
   city?: string;
   state?: string;
+  /** Category slug. */
+  category?: string;
   page?: number;
   limit?: number;
   revalidate?: number;
@@ -80,6 +82,7 @@ export async function fetchPublicProfessionalsForSeo(options: {
   });
   if (options.city) params.set("city", options.city);
   if (options.state) params.set("state", options.state);
+  if (options.category) params.set("category", options.category);
 
   try {
     const response = await fetch(`${base}/${publicApi.professionals}?${params}`, {

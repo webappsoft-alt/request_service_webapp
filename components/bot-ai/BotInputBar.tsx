@@ -110,7 +110,7 @@ export function BotInputBar({
           submit();
         }}
         className={cn(
-          "flex items-end gap-1.5 rounded-2xl border bg-background p-1.5 pl-3 shadow-sm transition",
+          "flex w-full items-end gap-1.5 rounded-2xl border bg-background p-1.5 pl-3 shadow-sm transition",
           "focus-within:border-primary/50 focus-within:ring-3 focus-within:ring-primary/15",
           listening && "border-rose-400/60 ring-3 ring-rose-400/15",
         )}

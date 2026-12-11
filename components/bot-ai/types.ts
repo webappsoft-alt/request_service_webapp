@@ -20,6 +20,8 @@ export type BotProviderCard = {
   city: string;
   startingPrice: number | null;
   activeServicesCount: number;
+  /** false = unclaimed public listing: view only, it can't receive quotes or bookings. */
+  contactable?: boolean;
 };
 
 export type BotServiceCard = {
@@ -84,7 +86,8 @@ export type BotChoices = {
   subject: string;
   categoryName: string;
   locationLabel: string | null;
-  pros: { count: number; more: boolean } | null;
+  /** exact = false: nobody lists the exact sub-service, so these are the wider category's pros. */
+  pros: { count: number; more: boolean; exact?: boolean } | null;
   services: { count: number; more: boolean; fromPrice: number | null } | null;
   /** Hidden when no pro covers the area; count = pros the quote would reach (null = unknown). */
   quote: {

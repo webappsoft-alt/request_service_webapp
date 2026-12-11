@@ -13,7 +13,6 @@ import {
 } from "@/lib/data/locations";
 import {
   fetchPublicProfessionalsForSeo,
-  type PublicProfessionalSeoData,
 } from "@/lib/data/public-professional-seo";
 import { getServiceCategoryBySlug } from "@/lib/data/services";
 import { publicPaths } from "@/lib/public-paths";
@@ -134,10 +133,9 @@ export async function liveProsForCity(city: LocationCity, category?: ServiceCate
   const { items } = await fetchPublicProfessionalsForSeo({
     city: city.city,
     state: city.state.code,
-    limit: category ? 50 : limit,
+    // Filtered by the API: list rows carry no category names to match on here.
+    category: category?.slug,
+    limit,
   });
-  const matches = (pro: PublicProfessionalSeoData) =>
-    !category ||
-    pro.categoryNames.some((name) => name.trim().toLowerCase() === category.name.toLowerCase());
-  return items.filter(matches).slice(0, limit);
+  return items.slice(0, limit);
 }

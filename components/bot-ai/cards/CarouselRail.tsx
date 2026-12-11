@@ -5,7 +5,8 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
- * Horizontal snap-scrolling rail. Arrows live in a control strip above the track, so
+ * Horizontal snap-scrolling rail; a wrapping grid of fixed-width cards in the expanded chat (container query on the
+ * message list, BotChatWindow). Arrows live in a control strip above the track, so
  * they never cover card content. Touch / trackpad scroll natively; mouse can drag.
  */
 export function CarouselRail({
@@ -142,6 +143,8 @@ export function CarouselRail({
             // Full drawer width; a single card stretches across it.
             "flex snap-x snap-mandatory gap-2 overflow-x-auto scroll-smooth px-0.5 pt-2 pb-2.5",
             "[&>[data-rail-item]:only-child]:w-full [&>[data-rail-item]:only-child]:max-w-none",
+            // Expanded chat: the same compact cards, side by side; never stretched to fill the row.
+            "@2xl:grid @2xl:grid-cols-[repeat(auto-fill,20rem)] @2xl:gap-3 @2xl:overflow-visible",
             "scrollbar-none [&::-webkit-scrollbar]:hidden",
             scrollable && "cursor-grab active:cursor-grabbing",
           )}
@@ -166,7 +169,7 @@ export function RailItem({ children, className }: { children: ReactNode; classNa
     <div
       role="listitem"
       data-rail-item
-      className={cn("w-[82%] max-w-80 min-w-52 shrink-0 snap-start select-none", className)}
+      className={cn("w-[82%] max-w-80 min-w-52 shrink-0 snap-start select-none", className, "@2xl:w-auto @2xl:max-w-none @2xl:min-w-0")}
     >
       {children}
     </div>

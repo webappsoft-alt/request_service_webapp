@@ -27,21 +27,22 @@ export function ProviderCardCarousel({
   if (!providers.length) return null;
 
   return (
-    <CarouselRail label="Verified pros" count={providers.length}>
+    <CarouselRail label={providers.length === 1 ? "Matching pro" : "Matching pros"} count={providers.length}>
       {providers.map((provider) => {
         const selected = provider.id === selectedId;
+        const viewOnly = provider.contactable === false;
         return (
           <RailItem key={provider.id}>
             <article
               className={cn(
-                "flex h-full flex-col gap-2 rounded-xl border bg-card p-2.5 text-card-foreground shadow-xs transition-colors",
+                "flex h-full flex-col gap-2 rounded-xl border bg-card p-2.5 text-card-foreground shadow-xs transition-colors @2xl:gap-3 @2xl:p-4",
                 selected ? "border-primary ring-2 ring-primary/20" : "hover:border-primary/40",
               )}
             >
               <div className="flex items-center gap-2">
                 <ProviderAvatar name={provider.name} src={provider.avatarUrl} />
                 <div className="min-w-0 flex-1">
-                  <h4 className="flex items-center gap-1 text-[13px] leading-tight font-semibold">
+                  <h4 className="flex items-center gap-1 text-[13px] leading-tight font-semibold @2xl:text-sm">
                     <span className="truncate" title={provider.name}>
                       {provider.name}
                     </span>
@@ -57,13 +58,13 @@ export function ProviderCardCarousel({
                         <span className="text-muted-foreground">({provider.reviewCount})</span>
                       </>
                     ) : (
-                      <span className="text-muted-foreground">New on Request Service</span>
+                      <span className="text-muted-foreground">{viewOnly ? "Local business" : "New on Request Service"}</span>
                     )}
                   </p>
                 </div>
               </div>
 
-              <div className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
+              <div className="flex flex-col gap-0.5 text-[11px] text-muted-foreground @2xl:gap-1 @2xl:text-xs">
                 <span className="flex items-center gap-1.5">
                   <MapPin className="size-3 shrink-0" aria-hidden />
                   <span className="truncate">{distanceLabel(provider)}</span>
@@ -71,36 +72,40 @@ export function ProviderCardCarousel({
                 <span className="flex items-center gap-1.5">
                   <ShieldCheck className="size-3 shrink-0" aria-hidden />
                   <span className="truncate">
-                    {[provider.licensed && "Licensed", provider.insured && "Insured"].filter(Boolean).join(" · ") ||
-                      "Background reviewed"}
-                    {typeof provider.startingPrice === "number" ? ` · from $${provider.startingPrice}` : ""}
+                    {viewOnly
+                      ? "Public listing · not on Request Service yet"
+                      : [provider.licensed && "Licensed", provider.insured && "Insured"].filter(Boolean).join(" · ") ||
+                        "Background reviewed"}
+                    {!viewOnly && provider.startingPrice ? ` · from $${provider.startingPrice}` : ""}
                   </span>
                 </span>
               </div>
 
-              <div className="mt-auto grid grid-cols-2 gap-1.5">
+              <div className="mt-auto grid grid-cols-2 gap-1.5 @2xl:gap-2 @2xl:pt-1">
                 {provider.slug ? (
                   <Link
                     href={publicPaths.professional(provider.slug)}
                     target="_blank"
                     rel="noopener"
                     draggable={false}
-                    className="inline-flex h-7 items-center justify-center gap-1 rounded-md border bg-background text-[11px] font-semibold transition-colors hover:bg-muted"
+                    className="inline-flex h-7 items-center justify-center gap-1 rounded-md border bg-background text-[11px] font-semibold transition-colors hover:bg-muted @2xl:h-9 @2xl:px-4 @2xl:text-xs"
                   >
                     View Profile
                     <ExternalLink className="size-3" aria-hidden />
                   </Link>
                 ) : (
-                  <span className="inline-flex h-7 items-center justify-center rounded-md border border-dashed text-[11px] font-medium text-muted-foreground">
+                  <span className="inline-flex h-7 items-center justify-center rounded-md border border-dashed text-[11px] font-medium text-muted-foreground @2xl:h-9 @2xl:px-4 @2xl:text-xs">
                     View Profile
                   </span>
                 )}
+                {/* Unclaimed listings can't receive requests, so there's nothing to select. */}
+                {viewOnly ? null : (
                 <button
                   type="button"
                   onClick={() => onSelect(provider)}
                   aria-pressed={selected}
                   className={cn(
-                    "inline-flex h-7 items-center justify-center gap-1 rounded-md text-[11px] font-semibold transition-colors",
+                    "inline-flex h-7 items-center justify-center gap-1 rounded-md text-[11px] font-semibold transition-colors @2xl:h-9 @2xl:px-5 @2xl:text-xs",
                     selected
                       ? "bg-emerald-600 text-white"
                       : "bg-primary text-primary-foreground hover:bg-primary/90",
@@ -115,6 +120,7 @@ export function ProviderCardCarousel({
                     "Select Pro"
                   )}
                 </button>
+                )}
               </div>
             </article>
           </RailItem>

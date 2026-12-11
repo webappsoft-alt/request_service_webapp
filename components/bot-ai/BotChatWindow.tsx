@@ -19,7 +19,7 @@ import { QuoteBriefCard } from "./quote/QuoteBriefCard";
 import type { BotAuthPrompt, BotHandoff, BotMessage, BotQuoteSuccess } from "./types";
 
 /** Sent by the backend with every scoping question (bot.service.js SKIP_SCOPING). */
-const SKIP_SCOPING_LABEL = "Skip & show pros";
+const SKIP_SCOPING_LABEL = "Skip questions";
 
 function timeLabel(timestamp: number) {
   return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(timestamp);
@@ -55,7 +55,7 @@ function AuthPromptCard({ prompt }: { prompt: BotAuthPrompt }) {
   }
 
   return (
-    <div className="rounded-xl border border-primary/30 bg-primary/5 p-3">
+    <div className="max-w-md rounded-xl border border-primary/30 bg-primary/5 p-3">
       <p className="text-xs font-semibold">
         {prompt.action === "book" ? "Sign in to book" : "Sign in to request a quote"}
       </p>
@@ -85,7 +85,7 @@ function AuthPromptCard({ prompt }: { prompt: BotAuthPrompt }) {
 function QuoteHandoffCard({ handoff }: { handoff: BotHandoff }) {
   const { requestQuote } = useBot();
   return (
-    <div className="flex items-center gap-2.5 rounded-xl border border-primary/30 bg-primary/5 p-2.5">
+    <div className="flex max-w-xl items-center gap-2.5 rounded-xl border border-primary/30 bg-primary/5 p-2.5">
       <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
         <FileText className="size-4" aria-hidden />
       </span>
@@ -109,7 +109,7 @@ function QuoteHandoffCard({ handoff }: { handoff: BotHandoff }) {
 function QuoteSuccessCard({ success }: { success: BotQuoteSuccess }) {
   const href = success.quoteBatchId ? customerPaths.quoteRequest(success.quoteBatchId) : customerPaths.requests;
   return (
-    <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-3">
+    <div className="max-w-xl rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-3">
       <div className="flex items-start gap-2.5">
         <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
           <CheckCircle2 className="size-4" aria-hidden />
@@ -128,7 +128,7 @@ function QuoteSuccessCard({ success }: { success: BotQuoteSuccess }) {
       </div>
       <Link
         href={href}
-        className="mt-2.5 flex h-8 items-center justify-center gap-1.5 rounded-md bg-primary text-[12px] font-semibold text-primary-foreground transition hover:bg-primary/90"
+        className="mt-2.5 flex h-8 items-center justify-center gap-1.5 rounded-md bg-primary px-4 text-[12px] @2xl:w-fit font-semibold text-primary-foreground transition hover:bg-primary/90"
       >
         <LayoutDashboard className="size-3.5" aria-hidden />
         View in Dashboard
@@ -168,7 +168,7 @@ function BotBubble({ message, isLatest, isNewest }: { message: BotMessage; isLat
 
       <div className="flex items-end gap-2">
         <BotAvatar className="size-7" />
-        <div className="flex max-w-[85%] flex-col gap-1">
+        <div className="flex max-w-[85%] flex-col gap-1 @2xl:max-w-2xl">
           <div
             className={cn(
               "rounded-2xl rounded-bl-md border bg-card px-3.5 py-2.5 text-[13px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] text-card-foreground shadow-sm",
@@ -275,7 +275,7 @@ function BotBubble({ message, isLatest, isNewest }: { message: BotMessage; isLat
                 }}
                 className={cn(
                   "rounded-full px-3 py-1.5 text-[11px] font-semibold transition hover:-translate-y-px active:translate-y-0",
-                  // "Skip & show pros" (scoping questions): a quiet escape hatch, not an answer.
+                  // "Skip questions" (scoping questions): a quiet escape hatch, not an answer.
                   pill === SKIP_SCOPING_LABEL
                     ? "inline-flex items-center gap-1 border border-dashed border-border text-muted-foreground hover:border-primary/40 hover:text-primary"
                     : "border border-primary/25 bg-primary/5 text-primary hover:border-primary/50 hover:bg-primary/10",
@@ -296,7 +296,7 @@ function BotBubble({ message, isLatest, isNewest }: { message: BotMessage; isLat
 function UserBubble({ message }: { message: BotMessage }) {
   return (
     <div className="flex flex-col items-end gap-1">
-      <div className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3.5 py-2.5 text-[13px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] text-primary-foreground shadow-sm shadow-primary/20">
+      <div className="max-w-[85%] rounded-2xl rounded-br-md @2xl:max-w-2xl bg-primary px-3.5 py-2.5 text-[13px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] text-primary-foreground shadow-sm shadow-primary/20">
         {message.text}
       </div>
       <span className="pr-1 text-[10px] text-muted-foreground">{timeLabel(message.createdAt)}</span>
@@ -367,7 +367,8 @@ export function BotChatWindow() {
         ) : null}
       </div>
 
-      <div ref={contentRef} className="flex min-w-0 flex-col gap-4 px-3 pb-4" aria-live="polite" aria-relevant="additions">
+      {/* @container: cards and forms adapt to the chat's width (compact panel vs expanded), not the screen's. */}
+      <div ref={contentRef} className="@container flex w-full min-w-0 flex-col gap-4 px-3 pb-4" aria-live="polite" aria-relevant="additions">
         {messages.map((message) =>
           message.role === "user" ? (
             <UserBubble key={message.id} message={message} />

@@ -29,7 +29,7 @@ export function AddressEditor() {
     <div
       ref={rootRef}
       // Solid, elevated card: nothing from the (blurred) chat shows through or blends with it.
-      className="relative mt-2.5 rounded-xl border border-primary/40 bg-white p-3 shadow-[0_18px_40px_-16px_rgba(0,40,90,0.35)] ring-4 ring-primary/10 animate-in fade-in slide-in-from-top-2 duration-300 motion-reduce:animate-none dark:bg-card"
+      className="relative mx-auto mt-2.5 max-w-2xl rounded-xl border border-primary/40 bg-white p-3 shadow-[0_18px_40px_-16px_rgba(0,40,90,0.35)] ring-4 ring-primary/10 animate-in fade-in slide-in-from-top-2 duration-300 motion-reduce:animate-none dark:bg-card"
     >
       <div className="mb-2 flex items-center justify-between gap-2">
         <p className="flex items-center gap-2 text-xs font-semibold text-foreground">

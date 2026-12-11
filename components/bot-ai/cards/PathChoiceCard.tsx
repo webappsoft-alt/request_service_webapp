@@ -21,7 +21,7 @@ export function PathChoiceCard({ choices, active }: { choices: BotChoices; activ
     options.push({
       path: "pros",
       title: PATH_LABELS.pros,
-      detail: `${count} ${choices.pros.count === 1 ? "pro" : "pros"} for this job${where}`,
+      detail: `${count} ${choices.pros.exact === false ? `${choices.categoryName.toLowerCase()} ` : ""}${choices.pros.count === 1 ? "pro" : "pros"}${choices.pros.exact === false ? "" : " for this job"}${where}`,
       icon: ShieldCheck,
     });
   }
@@ -51,21 +51,21 @@ export function PathChoiceCard({ choices, active }: { choices: BotChoices; activ
   }
 
   return (
-    <div className="flex w-full flex-col gap-1.5" role="group" aria-label={`Options for ${choices.subject}`}>
+    <div className="grid w-full grid-cols-1 gap-1.5 @2xl:grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))] @2xl:gap-3" role="group" aria-label={`Options for ${choices.subject}`}>
       {options.map((option) => (
         <button
           key={option.path}
           type="button"
           disabled={!active}
           onClick={() => choosePath(option.path)}
-          className="group flex items-center gap-2.5 rounded-xl border bg-card p-2.5 text-left text-card-foreground shadow-xs transition hover:border-primary/50 hover:bg-primary/5 disabled:pointer-events-none disabled:opacity-60"
+          className="group flex items-center gap-2.5 rounded-xl border bg-card p-2.5 text-left @2xl:p-3.5 text-card-foreground shadow-xs transition hover:border-primary/50 hover:bg-primary/5 disabled:pointer-events-none disabled:opacity-60"
         >
           <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
             <option.icon className="size-4" aria-hidden />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-xs font-semibold">{option.title}</span>
-            <span className="block text-[10px] text-muted-foreground">{option.detail}</span>
+            <span className="block text-xs font-semibold @2xl:text-sm">{option.title}</span>
+            <span className="block text-[10px] text-muted-foreground @2xl:text-xs">{option.detail}</span>
           </span>
           <ChevronRight
             className="size-4 shrink-0 text-muted-foreground transition group-hover:translate-x-0.5 group-hover:text-primary"

@@ -67,6 +67,29 @@ Newest first. Format: **what** — why · files.
 
 ### 2026-12-11
 
+- **AI assistant: compact cards in the expanded chat.** User request: stretched pro and service cards were
+  mostly empty. They now keep the small-chat card design at 20rem wide, side by side, wrapping to new rows;
+  the buttons fill the card. Files: `components/bot-ai/cards/` (CarouselRail, ProviderCardCarousel, ServiceCardCarousel).
+
+- **AI assistant: expanded chat full width again.** User request: the centered 64rem column left empty
+  sides. Header, messages, quote form and input now use the whole window; option cards share the
+  full row. Compact and phone views unchanged. Files: `components/bot-ai/` (BotChatWindow, BotInputBar,
+  cards/CarouselRail, cards/PathChoiceCard, quote/QuoteBriefCard).
+
+- **Pro results: only pros who can take jobs; category filter fixed.** User request. The API now hides
+  unclaimed listings and matches `cat_<slug>` categories (see the backend log). Local city + service
+  pages now filter pros through the API; before, they matched on category names the list never
+  returns, so they always showed none. The "pros" sitemap drops unclaimed listings as a result.
+  Files: `lib/data/location-routes.ts`, `lib/data/public-professional-seo.ts`, `lib/unclaimed-listing.ts` (comment).
+
+- **AI assistant: expanded view, pro grid, responsive forms.** Client feedback.
+  - Expanded chat: messages, header and input share a centered 64rem column. Pro and service cards
+    become a 2-3 column grid (container queries); compact and phone views keep the swipe row.
+  - "View Profile" / "Select Pro" and the quote form use normal-size buttons and a two-column form.
+  - Unclaimed listings (`contactable: false`) are view only: no "Select Pro", no "Background reviewed".
+  - "Skip & show pros" pill is now "Skip questions" (pros show only when asked; see the backend log).
+  - Files: `components/bot-ai/{BotChatWindow,BotInputBar}.tsx`, `types.ts`, `cards/*`, `quote/QuoteBriefCard.tsx`.
+
 - **Style lookbook: 10 per page with a centered "See more styles" button.** Client uploaded more
   styles but only 8 showed, because the page cut the list at 8. Each click adds 10; switching room
   resets to 10. Backend checked, no change needed: the public catalog returns every active style

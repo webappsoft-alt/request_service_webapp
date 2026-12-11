@@ -206,7 +206,7 @@ export default async function KitchenBathDesignPage() {
           />
           <div className="absolute inset-x-0 bottom-0 -z-10 h-32 bg-linear-to-t from-[rgba(4,26,54,0.55)] to-transparent" aria-hidden="true" />
 
-          <Container className="grid grid-cols-1 gap-10 pt-6 pb-12 md:pt-8 md:pb-14 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:min-h-[38rem] lg:content-center lg:items-center lg:gap-16 lg:py-16 xl:min-h-[43rem] xl:py-20">
+          <Container className="grid grid-cols-1 gap-10 pt-6 pb-12 md:pt-8 md:pb-14 lg:min-h-[38rem] lg:grid-cols-[minmax(25rem,3fr)_minmax(0,4fr)] lg:content-center lg:items-center lg:gap-8 lg:py-16 xl:min-h-[43rem] xl:gap-12">
             <div className="enter-stagger flex flex-col items-start gap-4 text-white">
               <nav aria-label="Breadcrumb">
                 <ol className="flex items-center gap-2 text-[13px] text-white/60">
@@ -236,7 +236,7 @@ export default async function KitchenBathDesignPage() {
                 finishes. Love it? Get written quotes from verified local pros to build it.
               </p>
 
-              <div className="flex w-full flex-col gap-3 pt-2 sm:w-auto sm:flex-row sm:items-center">
+              <div className="flex w-full flex-col gap-3 pt-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
                 <TryItNowButton
                   label="Start Designing Free"
                   className="rounded-lg bg-white text-[#0B2A4F] shadow-[0_12px_28px_-14px_rgba(0,0,0,0.6)] hover:bg-white/90"
@@ -262,7 +262,7 @@ export default async function KitchenBathDesignPage() {
             </div>
 
             {/* Showcase card: the admin's before/after pair (a real run), else a still photo. */}
-            <div className="relative lg:justify-self-end lg:w-full lg:max-w-[36rem]">
+            <div className="relative w-full min-w-0">
               <div className="overflow-hidden rounded-2xl bg-white p-2 shadow-[0_30px_80px_-30px_rgba(0,0,0,0.65)] dark:bg-slate-900" data-keep-white>
                 {showcase?.before && showcase?.after ? (
                   <BeforeAfterSlider
@@ -270,16 +270,16 @@ export default async function KitchenBathDesignPage() {
                     after={showcase.after}
                     alt={showcase.style ? `${showcase.style} AI redesign` : "AI kitchen redesign"}
                     variant="glass"
-                    className="aspect-[16/11] max-h-[400px] w-full rounded-xl"
+                    className="aspect-[16/11] max-h-[400px] lg:max-h-[440px] w-full rounded-xl"
                   />
                 ) : (
-                  <div className="relative aspect-[16/11] max-h-[400px] w-full overflow-hidden rounded-xl">
+                  <div className="relative aspect-[16/11] max-h-[400px] lg:max-h-[440px] w-full overflow-hidden rounded-xl">
                     <Image
                       src={FALLBACK_HERO_IMAGE}
                       alt="A kitchen redesigned with the AI design tool"
                       fill
                       preload
-                      sizes="(min-width: 1024px) 580px, 100vw"
+                      sizes="(min-width: 1024px) 800px, 100vw"
                       className="object-cover"
                     />
                   </div>

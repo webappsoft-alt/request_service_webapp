@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowRight, Bath, ChefHat } from "lucide-react";
+import { ArrowDown, ArrowRight, Bath, ChefHat, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FINISH_CATEGORIES } from "@/lib/api/ai-redesigner-client";
 import type {
@@ -233,6 +233,9 @@ export function CustomizeShowcase({
   );
 }
 
+/** Lookbook page size: styles shown first, and how many more each "See more styles" click adds. */
+const STYLES_PER_PAGE = 10;
+
 /**
  * Style library: the admin's styles per room as clean rounded cards (16:10 photo with hover zoom,
  * name, summary, finish tags, "Load in Studio"). A click selects that room and style in the
@@ -255,7 +258,11 @@ export function StyleShowcase({
   const [room, setRoom] = useState<RoomType>("kitchen");
   const byId = useMemo(() => new Map(finishes.map((finish) => [finish.id, finish])), [finishes]);
   const tabs = ROOMS.filter((item) => styles.some((style) => style.roomType === item.value));
-  const shown = styles.filter((style) => style.roomType === room).slice(0, 8);
+  const [visible, setVisible] = useState(STYLES_PER_PAGE);
+  // The catalog is already loaded in full (the designer needs every style), so paging is local.
+  const inRoom = styles.filter((style) => style.roomType === room);
+  const shown = inRoom.slice(0, visible);
+  const remaining = inRoom.length - shown.length;
   if (!shown.length) return null;
   const roomLabel = ROOMS.find((item) => item.value === room)?.label || "";
 
@@ -263,7 +270,15 @@ export function StyleShowcase({
     <div className="flex flex-col gap-8 lg:gap-10">
       <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
         {header}
-        <RoomTabs tabs={tabs} room={room} onRoom={setRoom} className="shrink-0 lg:mb-1.5" />
+        <RoomTabs
+          tabs={tabs}
+          room={room}
+          onRoom={(next) => {
+            setRoom(next);
+            setVisible(STYLES_PER_PAGE);
+          }}
+          className="shrink-0 lg:mb-1.5"
+        />
       </div>
 
       <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" data-stagger>
@@ -338,6 +353,24 @@ export function StyleShowcase({
           );
         })}
       </ul>
+
+      {remaining > 0 ? (
+        <div className="flex flex-col items-center gap-3">
+          <p className="text-sm text-muted-foreground" aria-live="polite">
+            Showing {shown.length} of {inRoom.length} {roomLabel.toLowerCase()} styles
+          </p>
+          <Button
+            type="button"
+            size="lg"
+            className="h-12 rounded-full px-7 text-[15px]"
+            onClick={() => setVisible((count) => count + STYLES_PER_PAGE)}
+            data-keep-white
+          >
+            See more styles
+            <ChevronDown className="size-4" aria-hidden="true" />
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }

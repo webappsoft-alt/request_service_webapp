@@ -67,6 +67,20 @@ Newest first. Format: **what** — why · files.
 
 ### 2026-12-11
 
+- **Style lookbook: 10 per page with a centered "See more styles" button.** Client uploaded more
+  styles but only 8 showed, because the page cut the list at 8. Each click adds 10; switching room
+  resets to 10. Backend checked, no change needed: the public catalog returns every active style
+  (12 kitchen, 6 bathroom). File: `components/ai-redesigner/kitchen-bath-sections.tsx`.
+
+- **Designer "Which room?" toggle: primary selected pill.** User asked for it to match the lookbook
+  toggle. The selected room is now primary blue with white text in a soft pill-shaped tray.
+  File: `components/ai-redesigner/redesigner-steps.tsx`.
+
+- **Kitchen & Bath hero: wider Before/After card.** Client request. Removed the 36rem cap and made
+  the desktop columns 3fr / 4fr (text column at least 25rem, so it never overlaps). The card is now
+  about 795px at 1900px wide (was 576px). Image height cap on desktop 400px to 440px; the 1440x810
+  photos stay crisp. Hero height unchanged. File: `app/(marketing)/kitchen-bath-design/page.tsx`.
+
 - **Shared gray lightened to `#f1f5f9`; desktop bot dim halved.** The user found `#e3e6ea` still
   too dark, with the bot both open and closed. `--backdrop-gray` is now `#f1f5f9` (01–07 step boxes
   and "Built for homeowners"). The bot overlay on desktop is `sm:bg-slate-900/5`, was `/10`; mobile

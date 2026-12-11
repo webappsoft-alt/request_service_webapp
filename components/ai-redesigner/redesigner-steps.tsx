@@ -63,10 +63,7 @@ export function PhotoStep({
       <div className="flex flex-col gap-2.5">
         <p className="text-sm font-semibold">Which room?</p>
         <div
-          className={cn(
-            "grid grid-cols-2 gap-1 p-1",
-            compact ? "rounded-xl bg-muted" : "rounded-2xl border border-input bg-muted/60",
-          )}
+          className="grid grid-cols-2 gap-1 rounded-full bg-muted p-1"
           role="radiogroup"
           aria-label="Room type"
         >
@@ -81,9 +78,8 @@ export function PhotoStep({
                 aria-checked={active}
                 onClick={() => onRoomType(room.value)}
                 className={cn(
-                  "flex h-12 items-center justify-center gap-2 text-[15px] font-semibold transition-all",
-                  compact ? "rounded-lg" : "rounded-xl",
-                  active ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+                  "flex h-12 items-center justify-center gap-2 rounded-full text-[15px] font-semibold transition-all",
+                  active ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 <Icon className="size-4" aria-hidden="true" />

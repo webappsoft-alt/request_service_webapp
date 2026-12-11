@@ -42,7 +42,7 @@ export default async function HomePage() {
       {/* AI assistant (provider + floating launcher) is mounted site-wide in MarketingShell. */}
       <HomeCategoryFilterProvider>
         <HomeMotion>
-          <HeroSection />
+          <HeroSection slideshow />
           <div>
             <HomeSearchDock />
             <ServicesSection initialParents={initialCategories} />

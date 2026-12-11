@@ -67,6 +67,36 @@ Newest first. Format: **what** — why · files.
 
 ### 2026-12-11
 
+- **Landing hero: 3-image cinematic backdrop (cross-fade plus slow zoom, no slide).** User request,
+  landing page only.
+  - **Images:** the existing house exterior (`hero-banner.jpg`, 3200 px, unchanged) plus two new local
+    photos:
+    - `public/images/home/hero-slide-living.jpg`: sunlit living room, 2560×1920, Unsplash
+      photo-1600210492486.
+    - `public/images/home/hero-slide-kitchen.jpg`: light open-plan kitchen, 2560×1707, Unsplash
+      photo-1600585152220.
+    The repo had no other high-res landscape interior (the rest were portrait, at most 1400 px, or
+    showed a pro at work), so these were added. No existing image was changed.
+  - **Motion:** pure CSS (`@utility hero-slide` + `hero-slide-fade` / `hero-slide-zoom` keyframes in
+    `app/globals.css`), with no JS or hydration.
+    - A 24s loop: each photo holds about 8s, then cross-fades over 1.6s (opacity, ease-in-out).
+      Meanwhile it slowly zooms from 1.02 to 1.1 (linear; `will-change: transform, opacity`). The
+      zoom resets only while the photo is invisible.
+    - No translate or slide at all.
+    - Slide 1 is fully visible on first paint (negative delay); slides 2 and 3 stay hidden until
+      their turn.
+    - `prefers-reduced-motion: reduce` turns the animation off and shows slide 1 only.
+  - **Quality:** `object-cover` with a per-photo focal point. `sizes="110vw"` so the 1.1× zoom
+    still gets a sharp source. Only slide 1 is preloaded.
+  - **Unchanged:** the existing navy scrim and gradients (copy stays readable on all three), the
+    38 / 43rem height, the search dock and all other sections.
+  - **Scope:** `HeroSection` gets an opt-in `slideshow` prop, passed only by
+    `app/(marketing)/page.tsx`; `/home-v1` keeps the single photo.
+  - Files: `components/home/hero-section.tsx`, `app/(marketing)/page.tsx`, `app/globals.css`, and
+    the 2 new images.
+  - Verified: `tsc` OK, ESLint clean, `next build` exit 0, and the compiled CSS contains the slide
+    and reduced-motion rules. Not checked in a browser.
+
 - **Shared hero height reduced by 2rem: now 38rem desktop / 43rem wide** (user review of the
   45rem version). This applies to Home, Get a quote, Request service, Blog / Pro blog, How it works,
   Kitchen & Bath and the Pro landing, all with the same values (`lg:(min-)h-[38rem]

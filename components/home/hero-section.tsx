@@ -9,7 +9,16 @@ const trustMarkers = [
   { icon: Wallet, label: "Clear project details" },
 ];
 
-export function HeroSection() {
+/** Landing slideshow: house exterior (existing banner), living room, kitchen. All ≥2560px wide (local files;
+ *  the living room and kitchen are Unsplash photos, added 2026-12-11). Framing keeps the left side calm
+ *  for the copy. */
+const HERO_SLIDES = [
+  { src: HERO_BANNER_IMAGE, position: "object-[55%_60%] lg:object-[50%_50%]" },
+  { src: "/images/home/hero-slide-living.jpg", position: "object-[50%_62%]" },
+  { src: "/images/home/hero-slide-kitchen.jpg", position: "object-[50%_58%]" },
+] as const;
+
+export function HeroSection({ slideshow = false }: { slideshow?: boolean }) {
   return (
     <section className="relative isolate">
       {/* Phones: content-sized (min 18rem) so the eyebrow/headline never clip under the header. */}
@@ -17,16 +26,37 @@ export function HeroSection() {
           house — roof to porch — without stretching. (A split layout with a navy block was tried; the client
           prefers the full-width photo.) */}
       <div className="relative min-h-72 w-full sm:h-[24rem] lg:h-[38rem] xl:h-[43rem]">
-        <Image
-          // Local daylight photo of a family home (3200×2133; Next serves sized AVIF/WebP).
-          src={HERO_BANNER_IMAGE}
-          alt=""
-          fill
-          preload
-          sizes="100vw"
-          quality={80}
-          className="object-cover object-[55%_60%] lg:object-[50%_50%]"
-        />
+        {slideshow ? (
+          // Landing page only: 3 photos cross-fade with a slow zoom (CSS `hero-slide` in globals.css;
+          // no horizontal slide, and reduced motion shows slide 1 only). sizes=110vw covers the 1.1x zoom
+          // so the zoomed frame stays sharp.
+          <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
+            {HERO_SLIDES.map((slide, index) => (
+              <div key={slide.src} className="hero-slide absolute inset-0">
+                <Image
+                  src={slide.src}
+                  alt=""
+                  fill
+                  preload={index === 0}
+                  sizes="110vw"
+                  quality={80}
+                  className={`object-cover ${slide.position}`}
+                />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <Image
+            // Local daylight photo of a family home (3200×2133; Next serves sized AVIF/WebP).
+            src={HERO_BANNER_IMAGE}
+            alt=""
+            fill
+            preload
+            sizes="100vw"
+            quality={80}
+            className="object-cover object-[55%_60%] lg:object-[50%_50%]"
+          />
+        )}
 
         {/* Navy scrim: a wide side-lit wash on desktop so the copy stays crisp on the left, a flat wash on
             narrow screens where the copy spans the full width. */}

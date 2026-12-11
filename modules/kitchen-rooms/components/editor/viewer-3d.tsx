@@ -36,6 +36,7 @@ import {
 } from "@/modules/kitchen-rooms/lib/3d/walkthrough";
 import { buildParametricObject } from "@/modules/kitchen-rooms/lib/3d/parametric/build-object";
 import { placementForKind, sanitizeObjectSpec } from "@/modules/kitchen-rooms/lib/3d/parametric/spec";
+import { findSelectableObjectHit } from "@/modules/kitchen-rooms/lib/3d/selection";
 import {
   DesignObject,
   DesignValidationIssue,
@@ -3755,6 +3756,7 @@ export function Viewer3D({
       dataKey: "objectId" | "openingId",
     ) => {
       if (!root) return false;
+      root.updateMatrixWorld(true);
       return raycasterRef.current
         .intersectObjects(root.children, true)
         .some((hit) => {
@@ -4149,25 +4151,18 @@ export function Viewer3D({
       activeMode !== "zoom" &&
       activeToolRef.current === "move"
     ) {
+      objectsGroupRef.current.updateMatrixWorld(true);
       const intersects = raycasterRef.current.intersectObjects(
         objectsGroupRef.current.children,
         true,
       );
-      let hitId: string | null = null;
-      let hitPointInitial: THREE.Vector3 | null = null;
-      for (const hit of intersects) {
-        if (!isNodeVisible(hit.object)) continue;
-        let curr: THREE.Object3D | null = hit.object;
-        while (curr && curr !== objectsGroupRef.current) {
-          if (curr.userData?.objectId) {
-            hitId = curr.userData.objectId;
-            hitPointInitial = hit.point.clone();
-            break;
-          }
-          curr = curr.parent;
-        }
-        if (hitId) break;
-      }
+      const objectHit = findSelectableObjectHit(
+        intersects,
+        objectsGroupRef.current,
+        isNodeVisible,
+      );
+      const hitId = objectHit?.objectId ?? null;
+      const hitPointInitial = objectHit?.point ?? null;
 
       if (hitId) {
         onSelectObjectRef.current(hitId);
@@ -4210,6 +4205,70 @@ export function Viewer3D({
             -grabElevation,
           );
 
+          const wallForRotation = (rotation: number): WallName => {
+            const normalized = ((rotation % 360) + 360) % 360;
+            if (normalized === 90) return "west";
+            if (normalized === 180) return "south";
+            if (normalized === 270) return "east";
+            return "north";
+          };
+
+          const getWallRayHitPoint = (
+            ray: THREE.Ray,
+          ): { point: THREE.Vector3; wall: WallName } | null => {
+            const dims = latestDimsRef.current;
+            const roomW = dims.widthInches;
+            const roomL = dims.lengthInches;
+            const roomH = dims.heightInches;
+            const activeWalls = dims.activeWalls;
+            const wallPlanes: { wall: WallName; plane: THREE.Plane }[] = [
+              {
+                wall: "north",
+                plane: new THREE.Plane(new THREE.Vector3(0, 0, 1), roomL / 2),
+              },
+              {
+                wall: "south",
+                plane: new THREE.Plane(new THREE.Vector3(0, 0, -1), roomL / 2),
+              },
+              {
+                wall: "east",
+                plane: new THREE.Plane(new THREE.Vector3(-1, 0, 0), roomW / 2),
+              },
+              {
+                wall: "west",
+                plane: new THREE.Plane(new THREE.Vector3(1, 0, 0), roomW / 2),
+              },
+            ];
+
+            let bestHit: { point: THREE.Vector3; wall: WallName } | null = null;
+            let bestDistance = Infinity;
+            const candidate = new THREE.Vector3();
+
+            for (const { wall, plane } of wallPlanes) {
+              if (activeWalls && !activeWalls[wall]) continue;
+              if (!ray.intersectPlane(plane, candidate)) continue;
+              if (new THREE.Vector3().subVectors(candidate, ray.origin).dot(ray.direction) <= 0) {
+                continue;
+              }
+              if (
+                candidate.y < -20 ||
+                candidate.y > roomH + 40 ||
+                Math.abs(candidate.x) > roomW / 2 + 50 ||
+                Math.abs(candidate.z) > roomL / 2 + 50
+              ) {
+                continue;
+              }
+
+              const distance = candidate.distanceTo(ray.origin);
+              if (distance < bestDistance) {
+                bestDistance = distance;
+                bestHit = { point: candidate.clone(), wall };
+              }
+            }
+
+            return bestHit;
+          };
+
           const getRayHitPoint = (ray: THREE.Ray): THREE.Vector3 | null => {
             const pt = new THREE.Vector3();
             const cam = cameraRef.current;
@@ -4227,7 +4286,44 @@ export function Viewer3D({
             return null;
           };
 
-          const initHit = getRayHitPoint(raycasterRef.current.ray);
+          const activeWallsAtStart = latestDimsRef.current.activeWalls;
+          const hasActiveWalls =
+            !activeWallsAtStart || Object.values(activeWallsAtStart).some(Boolean);
+          let wallItemCurrentWall = wallForRotation(currentRot);
+          const initialWallHit =
+            isWallMounted && hasActiveWalls
+              ? getWallRayHitPoint(raycasterRef.current.ray)
+              : null;
+          if (initialWallHit) wallItemCurrentWall = initialWallHit.wall;
+
+          const initHit = isWallMounted
+            ? (initialWallHit?.point ?? getRayHitPoint(raycasterRef.current.ray))
+            : getRayHitPoint(raycasterRef.current.ray);
+          const roomWAtStart = latestDimsRef.current.widthInches;
+          const roomLAtStart = latestDimsRef.current.lengthInches;
+          let wallCursorRoomX = initialWallHit
+            ? initialWallHit.point.x + roomWAtStart / 2
+            : hitObj.position.x + effW / 2;
+          let wallCursorRoomZ = initialWallHit
+            ? initialWallHit.point.z + roomLAtStart / 2
+            : hitObj.position.z + effD / 2;
+          const wallGrabCoordinate =
+            wallItemCurrentWall === "north" ||
+            wallItemCurrentWall === "south"
+              ? wallCursorRoomX
+              : wallCursorRoomZ;
+          const wallItemStartCoordinate =
+            wallItemCurrentWall === "north" ||
+            wallItemCurrentWall === "south"
+              ? hitObj.position.x
+              : hitObj.position.z;
+          const wallItemGrabRatio = Math.max(
+            0,
+            Math.min(
+              1,
+              (wallGrabCoordinate - wallItemStartCoordinate) / origW,
+            ),
+          );
           const dragOffsetWorldX = initHit
             ? meshEntry.group.position.x - initHit.x
             : 0;
@@ -4267,11 +4363,66 @@ export function Viewer3D({
               cameraRef.current!,
             );
 
-            const hitPoint = getRayHitPoint(raycasterRef.current.ray);
+            const wallHit =
+              isWallMounted && hasActiveWalls
+                ? getWallRayHitPoint(raycasterRef.current.ray)
+                : null;
+            const hitPoint = isWallMounted
+              ? (wallHit?.point ?? getRayHitPoint(raycasterRef.current.ray))
+              : getRayHitPoint(raycasterRef.current.ray);
             let targetWorldX: number;
             let targetWorldZ: number;
 
-            if (hitPoint) {
+            if (isWallMounted && hasActiveWalls) {
+              if (wallHit) {
+                wallCursorRoomX = wallHit.point.x + roomWAtStart / 2;
+                wallCursorRoomZ = wallHit.point.z + roomLAtStart / 2;
+              } else {
+                // Near-parallel wall rays cannot be intersected reliably; keep
+                // the drag moving along the attached wall using screen deltas.
+                const deltaPxX = ev.clientX - lastEvX;
+                const deltaPxY = ev.clientY - lastEvY;
+                const cam = cameraRef.current!;
+                const dist = cam.position.distanceTo(dragGroup().position);
+                const fovRad = THREE.MathUtils.degToRad(cam.fov);
+                const unitsPerPixel =
+                  (2 * dist * Math.tan(fovRad / 2)) / rect.height;
+                const camDir = cam.getWorldDirection(new THREE.Vector3());
+                const camHorizRight = new THREE.Vector3(
+                  -camDir.z,
+                  0,
+                  camDir.x,
+                ).normalize();
+                const camHorizForward = new THREE.Vector3(
+                  camDir.x,
+                  0,
+                  camDir.z,
+                ).normalize();
+                const deltaWorldX =
+                  (deltaPxX * camHorizRight.x -
+                    deltaPxY * camHorizForward.x) *
+                  unitsPerPixel;
+                const deltaWorldZ =
+                  (deltaPxX * camHorizRight.z -
+                    deltaPxY * camHorizForward.z) *
+                  unitsPerPixel;
+
+                if (
+                  wallItemCurrentWall === "north" ||
+                  wallItemCurrentWall === "south"
+                ) {
+                  wallCursorRoomX += deltaWorldX;
+                  wallCursorRoomZ =
+                    wallItemCurrentWall === "north" ? 0 : roomLAtStart;
+                } else {
+                  wallCursorRoomZ += deltaWorldZ;
+                  wallCursorRoomX =
+                    wallItemCurrentWall === "west" ? 0 : roomWAtStart;
+                }
+              }
+              targetWorldX = wallCursorRoomX - roomWAtStart / 2;
+              targetWorldZ = wallCursorRoomZ - roomLAtStart / 2;
+            } else if (hitPoint) {
               targetWorldX = hitPoint.x + dragOffsetWorldX;
               targetWorldZ = hitPoint.z + dragOffsetWorldZ;
               accumulatedWorldX = targetWorldX;
@@ -4342,30 +4493,43 @@ export function Viewer3D({
               finalZ = snapped.z;
               currentRot = snapped.rotation;
               targetY = 66;
-            } else if (isWallCabinetItem(hitObj)) {
-              // Wall Cabinets MUST strictly set to the perimeter walls and auto set height!
+            } else if (isWallMounted || isWallCabinetItem(hitObj)) {
+              // Keep mounted items attached to a perimeter wall during dragging.
+              const cursorRoomX =
+                isWallMounted && hasActiveWalls
+                  ? wallCursorRoomX
+                  : centerRoomX;
+              const cursorRoomZ =
+                isWallMounted && hasActiveWalls
+                  ? wallCursorRoomZ
+                  : centerRoomZ;
               const snapped = snapWallCabinetToWall(
                 hitObj,
-                centerRoomX - origW / 2,
-                centerRoomZ - origD / 2,
+                cursorRoomX,
+                cursorRoomZ,
                 roomW,
                 roomL,
                 latestObjectsRef.current,
                 latestDimsRef.current.activeWalls,
+                wallItemCurrentWall,
+                wallItemGrabRatio,
               );
               finalX = snapped.x;
               finalZ = snapped.z;
               currentRot = snapped.rotation;
+              wallItemCurrentWall = snapped.wall;
               targetY = snapped.y;
             } else {
               // Keep strictly contained within the room bounds:
               const effMaxW = Math.max(0, roomW - effW);
               const effMaxL = Math.max(0, roomL - effD);
-              finalX = Math.round(
-                Math.max(0, Math.min(effMaxW, centerRoomX - effW / 2)),
+              finalX = Math.max(
+                0,
+                Math.min(effMaxW, centerRoomX - effW / 2),
               );
-              finalZ = Math.round(
-                Math.max(0, Math.min(effMaxL, centerRoomZ - effD / 2)),
+              finalZ = Math.max(
+                0,
+                Math.min(effMaxL, centerRoomZ - effD / 2),
               );
 
               // Real-time dynamic surface elevation (Glide over underlying objects!)
@@ -4740,22 +4904,17 @@ export function Viewer3D({
 
         // 1. Check if an object was clicked on release
         if (objectsGroupRef.current) {
+          objectsGroupRef.current.updateMatrixWorld(true);
           const objHits = raycasterRef.current.intersectObjects(
             objectsGroupRef.current.children,
             true,
           );
-          let upHitObjId: string | null = null;
-          for (const hit of objHits) {
-            let curr: THREE.Object3D | null = hit.object;
-            while (curr && curr !== objectsGroupRef.current) {
-              if (curr.userData?.objectId) {
-                upHitObjId = curr.userData.objectId;
-                break;
-              }
-              curr = curr.parent;
-            }
-            if (upHitObjId) break;
-          }
+          const upHitObjId =
+            findSelectableObjectHit(
+              objHits,
+              objectsGroupRef.current,
+              isNodeVisible,
+            )?.objectId ?? null;
           if (upHitObjId) {
             onSelectObjectRef.current(upHitObjId, false);
             onSelectOpeningRef.current?.(null, false);
@@ -5215,22 +5374,17 @@ export function Viewer3D({
     // 2. Raycast design objects
     let hitObjectId: string | null = null;
     if (objectsGroupRef.current) {
+      objectsGroupRef.current.updateMatrixWorld(true);
       const intersects = raycasterRef.current.intersectObjects(
         objectsGroupRef.current.children,
         true,
       );
-      for (const hit of intersects) {
-        if (!isNodeVisible(hit.object)) continue;
-        let curr: THREE.Object3D | null = hit.object;
-        while (curr && curr !== objectsGroupRef.current) {
-          if (curr.userData?.objectId) {
-            hitObjectId = curr.userData.objectId;
-            break;
-          }
-          curr = curr.parent;
-        }
-        if (hitObjectId) break;
-      }
+      hitObjectId =
+        findSelectableObjectHit(
+          intersects,
+          objectsGroupRef.current,
+          isNodeVisible,
+        )?.objectId ?? null;
     }
 
     // 3. Raycast room surfaces (floor, ceiling, walls)
@@ -11821,6 +11975,11 @@ function syncObjects(
 // =====================================================================
 const sharedGLTFLoader = new GLTFLoader();
 const sharedGLTFCache = new Map<string, THREE.Group>();
+const cabinetPickMaterial = new THREE.MeshBasicMaterial({
+  side: THREE.DoubleSide,
+  colorWrite: false,
+  depthWrite: false,
+});
 
 function fitGLTFToDimensions(
   model: THREE.Group | THREE.Object3D,
@@ -11892,6 +12051,13 @@ function buildObjectMesh(
       height: overrideH ?? obj.dimensions.height,
     });
     group.add(built);
+    const pickTarget = new THREE.Mesh(
+      new THREE.BoxGeometry(objW, objH, objD),
+      cabinetPickMaterial,
+    );
+    pickTarget.name = "cabinet-pick-target";
+    pickTarget.userData.isObjectPickProxy = true;
+    group.add(pickTarget);
     return group;
   }
 

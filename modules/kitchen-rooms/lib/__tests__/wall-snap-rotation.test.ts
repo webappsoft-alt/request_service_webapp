@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { snapWallCabinetToWall } from "../object-stacking";
+import {
+  isWallCabinetItem,
+  snapWallCabinetToWall,
+} from "../object-stacking";
 
 const upper = (rotation: number) => ({
   id: "u1",
@@ -31,5 +34,39 @@ describe("snapWallCabinetToWall in corners", () => {
   it("still snaps a mid-room north cabinet to the north wall", () => {
     const r = snapWallCabinetToWall(upper(0), 60, 4, 168, 144, [], walls);
     expect(r).toMatchObject({ wall: "north", rotation: 0 });
+  });
+
+  it("preserves fractional movement for wall-mounted decor", () => {
+    const art = {
+      id: "art-1",
+      catalogId: "wall-art-canvas",
+      category: "decor" as const,
+      name: "Canvas Art",
+      rotation: 0,
+      dimensions: { width: 30, depth: 2, height: 24 },
+      position: { x: 60, y: 50, z: 0 },
+    };
+    const otherCabinet = { ...upper(0), category: "wall_cabinet" as const };
+
+    const r = snapWallCabinetToWall(
+      art,
+      74.25,
+      0,
+      168,
+      144,
+      [otherCabinet],
+      walls,
+      "north",
+      0.475,
+    );
+
+    expect(isWallCabinetItem(art)).toBe(false);
+    expect(r).toMatchObject({
+      wall: "north",
+      rotation: 0,
+      x: 60,
+      z: 0,
+      y: 50,
+    });
   });
 });

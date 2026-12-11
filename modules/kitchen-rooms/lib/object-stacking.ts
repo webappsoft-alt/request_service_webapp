@@ -109,11 +109,12 @@ export function isWallCabinetItem(
   item: DesignObject | { category?: string; catalogId?: string; name?: string }
 ): boolean {
   if (!item) return false;
-  // Range hoods / chimneys (e.g. "wall-mantel-hood-36") are never wall cabinets.
-  if (isChimneyItem(item as any)) return false;
+  // Wall decor and range hoods may have wall-prefixed catalog IDs, but are not cabinets.
+  if (isChimneyItem(item as any) || isWallDecorItem(item)) return false;
   const cat = (item.category || "").toLowerCase();
   const cid = (item.catalogId || "").toLowerCase();
   const name = (item.name || "").toLowerCase();
+  if (cid.includes("sconce") || name.includes("sconce")) return false;
   return (
     cat === "wall_cabinet" ||
     cid.startsWith("wall-") ||
@@ -138,8 +139,8 @@ export interface WallSnapResult {
 }
 
 /**
- * Strictly snaps and locks a wall cabinet to an active perimeter wall.
- * In an open canvas without perimeter walls, places in a clean row without boundary clamping.
+ * Snaps a wall-mounted item to an active perimeter wall.
+ * In an open canvas without perimeter walls, wall cabinets use a clean row without boundary clamping.
  */
 export function snapWallCabinetToWall(
   item: DesignObject | {
@@ -227,26 +228,26 @@ export function snapWallCabinetToWall(
     wall = "north";
     finalRot = 0;
     const maxX = Math.max(0, roomW - origW);
-    finalX = Math.round(Math.max(0, Math.min(maxX, isDirectCursor ? cursorX - grabOffset : rawX)));
+    finalX = Math.max(0, Math.min(maxX, isDirectCursor ? cursorX - grabOffset : rawX));
     finalZ = 0;
   } else if (minDist === distSouth && distSouth !== Infinity) {
     wall = "south";
     finalRot = 180;
     const maxX = Math.max(0, roomW - origW);
-    finalX = Math.round(Math.max(0, Math.min(maxX, isDirectCursor ? cursorX - grabOffset : rawX)));
+    finalX = Math.max(0, Math.min(maxX, isDirectCursor ? cursorX - grabOffset : rawX));
     finalZ = Math.max(0, roomL - origD);
   } else if (minDist === distWest && distWest !== Infinity) {
     wall = "west";
     finalRot = 90;
     finalX = 0;
     const maxL = Math.max(0, roomL - origW);
-    finalZ = Math.round(Math.max(0, Math.min(maxL, isDirectCursor ? cursorZ - grabOffset : rawZ)));
+    finalZ = Math.max(0, Math.min(maxL, isDirectCursor ? cursorZ - grabOffset : rawZ));
   } else if (minDist === distEast && distEast !== Infinity) {
     wall = "east";
     finalRot = 270;
     finalX = Math.max(0, roomW - origD);
     const maxL = Math.max(0, roomL - origW);
-    finalZ = Math.round(Math.max(0, Math.min(maxL, isDirectCursor ? cursorZ - grabOffset : rawZ)));
+    finalZ = Math.max(0, Math.min(maxL, isDirectCursor ? cursorZ - grabOffset : rawZ));
   } else {
     wall = "north";
     finalRot = 0;
@@ -278,7 +279,7 @@ export function snapWallCabinetToWall(
       finalZ,
       otherObjects
     );
-    finalY = Math.max(54, stackY);
+    finalY = Math.max(isWallDecorItem(item) ? 50 : 54, stackY);
   }
 
   return {

@@ -9,7 +9,7 @@ import { ServicesSection } from "@/components/home/services-section";
 import { HomeFaqSection } from "@/components/home/faq-section";
 import { PeaceOfMindTimeline } from "@/components/home-concepts/peace-of-mind-timeline";
 import { CustomerReviewsSection } from "@/components/home-concepts/customer-reviews-section";
-import { HireWithConfidenceSection } from "@/components/home-concepts/hire-with-confidence-section";
+// import { HireWithConfidenceSection } from "@/components/home-concepts/hire-with-confidence-section"; — section hidden 2026-12-11
 import { JsonLd } from "@/components/seo/json-ld";
 import { DeferredHydration } from "@/components/shared/deferred-hydration";
 import { fetchParentCategoriesForSeo } from "@/lib/data/public-categories-seo";
@@ -26,8 +26,8 @@ export const metadata = buildMetadata({
 
 /**
  * Home page — the client-approved layout (formerly the /home-v3 concept).
- * Flow: hero + search + Browse Services → peace of mind steps timeline → featured pros (two rows,
- * with logos) → hire with confidence → customer dashboard showcase → customer reviews → FAQ.
+ * Flow: hero + search + Browse Services → peace of mind steps timeline → featured pros (three rows,
+ * with logos) → [hire with confidence: hidden 2026-12-11] → customer dashboard showcase → customer reviews → FAQ.
  * (Was "AI designer showcase": the before/after kitchen section now lives on /ai-kitchen-redesign,
  * linked from the navbar.)
  */
@@ -53,7 +53,9 @@ export default async function HomePage() {
           <DeferredHydration>
             <FeaturedProvidersSection variant="homeowners" />
           </DeferredHydration>
-          <HireWithConfidenceSection />
+          {/* "Built for your peace of mind — Hire With Confidence. Stay in Control." hidden on client request
+              (2026-12-11). Restore by uncommenting this and its import.
+          <HireWithConfidenceSection /> */}
 
           {/* Below the fold: server HTML stays crawlable, hydration waits until it scrolls near. */}
           {/* Client: before/after kitchen section replaced by the animated customer dashboard

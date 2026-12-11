@@ -36,7 +36,7 @@ export function BotModal() {
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay
           className={cn(
-            "fixed inset-0 z-[60] bg-black/30 transition-[background-color,backdrop-filter] duration-300 supports-backdrop-filter:backdrop-blur-[2px] data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 sm:bg-black/15 sm:supports-backdrop-filter:backdrop-blur-none",
+            "fixed inset-0 z-[60] bg-slate-900/25 transition-[background-color,backdrop-filter] duration-300 supports-backdrop-filter:backdrop-blur-[2px] data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 sm:bg-slate-900/5 sm:supports-backdrop-filter:backdrop-blur-none",
             // Expanded: dim the page a little more so the big chat has focus.
             expanded && "sm:bg-slate-950/40 sm:supports-backdrop-filter:backdrop-blur-[3px]",
           )}

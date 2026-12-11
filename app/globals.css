@@ -28,6 +28,7 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-border-soft: var(--border-soft);
+  --color-backdrop-gray: var(--backdrop-gray);
   --color-border-card: var(--border-card);
   --color-destructive: var(--destructive);
   --color-accent-foreground: var(--accent-foreground);
@@ -93,6 +94,9 @@
   --input: #969fab;
   /* Soft border for greyish info/field tiles (lighter than --border). */
   --border-soft: #e2e8f0;
+  /* Soft light gray, a lighter take on the customer bot's open-backdrop tone. Used on the
+     landing peace-of-mind step cards and the "Built for homeowners" section (client request 2026-12-11). */
+  --backdrop-gray: #f1f5f9; /* light cool slate (2026-12-11); every darker shade tried, #d5d7d9 to #e8eaed, was rejected as too dark */
   /* Listing / data card outline: clearly visible, lighter than --border. */
   --border-card: #cbd5e1;
   --ring: oklch(0.42 0.1 254);
@@ -161,6 +165,7 @@
   --border: #334155;
   --input: #334155;
   --border-soft: #253346;
+  --backdrop-gray: #1e293b; /* dark: same as --muted, so dark mode looks as before */
   --border-card: #3b4b61;
   --ring: oklch(0.68 0.08 254);
 

@@ -1210,6 +1210,9 @@ function logoInitials(name: string): string {
 export type FetchPublicProfessionalsArg = {
   query?: PublicProfessionalsQuery;
   append?: boolean;
+  /** Page size for a fresh (non-append) load. Omitted = PUBLIC_PROFESSIONALS_LIMIT (10). The landing
+   *  "Built for homeowners" grid asks for 12 (3 rows of 4). Appends keep the loaded page size. */
+  limit?: number;
 };
 
 export type FetchPublicProfessionalsResult = {
@@ -1261,11 +1264,15 @@ export const fetchPublicProfessionals = createAsyncThunk<
         }
       : resolved!.query;
 
+    const requestedLimit = Math.max(1, arg?.limit ?? PUBLIC_PROFESSIONALS_LIMIT);
+
     if (
       !append &&
       state.loaded &&
       state.items.length &&
-      state.queryKey === buildPublicProfessionalsQueryKey(nextQuery)
+      state.queryKey === buildPublicProfessionalsQueryKey(nextQuery) &&
+      // Reuse only if the loaded page is at least as big as this caller needs.
+      (state.limit >= requestedLimit || !state.hasNextPage)
     ) {
       return {
         items: state.items,
@@ -1282,7 +1289,9 @@ export const fetchPublicProfessionals = createAsyncThunk<
 
     const queryKey = buildPublicProfessionalsQueryKey(nextQuery);
     const page = append ? state.page + 1 : 1;
-    const limit = state.limit || PUBLIC_PROFESSIONALS_LIMIT;
+    const limit = append
+      ? state.limit || PUBLIC_PROFESSIONALS_LIMIT
+      : requestedLimit;
 
     try {
       const response = await getData(

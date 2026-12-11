@@ -97,7 +97,7 @@ export function PeaceOfMindTimeline() {
                     </div>
                     <div
                       className={cn(
-                        "rounded-xl bg-muted/70 px-3 py-2.5 xl:flex-1",
+                        "rounded-xl bg-backdrop-gray px-3 py-2.5 xl:flex-1 dark:bg-muted/70",
                       )}
                     >
                       <p className="text-xs font-medium text-primary">

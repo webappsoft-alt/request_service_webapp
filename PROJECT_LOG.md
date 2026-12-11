@@ -67,6 +67,77 @@ Newest first. Format: **what** — why · files.
 
 ### 2026-12-11
 
+- **Shared gray lightened to `#f1f5f9`; desktop bot dim halved.** The user found `#e3e6ea` still
+  too dark, with the bot both open and closed. `--backdrop-gray` is now `#f1f5f9` (01–07 step boxes
+  and "Built for homeowners"). The bot overlay on desktop is `sm:bg-slate-900/5`, was `/10`; mobile
+  is unchanged. Dark mode token unchanged. Files: `app/globals.css`, `components/bot-ai/BotModal.tsx`.
+
+- **Shared gray set to `#e3e6ea` (user pick).** Pixel sampling of the live-site screenshot with
+  the bot open showed `#d5d7d9`: the old `black/15` overlay over white. That shade had already been
+  rejected as too dark. `--backdrop-gray` is now `#e3e6ea`, which is exactly how the page looks
+  behind the new `slate-900/10` bot backdrop. The 01–07 step boxes, the "Built for homeowners"
+  section and the bot dim now share one cool tone. The bot backdrop is kept at `slate-900/10`.
+  Dark mode, the 12 pro cards and the hidden section are unchanged. File: `app/globals.css`.
+
+- **Shared gray set to cool `#eef2f6`; bot backdrop lightened.** `--backdrop-gray` changed from
+  `#e5e7ea` (too heavy and muddy) to `#eef2f6`, a crisp, cool-tinted light slate like the live site.
+  It applies to the 01–07 step boxes and the "Built for homeowners" section. The customer bot's
+  overlay now uses `bg-slate-900/25` (mobile) and `sm:bg-slate-900/10` (desktop) instead of
+  `bg-black/30` and `sm:bg-black/15`. It is a subtle, clean, cool dim, with no muddy gray. Dark
+  mode, text contrast, the 12 pro cards and the hidden "Peace of mind" section are unchanged.
+  Files: `app/globals.css`, `components/bot-ai/BotModal.tsx`.
+
+- **Shared gray set to a balanced `#e5e7ea`.** `--backdrop-gray` changed from `#eff1f3`, which the
+  user found too pale next to the dimmed backdrop shown when the bot is open. The new tone is
+  lighter than `#d5d7d9` and clearly off-white. It applies to the 01–07 step boxes and the
+  "Built for homeowners" section. Text contrast, dark mode (`#1e293b`), the 12 pro cards and the
+  hidden "Peace of mind" section are unchanged. File: `app/globals.css`.
+
+- **Shared gray lightened again: `--backdrop-gray` → `#eff1f3`.** The user found `#dfe1e4` too
+  dark. Earlier tries: `#d5d7d9` (exact bot backdrop), `#e8eaed`, `#dfe1e4`. This is a very soft
+  neutral gray for the 01–07 step boxes and the "Built for homeowners" section. Dark mode is
+  unchanged. File: `app/globals.css`. `tsc` OK, `next build` exit 0.
+
+- **Shared gray set to `#dfe1e4`** (user's pick). The exact bot backdrop tone, `#d5d7d9`, sampled
+  again from the user's FAQ screenshot with the bot open, was too dark; `#e8eaed` was too light.
+  The midpoint applies to the 01–07 step boxes and the "Built for homeowners" section. Dark mode is
+  unchanged. File: `app/globals.css`. `tsc` OK, `next build` exit 0.
+
+- **Lighter shared gray: `--backdrop-gray` `#d5d7d9` → `#e8eaed`** (user review: too dark and heavy in
+  the browser). This affects the 01–07 step summary boxes and the "Built for homeowners" section on
+  the landing page, now light and airy whether the bot is open or closed. Text contrast improves
+  (muted text is now about 5.5:1). Dark mode is unchanged (`#1e293b`). The 12 pro cards and the
+  hidden Peace of Mind section are untouched. File: `app/globals.css`. `tsc` OK, ESLint 0 errors,
+  `next build` exit 0.
+
+- **Landing: soft-gray step cards + homeowners section, 12 pro cards, Peace of Mind section
+  hidden.** User request, with screenshots of the open customer bot.
+  - **Color:** new token `--backdrop-gray: #d5d7d9`, exposed as `bg-backdrop-gray`. That is the
+    exact tone the page takes behind the open customer bot (`BotModal` overlay `sm:bg-black/15` over
+    `--background`), sampled from the user's screenshot. Dark mode maps it to `#1e293b` (same as
+    `--muted`), and both places also keep their old `dark:` tint, so dark mode looks as before.
+    - The 01–07 step summary boxes ("Plumbing — Select the category…", "Request sent", "3 local
+      pros", …) use `bg-backdrop-gray` (was `bg-muted/70`). The text stays `text-primary` /
+      `text-muted-foreground`, about 4.5:1.
+    - The "Built for homeowners" section (`FeaturedProvidersSection variant="homeowners"`) uses
+      `bg-backdrop-gray` (was the tone="muted" `bg-muted/60`). The default variant (`/home-v1`) is
+      unchanged.
+  - **12 pro cards (3 rows of 4 on desktop; 2 columns on tablet, 1 on phone):**
+    `HOMEOWNERS_PROVIDERS_LIMIT` goes from 8 to 12. The list API's default page size is 10, so
+    `fetchPublicProfessionals` now takes an optional `limit` for a fresh load. The landing page asks
+    for 12; everyone else still gets 10.
+    - The cache reuses a loaded list only if its page size covers the caller, or there's no next page.
+    - Appends keep the loaded page size, so pagination stays consistent.
+    - The backend caps at 100.
+  - **"Built for your peace of mind — Hire With Confidence. Stay in Control.":** commented out on
+    the landing page (the JSX and its import), with a restore note. The component file is kept.
+  - Files: `app/globals.css`, `components/home-concepts/peace-of-mind-timeline.tsx`,
+    `components/home/featured-providers-section.tsx`, `store/publicProfessionalsSlice.ts`,
+    `app/(marketing)/page.tsx`.
+  - Verified: `tsc` OK; ESLint 0 errors (2 old exhaustive-deps warnings in
+    featured-providers); `next build` exit 0; the compiled CSS has both `--backdrop-gray` values and
+    the utility. Not checked in a browser (bot open/closed, 12 cards).
+
 - **Landing hero: 3-image cinematic backdrop (cross-fade plus slow zoom, no slide).** User request,
   landing page only.
   - **Images:** the existing house exterior (`hero-banner.jpg`, 3200 px, unchanged) plus two new local

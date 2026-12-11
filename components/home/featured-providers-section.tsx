@@ -25,8 +25,8 @@ import {
 
 const LANDING_PROVIDERS_LIMIT = 4;
 const PROVIDER_SKELETON_COUNT = 4;
-/** Two rows of four on desktop. */
-const HOMEOWNERS_PROVIDERS_LIMIT = 8;
+/** Three rows of four on desktop (was two rows / 8; client request 2026-12-11). Also the fetch page size. */
+const HOMEOWNERS_PROVIDERS_LIMIT = 12;
 
 export function FeaturedProvidersSection({
   variant = "default",
@@ -70,6 +70,7 @@ export function FeaturedProvidersSection({
     const load = () =>
       dispatch(
       fetchPublicProfessionals({
+        limit: providerLimit,
         query: {
           zipCode:
             usable &&
@@ -106,6 +107,7 @@ export function FeaturedProvidersSection({
     customerLocation.longitude,
     customerLocation.zip,
     dispatch,
+    providerLimit,
   ]);
 
   const providers = useMemo(
@@ -123,7 +125,13 @@ export function FeaturedProvidersSection({
       !loaded);
 
   return (
-    <Section tone="muted" density="tight">
+    <Section
+      tone="muted"
+      density="tight"
+      // Homeowners (landing): soft light gray, the customer bot's open-backdrop tone (--backdrop-gray);
+      // dark mode keeps the muted tint.
+      className={isHomeowners ? "bg-backdrop-gray dark:bg-muted/60" : undefined}
+    >
       <Container className="flex flex-col gap-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           {isHomeowners ? (

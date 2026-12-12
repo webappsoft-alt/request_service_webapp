@@ -1,14 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import {
-  Marker,
-  Popup,
-  Polyline,
-  useMap,
-} from "react-leaflet";
-import L from "leaflet";
-import { LeafletMap } from "@/components/shared/leaflet-map";
+import { FitMapBounds, GoogleMap, MapMarker, MapPolyline } from "@/components/shared/google-map";
 import { formatLocation } from "@/lib/format";
 import type { Provider, ServiceAddress } from "@/lib/types";
 import { getCustomerMapPoint } from "@/components/portal/customer-location-map";
@@ -67,89 +60,34 @@ function calculateBearing(lat1: number, lon1: number, lat2: number, lon2: number
   return ((θ * 180) / Math.PI + 360) % 360;
 }
 
-function providerDivIcon(name: string) {
-  const safeName = (name || "Business").slice(0, 24);
-  return L.divIcon({
-    className: "rs-route-marker-wrap",
-    html: `<div style="display:inline-flex;align-items:center;gap:6px;background:#003F7D;color:#ffffff;padding:5px 11px;border-radius:9999px;border:2px solid #ffffff;box-shadow:0 6px 16px rgba(0,63,125,0.4);font-size:11px;font-weight:700;letter-spacing:0.02em;white-space:nowrap;cursor:pointer;">
+function escapeHtml(text: string) {
+  return text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+}
+
+function providerPin(name: string) {
+  const safeName = escapeHtml((name || "Business").slice(0, 24));
+  return `<div style="display:inline-flex;align-items:center;gap:6px;background:#003F7D;color:#ffffff;padding:5px 11px;border-radius:9999px;border:2px solid #ffffff;box-shadow:0 6px 16px rgba(0,63,125,0.4);font-size:11px;font-weight:700;letter-spacing:0.02em;white-space:nowrap;cursor:pointer;">
       <span style="display:inline-block;width:8px;height:8px;border-radius:9999px;background:#38bdf8;box-shadow:0 0 6px #38bdf8;"></span>
       <span>${safeName}</span>
       <span style="font-size:9px;background:rgba(255,255,255,0.22);padding:1px 5px;border-radius:9999px;text-transform:uppercase;">Start</span>
-    </div>`,
-    iconSize: [140, 30],
-    iconAnchor: [70, 15],
-    popupAnchor: [0, -18],
-  });
+    </div>`;
 }
 
-function customerDivIcon(name: string) {
-  const safeName = (name || "Customer Site").slice(0, 24);
-  return L.divIcon({
-    className: "rs-route-marker-wrap",
-    html: `<div style="display:inline-flex;align-items:center;gap:6px;background:#059669;color:#ffffff;padding:5px 11px;border-radius:9999px;border:2px solid #ffffff;box-shadow:0 6px 16px rgba(5,150,105,0.4);font-size:11px;font-weight:700;letter-spacing:0.02em;white-space:nowrap;cursor:pointer;">
+function customerPin(name: string) {
+  const safeName = escapeHtml((name || "Customer Site").slice(0, 24));
+  return `<div style="display:inline-flex;align-items:center;gap:6px;background:#059669;color:#ffffff;padding:5px 11px;border-radius:9999px;border:2px solid #ffffff;box-shadow:0 6px 16px rgba(5,150,105,0.4);font-size:11px;font-weight:700;letter-spacing:0.02em;white-space:nowrap;cursor:pointer;">
       <span style="display:inline-block;width:8px;height:8px;border-radius:9999px;background:#a7f3d0;box-shadow:0 0 6px #a7f3d0;"></span>
       <span>${safeName}</span>
       <span style="font-size:9px;background:rgba(255,255,255,0.22);padding:1px 5px;border-radius:9999px;text-transform:uppercase;">Dest</span>
-    </div>`,
-    iconSize: [140, 30],
-    iconAnchor: [70, 15],
-    popupAnchor: [0, -18],
-  });
+    </div>`;
 }
 
-function arrowDivIcon(bearing: number) {
-  return L.divIcon({
-    className: "rs-route-arrow-wrap",
-    html: `<div style="transform:rotate(${bearing}deg);display:flex;align-items:center;justify-content:center;width:24px;height:24px;background:#0284c7;border:2px solid #ffffff;border-radius:9999px;box-shadow:0 3px 8px rgba(0,0,0,0.3);color:#ffffff;">
+function arrowPin(bearing: number) {
+  return `<div style="transform:rotate(${bearing}deg);display:flex;align-items:center;justify-content:center;width:24px;height:24px;background:#0284c7;border:2px solid #ffffff;border-radius:9999px;box-shadow:0 3px 8px rgba(0,0,0,0.3);color:#ffffff;">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
         <polygon points="12 3 21 21 12 17 3 21 12 3"></polygon>
       </svg>
-    </div>`,
-    iconSize: [24, 24],
-    iconAnchor: [12, 12],
-  });
-}
-
-/** Component inside LeafletMap that ensures map bounds fit both origin and destination + route */
-function RouteBoundsFitter({
-  points,
-}: {
-  points: [number, number][];
-}) {
-  const map = useMap();
-
-  useEffect(() => {
-    if (!points.length) return;
-    map.invalidateSize();
-
-    let attempts = 0;
-    let raf = 0;
-
-    const fit = () => {
-      attempts += 1;
-      const size = map.getSize();
-      if ((!size || size.x <= 0 || size.y <= 0) && attempts < 8) {
-        map.invalidateSize();
-        raf = window.requestAnimationFrame(fit);
-        return;
-      }
-      try {
-        const bounds = L.latLngBounds(points);
-        if (bounds.isValid()) {
-          map.fitBounds(bounds.pad(0.22), { maxZoom: 15, animate: false });
-        }
-      } catch {
-        // Fallback
-      }
-    };
-
-    raf = window.requestAnimationFrame(fit);
-    return () => {
-      if (raf) window.cancelAnimationFrame(raf);
-    };
-  }, [map, points]);
-
-  return null;
+    </div>`;
 }
 
 export function RouteLocationMapInner({
@@ -402,6 +340,13 @@ export function RouteLocationMapInner({
     return markers;
   }, [routeCoordinates]);
 
+  /** Whole route (or both ends) fitted into view. */
+  const fitPoints = useMemo(() => {
+    if (routeCoordinates.length > 0) return routeCoordinates.map(([lat, lng]) => ({ lat, lng }));
+    return [resolvedOrigin, resolvedDest].filter((p): p is LatLngPoint => Boolean(p));
+  }, [routeCoordinates, resolvedOrigin, resolvedDest]);
+  const routePath = useMemo(() => routeCoordinates.map(([lat, lng]) => ({ lat, lng })), [routeCoordinates]);
+
   if (!resolvedOrigin || !resolvedDest) {
     return (
       <div className="flex h-[420px] w-full items-center justify-center bg-slate-50 text-sm text-slate-500">
@@ -410,67 +355,45 @@ export function RouteLocationMapInner({
     );
   }
 
-  const allPoints: [number, number][] =
-    routeCoordinates.length > 0
-      ? routeCoordinates
-      : [
-          [resolvedOrigin.lat, resolvedOrigin.lng],
-          [resolvedDest.lat, resolvedDest.lng],
-        ];
-
   return (
     <div className="rs-map relative h-[440px] sm:h-[490px] w-full overflow-hidden rounded-xl border border-slate-200">
-      <LeafletMap
+      <GoogleMap
         center={[resolvedOrigin.lat, resolvedOrigin.lng]}
         zoom={13}
         showZoom
         zoomPosition="bottomright"
       >
-        <RouteBoundsFitter points={allPoints} />
+        <FitMapBounds points={fitPoints} padding={0.22} maxZoom={15} />
 
         {/* Outer glowing path */}
-        {routeCoordinates.length > 0 ? (
-          <Polyline
-            positions={routeCoordinates}
-            pathOptions={{
-              color: "#0284c7",
-              weight: 6,
-              opacity: 0.85,
-              lineCap: "round",
-              lineJoin: "round",
-            }}
-          />
+        {routePath.length > 1 ? (
+          <MapPolyline path={routePath} color="#0284c7" weight={6} opacity={0.85} zIndex={1} />
         ) : null}
 
         {/* Inner high-contrast path */}
-        {routeCoordinates.length > 0 ? (
-          <Polyline
-            positions={routeCoordinates}
-            pathOptions={{
-              color: "#38bdf8",
-              weight: 3,
-              opacity: 1,
-              dashArray: "6, 6",
-            }}
-          />
+        {routePath.length > 1 ? (
+          <MapPolyline path={routePath} color="#38bdf8" weight={3} opacity={1} dashed zIndex={2} />
         ) : null}
 
         {/* Direction arrows along route */}
         {arrowMarkers.map((arrow, i) => (
-          <Marker
+          <MapMarker
             key={`arrow-${i}`}
-            position={arrow.position}
-            icon={arrowDivIcon(arrow.bearing)}
+            position={{ lat: arrow.position[0], lng: arrow.position[1] }}
+            html={arrowPin(arrow.bearing)}
+            anchor="center"
             interactive={false}
           />
         ))}
 
         {/* Origin: Business / Provider */}
-        <Marker
-          position={[resolvedOrigin.lat, resolvedOrigin.lng]}
-          icon={providerDivIcon(businessName || provider?.companyName || "Provider")}
-        >
-          <Popup>
+        <MapMarker
+          position={resolvedOrigin}
+          html={providerPin(businessName || provider?.companyName || "Provider")}
+          anchor="center"
+          zIndex={20}
+          popupOffset={20}
+          popup={
             <div className="space-y-1 p-1">
               <span className="inline-block rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-800 uppercase tracking-wider">
                 Start · Provider Address
@@ -490,15 +413,17 @@ export function RouteLocationMapInner({
                 </p>
               ) : null}
             </div>
-          </Popup>
-        </Marker>
+          }
+        />
 
         {/* Destination: Customer / Site */}
-        <Marker
-          position={[resolvedDest.lat, resolvedDest.lng]}
-          icon={customerDivIcon(customerName || "Customer Site")}
-        >
-          <Popup>
+        <MapMarker
+          position={resolvedDest}
+          html={customerPin(customerName || "Customer Site")}
+          anchor="center"
+          zIndex={20}
+          popupOffset={20}
+          popup={
             <div className="space-y-1 p-1">
               <span className="inline-block rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 uppercase tracking-wider">
                 Destination · Customer / Job Site
@@ -510,9 +435,9 @@ export function RouteLocationMapInner({
                 <p className="text-xs text-slate-600">{customerAddress}</p>
               ) : null}
             </div>
-          </Popup>
-        </Marker>
-      </LeafletMap>
+          }
+        />
+      </GoogleMap>
     </div>
   );
 }

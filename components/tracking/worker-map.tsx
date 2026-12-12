@@ -2,9 +2,13 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
-import { CircleMarker, Marker, Polyline, Popup, Tooltip } from "react-leaflet";
-import L from "leaflet";
-import { FitMapBounds, LeafletMap } from "@/components/shared/leaflet-map";
+import {
+  FitMapBounds,
+  GoogleMap,
+  MapCircleMarker,
+  MapMarker,
+  MapPolyline,
+} from "@/components/shared/google-map";
 import {
   formatClock,
   recordHref,
@@ -39,45 +43,28 @@ function workerIcon(worker: LiveWorker, selected: boolean) {
   const firstName = escapeHtml(worker.name.split(/\s+/)[0] || worker.name);
   const ring = selected ? `0 0 0 3px #fff, 0 0 0 5px ${color.dark}` : "0 2px 6px rgba(15,23,42,.35)";
   const dim = worker.clockedIn ? "1" : "0.85";
-  return L.divIcon({
-    className: "rs-worker-marker",
-    html: `
+  return `
       <div style="position:relative;width:40px;height:62px;opacity:${dim}">
         <div style="position:absolute;left:2px;top:0;width:36px;height:36px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${color.fill};border:2px solid #fff;box-shadow:${ring}"></div>
         <div style="position:absolute;left:2px;top:0;width:36px;height:36px;display:flex;align-items:center;justify-content:center;color:#fff;font:700 12px/1 system-ui,sans-serif;letter-spacing:.02em">${escapeHtml(initials(worker.name))}</div>
         <span style="position:absolute;left:28px;top:-2px;width:12px;height:12px;border-radius:9999px;background:${status};border:2px solid #fff"></span>
         <span style="position:absolute;left:50%;top:44px;transform:translateX(-50%);white-space:nowrap;padding:1px 6px;border-radius:9999px;background:#fff;color:#0f172a;font:600 10px/1.5 system-ui,sans-serif;box-shadow:0 1px 3px rgba(15,23,42,.25)">${firstName}</span>
-      </div>`,
-    iconSize: [40, 62],
-    iconAnchor: [20, 42],
-    popupAnchor: [0, -40],
-    tooltipAnchor: [0, -40],
-  });
+      </div>`;
 }
 
 /** Start / End flag pins for a route. */
 function flagIcon(label: "Start" | "End", color: string, time: string) {
-  return L.divIcon({
-    className: "rs-route-flag",
-    html: `
+  return `
       <div style="position:relative;transform:translate(-50%,-100%);display:inline-flex;flex-direction:column;align-items:center">
         <span style="white-space:nowrap;padding:2px 8px;border-radius:9999px;background:${color};color:#fff;font:700 11px/1.4 system-ui,sans-serif;box-shadow:0 2px 6px rgba(15,23,42,.3)">${label} · ${escapeHtml(time)}</span>
         <span style="width:2px;height:10px;background:${color}"></span>
         <span style="width:10px;height:10px;border-radius:9999px;background:${color};border:2px solid #fff;box-shadow:0 1px 3px rgba(15,23,42,.35)"></span>
-      </div>`,
-    iconSize: [0, 0],
-    iconAnchor: [0, 0],
-  });
+      </div>`;
 }
 
 /** Small arrowhead pointing along the route. */
 function arrowIcon(bearing: number, color: string) {
-  return L.divIcon({
-    className: "rs-route-arrow",
-    html: `<div style="transform:translate(-50%,-50%) rotate(${bearing}deg);width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:11px solid ${color};filter:drop-shadow(0 0 1px #fff)"></div>`,
-    iconSize: [0, 0],
-    iconAnchor: [0, 0],
-  });
+  return `<div style="transform:translate(-50%,-50%) rotate(${bearing}deg);width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:11px solid ${color};filter:drop-shadow(0 0 1px #fff)"></div>`;
 }
 
 function bearingDegrees(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
@@ -156,7 +143,7 @@ function Legend({ showRoute, routeType }: { showRoute: boolean; routeType: Worke
 }
 
 /**
- * Leaflet map for tracking (the app's shared LeafletMap): live pins (one per person, last known
+ * Google map for tracking (the app's shared GoogleMap): live pins (one per person, last known
  * position) and/or one person's route for a day — the path with direction arrows, Start / End
  * flags and the clock events. Employees are blue, subcontractors orange.
  */
@@ -183,7 +170,7 @@ export function WorkerMap({
   fallbackCenter?: { lat: number; lng: number } | null;
 }) {
   const color = WORKER_COLORS[routeType] || WORKER_COLORS.technician;
-  const routeLine = useMemo(() => route.map((point) => [point.lat, point.lng] as [number, number]), [route]);
+  const routeLine = useMemo(() => route.map((point) => ({ lat: point.lat, lng: point.lng })), [route]);
   const arrows = useMemo(() => routeArrows(route), [route]);
   const fitPoints = useMemo(
     () => (route.length ? route : workers).map((point) => ({ lat: point.lat, lng: point.lng })),
@@ -208,7 +195,7 @@ export function WorkerMap({
 
   return (
     <div className={`relative ${className || ""}`}>
-      <LeafletMap
+      <GoogleMap
         className="h-full w-full"
         center={onCenter ? [onCenter.lat, onCenter.lng] : undefined}
         zoom={onCenter ? 12 : 4}
@@ -219,77 +206,82 @@ export function WorkerMap({
         {routeLine.length > 1 ? (
           <>
             {/* White casing under the line so it reads on any tile. */}
-            <Polyline positions={routeLine} pathOptions={{ color: "#ffffff", weight: 8, opacity: 0.9 }} />
-            <Polyline positions={routeLine} pathOptions={{ color: color.fill, weight: 4.5, opacity: 0.95 }} />
+            <MapPolyline path={routeLine} color="#ffffff" weight={8} opacity={0.9} zIndex={1} />
+            <MapPolyline path={routeLine} color={color.fill} weight={4.5} opacity={0.95} zIndex={2} />
           </>
         ) : null}
         {route
           .filter((point) => point.source === "ping")
           .map((point, index) => (
-            <CircleMarker
+            <MapCircleMarker
               key={`p${index}`}
-              center={[point.lat, point.lng]}
+              center={{ lat: point.lat, lng: point.lng }}
               radius={3}
-              pathOptions={{ color: color.fill, fillColor: "#ffffff", fillOpacity: 1, weight: 1.5 }}
-            >
-              <Tooltip direction="top">{formatClock(point.at)}</Tooltip>
-            </CircleMarker>
+              color={color.fill}
+              fillColor="#ffffff"
+              weight={1.5}
+              tooltip={formatClock(point.at)}
+            />
           ))}
         {arrows.map((arrow, index) => (
-          <Marker
+          <MapMarker
             key={`a${index}`}
-            position={[arrow.lat, arrow.lng]}
-            icon={arrowIcon(arrow.bearing, color.dark)}
+            position={{ lat: arrow.lat, lng: arrow.lng }}
+            html={arrowIcon(arrow.bearing, color.dark)}
+            anchor="point"
             interactive={false}
           />
         ))}
         {events.map((point, index) => (
-          <CircleMarker
+          <MapCircleMarker
             key={`e${index}`}
-            center={[point.lat, point.lng]}
+            center={{ lat: point.lat, lng: point.lng }}
             radius={7}
-            pathOptions={{
-              color: "#ffffff",
-              fillColor: EVENT_COLORS[point.source] || color.fill,
-              fillOpacity: 1,
-              weight: 2,
-            }}
-          >
-            <Tooltip direction="top">
-              {EVENT_LABELS[point.source] || "Location"} · {formatClock(point.at)}
-            </Tooltip>
-          </CircleMarker>
+            color="#ffffff"
+            fillColor={EVENT_COLORS[point.source] || color.fill}
+            weight={2}
+            zIndex={5}
+            tooltip={`${EVENT_LABELS[point.source] || "Location"} · ${formatClock(point.at)}`}
+          />
         ))}
         {start ? (
-          <Marker
-            position={[start.lat, start.lng]}
-            icon={flagIcon(
+          <MapMarker
+            position={{ lat: start.lat, lng: start.lng }}
+            html={flagIcon(
               "Start",
               "#16a34a",
               sameSpot && end ? `${formatClock(start.at)} – ${formatClock(end.at)}` : formatClock(start.at),
             )}
-            zIndexOffset={500}
+            anchor="point"
+            interactive={false}
+            zIndex={500}
           />
         ) : null}
         {end && !sameSpot ? (
-          <Marker position={[end.lat, end.lng]} icon={flagIcon("End", "#dc2626", formatClock(end.at))} zIndexOffset={600} />
+          <MapMarker
+            position={{ lat: end.lat, lng: end.lng }}
+            html={flagIcon("End", "#dc2626", formatClock(end.at))}
+            anchor="point"
+            interactive={false}
+            zIndex={600}
+          />
         ) : null}
 
         {workers.map((worker) => {
           const href = recordHref(worker.record);
           const kind = WORKER_COLORS[worker.participantType] || WORKER_COLORS.technician;
           return (
-            <Marker
+            <MapMarker
               key={worker.workerId}
-              position={[worker.lat, worker.lng]}
-              icon={workerIcon(worker, worker.workerId === selectedId)}
-              zIndexOffset={worker.workerId === selectedId ? 1000 : worker.clockedIn ? 200 : 0}
-              eventHandlers={onSelect ? { click: () => onSelect(worker) } : undefined}
-            >
-              <Tooltip direction="top">
-                {worker.name} · {timeAgo(worker.at, now)}
-              </Tooltip>
-              <Popup>
+              position={{ lat: worker.lat, lng: worker.lng }}
+              html={workerIcon(worker, worker.workerId === selectedId)}
+              anchor="point"
+              offset={[20, 42]}
+              zIndex={worker.workerId === selectedId ? 1000 : worker.clockedIn ? 200 : 0}
+              onClick={onSelect ? () => onSelect(worker) : undefined}
+              tooltip={`${worker.name} · ${timeAgo(worker.at, now)}`}
+              popupOffset={44}
+              popup={
                 <div className="min-w-48 space-y-1 text-xs">
                   <p className="flex items-center gap-1.5 text-sm font-semibold">
                     <span className="size-2.5 rounded-full" style={{ background: kind.fill }} />
@@ -317,11 +309,11 @@ export function WorkerMap({
                   ) : null}
                   <p className="text-slate-500">Updated {timeAgo(worker.at, now)}</p>
                 </div>
-              </Popup>
-            </Marker>
+              }
+            />
           );
         })}
-      </LeafletMap>
+      </GoogleMap>
       <Legend showRoute={routeLine.length > 1} routeType={routeType} />
     </div>
   );

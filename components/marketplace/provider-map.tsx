@@ -2,15 +2,20 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import L from "leaflet";
 import { X } from "lucide-react";
-import { MapPaneSkeleton } from "@/components/shared/loading-skeletons";
 import { ProviderCard } from "@/components/shared/provider-card";
-import { getMapTileLayerProps } from "@/lib/maps";
+import {
+  GoogleMap,
+  MapMarker,
+  fitWithin,
+  paddedBounds,
+  type LatLng,
+  useGoogleMap,
+} from "@/components/shared/google-map";
 import type { Provider } from "@/lib/types";
-import "leaflet/dist/leaflet.css";
 
-const mapTiles = getMapTileLayerProps();
+type MapCtx = NonNullable<ReturnType<typeof useGoogleMap>>;
+
 
 function hasValidCoords(provider: Provider) {
   return (
@@ -73,23 +78,21 @@ function markerInitials(name: string) {
   return name.slice(0, 2).toUpperCase() || "PRO";
 }
 
-function markerIcon(provider: Provider, active: boolean) {
-  const label = markerInitials(provider.companyName);
 
-  return L.divIcon({
-    className: "rs-marker-wrap",
-    html: `<div class="rs-pill${active ? " is-active" : ""}">${label}</div>`,
-    iconSize: [40, 28],
-    iconAnchor: [20, 28],
-  });
+function markerPill(provider: Provider, active: boolean) {
+  const label = markerInitials(provider.companyName).replace(/[&<>"']/g, "");
+  return `<div class="rs-pill${active ? " is-active" : ""}">${label}</div>`;
 }
 
+/** The ProviderCard opened from a marker, kept beside the marker as the map moves. */
 function MarkerBoundCard({
-  map,
+  ctx,
+  container,
   provider,
   onClose,
 }: {
-  map: L.Map;
+  ctx: MapCtx;
+  container: HTMLElement;
   provider: Provider;
   onClose: () => void;
 }) {
@@ -100,56 +103,46 @@ function MarkerBoundCard({
     const CARD_WIDTH = 320;
     const MARKER_HEIGHT = 28;
     const GAP = 12;
-
+    const { map, google } = ctx;
+    // Empty overlay: only used for its projection (lat/lng → pixel in the map box).
+    const projector = new google.maps.OverlayView();
     const update = () => {
       try {
-        const point = map.latLngToContainerPoint([provider.lat, provider.lng]);
-        const size = map.getSize();
+        const projection = projector.getProjection();
+        if (!projection) return;
+        const point = projection.fromLatLngToContainerPixel(new google.maps.LatLng(provider.lat, provider.lng));
+        if (!point) return;
+        const size = { x: container.clientWidth, y: container.clientHeight };
         const height = cardRef.current?.offsetHeight ?? 420;
         const spaceAbove = point.y - MARKER_HEIGHT;
-        const placeBelow =
-          spaceAbove < height + GAP && size.y - point.y > spaceAbove;
-
+        const placeBelow = spaceAbove < height + GAP && size.y - point.y > spaceAbove;
         let left = point.x - CARD_WIDTH / 2;
         left = Math.max(16, Math.min(left, size.x - CARD_WIDTH - 16));
-
-        let top = placeBelow
-          ? point.y + GAP
-          : point.y - MARKER_HEIGHT - height - GAP;
+        let top = placeBelow ? point.y + GAP : point.y - MARKER_HEIGHT - height - GAP;
         top = Math.max(16, Math.min(top, size.y - height - 16));
-
         setBox({ left, top, ready: true });
       } catch {
         /* map tearing down */
       }
     };
-
-    update();
+    projector.onAdd = () => {};
+    projector.onRemove = () => {};
+    projector.draw = update;
+    projector.setMap(map);
+    const listener = map.addListener("bounds_changed", update);
     const frame = requestAnimationFrame(update);
-    map.on("move zoom resize", update);
     return () => {
       cancelAnimationFrame(frame);
-      map.off("move zoom resize", update);
+      listener.remove();
+      projector.setMap(null);
     };
-  }, [map, provider]);
-
-  let container: HTMLElement | null = null;
-  try {
-    container = map.getContainer();
-  } catch {
-    container = null;
-  }
-  if (!container) return null;
+  }, [ctx, container, provider]);
 
   return createPortal(
     <div
       ref={cardRef}
       className="absolute z-[1200] w-80"
-      style={{
-        left: box.left,
-        top: box.top,
-        visibility: box.ready ? "visible" : "hidden",
-      }}
+      style={{ left: box.left, top: box.top, visibility: box.ready ? "visible" : "hidden" }}
       onClick={(event) => event.stopPropagation()}
     >
       <button
@@ -181,6 +174,7 @@ type ProviderMapProps = {
   focusIds?: string[];
 };
 
+
 export function ProviderMap({
   providers,
   selectedId,
@@ -195,20 +189,15 @@ export function ProviderMap({
   /** Last time the user moved the map by hand (scroll sync waits USER_MAP_PAUSE_MS after it). */
   const userMovedAt = useRef(0);
   const lastFocusKey = useRef("");
-  const hostRef = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<L.Map | null>(null);
-  const markersRef = useRef(new Map<string, L.Marker>());
-  const ignoreDismiss = useRef(false);
+  const wrapperRef = useRef<HTMLDivElement>(null);
   const fitted = useRef(false);
   const lastFit = useRef(-1);
   const lastIds = useRef("");
   const lastSelected = useRef<string | null>(null);
-  const handlersRef = useRef({ onSelect, onHover });
 
-  const [mapReady, setMapReady] = useState(false);
+  const [ctx, setCtx] = useState<MapCtx | null>(null);
+  const [container, setContainer] = useState<HTMLElement | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
-
-  handlersRef.current = { onSelect, onHover };
 
   const mappable = useMemo(
     () => withSpreadCoords(providers.filter(hasValidCoords)),
@@ -217,108 +206,31 @@ export function ProviderMap({
 
   const center = useMemo<[number, number]>(() => {
     if (!mappable.length) return [39.8283, -98.5795];
-    const lat =
-      mappable.reduce((sum, provider) => sum + provider.lat, 0) /
-      mappable.length;
-    const lng =
-      mappable.reduce((sum, provider) => sum + provider.lng, 0) /
-      mappable.length;
+    const lat = mappable.reduce((sum, provider) => sum + provider.lat, 0) / mappable.length;
+    const lng = mappable.reduce((sum, provider) => sum + provider.lng, 0) / mappable.length;
     return [lat, lng];
-  }, [mappable]);
-
-  // Imperative Leaflet init — avoids react-leaflet Strict Mode / HMR appendChild crashes.
-  useEffect(() => {
-    const el = hostRef.current;
-    if (!el) return;
-
-    let cancelled = false;
-    let map: L.Map | null = null;
-    let ro: ResizeObserver | null = null;
-    let raf = 0;
-    let attempts = 0;
-
-    const start = () => {
-      if (cancelled || !hostRef.current) return;
-      const node = hostRef.current;
-      if (node.clientWidth <= 0 || node.clientHeight <= 0) {
-        attempts += 1;
-        if (attempts < 60) {
-          raf = window.requestAnimationFrame(start);
-        }
-        return;
-      }
-
-      map = L.map(node, {
-        zoomControl: false,
-        scrollWheelZoom: true,
-      }).setView(center, 11);
-
-      L.tileLayer(mapTiles.url, {
-        attribution: mapTiles.attribution,
-      }).addTo(map);
-
-      L.control.zoom({ position: "bottomright" }).addTo(map);
-
-      map.on("click", () => {
-        if (!ignoreDismiss.current) setOpenId(null);
-      });
-      // Hand interaction (not programmatic fits) pauses the list scroll sync for a moment.
-      const markUser = () => {
-        userMovedAt.current = Date.now();
-      };
-      node.addEventListener("pointerdown", markUser, { passive: true });
-      node.addEventListener("wheel", markUser, { passive: true });
-
-      mapRef.current = map;
-      setMapReady(true);
-
-      ro = new ResizeObserver(() => {
-        try {
-          map?.invalidateSize({ animate: false });
-        } catch {
-          /* ignore */
-        }
-      });
-      ro.observe(node);
-      window.requestAnimationFrame(() => {
-        try {
-          map?.invalidateSize({ animate: false });
-        } catch {
-          /* ignore */
-        }
-      });
-    };
-
-    raf = window.requestAnimationFrame(start);
-
-    return () => {
-      cancelled = true;
-      window.cancelAnimationFrame(raf);
-      ro?.disconnect();
-      markersRef.current.forEach((marker) => {
-        try {
-          marker.remove();
-        } catch {
-          /* ignore */
-        }
-      });
-      markersRef.current.clear();
-      if (map) {
-        try {
-          map.remove();
-        } catch {
-          /* ignore */
-        }
-      }
-      mapRef.current = null;
-      setMapReady(false);
-      fitted.current = false;
-      lastFit.current = -1;
-      lastIds.current = "";
-    };
-    // center is only used for initial view; later fits update the viewport.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount once
+    // Initial view only; later fits move the map.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    setContainer(wrapperRef.current);
+  }, []);
+
+  // Hand interaction (not programmatic fits) pauses the list scroll sync for a moment.
+  useEffect(() => {
+    if (!ctx) return;
+    const div = ctx.map.getDiv() as HTMLElement;
+    const markUser = () => {
+      userMovedAt.current = Date.now();
+    };
+    div.addEventListener("pointerdown", markUser, { passive: true });
+    div.addEventListener("wheel", markUser, { passive: true });
+    return () => {
+      div.removeEventListener("pointerdown", markUser);
+      div.removeEventListener("wheel", markUser);
+    };
+  }, [ctx]);
 
   useEffect(() => {
     if (openId && !mappable.some((provider) => provider.id === openId)) {
@@ -326,71 +238,10 @@ export function ProviderMap({
     }
   }, [openId, mappable]);
 
-  // Sync markers with the current provider list / selection state.
+  // Fit / fly-to — same rules as before (focus area, trimmed outliers, keep view on appended pages).
   useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !mapReady) return;
-
-    const activeIds = new Set(mappable.map((provider) => provider.id));
-    const existing = markersRef.current;
-
-    existing.forEach((marker, id) => {
-      if (!activeIds.has(id)) {
-        marker.remove();
-        existing.delete(id);
-      }
-    });
-
-    mappable.forEach((provider) => {
-      const active =
-        provider.id === selectedId ||
-        provider.id === hoveredId ||
-        provider.id === openId;
-      const icon = markerIcon(provider, active);
-      let marker = existing.get(provider.id);
-
-      if (!marker) {
-        marker = L.marker([provider.lat, provider.lng], {
-          icon,
-          zIndexOffset: active ? 80 : 0,
-        });
-        marker.on("click", (event) => {
-          L.DomEvent.stopPropagation(event);
-          ignoreDismiss.current = true;
-          handlersRef.current.onSelect(provider.id);
-          setOpenId(provider.id);
-          window.setTimeout(() => {
-            ignoreDismiss.current = false;
-          }, 0);
-        });
-        marker.on("mouseover", () => handlersRef.current.onHover(provider.id));
-        marker.on("mouseout", () => handlersRef.current.onHover(null));
-        marker.addTo(map);
-        existing.set(provider.id, marker);
-      } else {
-        marker.setLatLng([provider.lat, provider.lng]);
-        marker.setIcon(icon);
-        marker.setZIndexOffset(active ? 80 : 0);
-      }
-    });
-  }, [hoveredId, mapReady, mappable, openId, selectedId]);
-
-  // Fit / fly-to — mirrors previous FitToProviders behavior.
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !mapReady) return;
-
-    const frame = window.requestAnimationFrame(() => {
-      try {
-        map.invalidateSize();
-      } catch {
-        /* ignore */
-      }
-    });
-
-    if (!mappable.length) {
-      return () => window.cancelAnimationFrame(frame);
-    }
+    if (!ctx || !mappable.length) return;
+    const { map, google } = ctx;
 
     const ids = mappable.map((provider) => provider.id).join();
     // A next page appended by infinite scroll extends the id list: keep the current view.
@@ -406,8 +257,6 @@ export function ProviderMap({
       lastIds.current = ids;
       lastFocusKey.current = "";
       try {
-        // Focus the searched area: Pros near the point, or in the searched state; then trim the
-        // outliers. Previous: every Pro's location, padded 50% (far offices zoomed the map out).
         let fitSet = mappable;
         if (focusPoint) {
           const near = mappable.filter((provider) => milesBetween(focusPoint, provider) <= 60);
@@ -418,61 +267,48 @@ export function ProviderMap({
           if (inState.length) fitSet = inState;
         }
         fitSet = trimOutliers(fitSet);
-        const bounds = L.latLngBounds(fitSet.map((provider) => [provider.lat, provider.lng]));
-        if (bounds.isValid()) {
-          const ne = bounds.getNorthEast();
-          const sw = bounds.getSouthWest();
-          const samePoint =
-            Math.abs(ne.lat - sw.lat) < 0.0002 &&
-            Math.abs(ne.lng - sw.lng) < 0.0002;
-          if (samePoint || fitSet.length === 1) {
-            map.setView([fitSet[0].lat, fitSet[0].lng], 11, {
-              animate: lastFit.current > 0,
-            });
-          } else {
-            map.fitBounds(bounds.pad(0.12), {
-              maxZoom: 12,
-              animate: lastFit.current > 0,
-            });
-          }
+        const { bounds, samePoint } = paddedBounds(google, fitSet, 0.12);
+        if (samePoint || fitSet.length === 1) {
+          map.setCenter({ lat: fitSet[0].lat, lng: fitSet[0].lng });
+          map.setZoom(11);
+        } else {
+          fitWithin(google, map, bounds, { maxZoom: 12 });
         }
       } catch {
         /* ignore */
       }
       lastSelected.current = selectedId;
-      return () => window.cancelAnimationFrame(frame);
+      return;
     }
 
     if (selectedId && selectedId !== lastSelected.current) {
       const selected = mappable.find((provider) => provider.id === selectedId);
       if (selected) {
         try {
-          const nextZoom = Math.min(Math.max(map.getZoom(), 11), 13);
-          map.flyTo([selected.lat, selected.lng], nextZoom, {
-            duration: 0.55,
-          });
+          const nextZoom = Math.min(Math.max(map.getZoom() ?? 11, 11), 13);
+          map.panTo({ lat: selected.lat, lng: selected.lng });
+          map.setZoom(nextZoom);
         } catch {
           /* ignore */
         }
       }
     }
     lastSelected.current = selectedId;
-    return () => window.cancelAnimationFrame(frame);
     // focusPoint / focusState are read at fit time (a new search also changes the list → refit).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fitToken, mapReady, mappable, selectedId]);
+  }, [ctx, fitToken, mappable, selectedId]);
 
   // Scroll sync: ease to the cards in view in the list — unless the user just moved the map.
   const focusKey = (focusIds ?? []).join();
   useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !mapReady || !focusKey || focusKey === lastFocusKey.current) return;
+    if (!ctx || !focusKey || focusKey === lastFocusKey.current) return;
     if (Date.now() - userMovedAt.current < USER_MAP_PAUSE_MS) return;
+    const { map, google } = ctx;
     const wanted = new Set(focusKey.split(","));
-    // Only Pros in the searched area: a listed Pro whose office is elsewhere (e.g. Alabama on a
-    // Colorado search) must not fly the map out of the state.
+    // Only Pros in the searched area: a listed Pro whose office is elsewhere must not move the map
+    // out of the state.
     const code = focusState.toUpperCase();
-    const points = mappable.filter(
+    const points: LatLng[] = mappable.filter(
       (provider) =>
         wanted.has(provider.id) &&
         (focusPoint
@@ -482,43 +318,57 @@ export function ProviderMap({
     if (!points.length) return;
     lastFocusKey.current = focusKey;
     try {
-      const bounds = L.latLngBounds(points.map((provider) => [provider.lat, provider.lng]));
-      if (points.length === 1 || !bounds.isValid()) {
-        map.flyTo([points[0].lat, points[0].lng], Math.max(map.getZoom(), 12), { duration: 0.6 });
+      const { bounds, samePoint } = paddedBounds(google, points, 0.25);
+      if (points.length === 1 || samePoint) {
+        map.panTo({ lat: points[0].lat, lng: points[0].lng });
+        map.setZoom(Math.max(map.getZoom() ?? 12, 12));
       } else {
-        map.flyToBounds(bounds.pad(0.25), { maxZoom: 13, duration: 0.6 });
+        fitWithin(google, map, bounds, { maxZoom: 13 });
       }
     } catch {
       /* map tearing down */
     }
-  }, [focusKey, focusPoint, focusState, mapReady, mappable]);
+  }, [ctx, focusKey, focusPoint, focusState, mappable]);
 
   const preview = mappable.find((provider) => provider.id === openId) ?? null;
-  const map = mapRef.current;
 
   return (
-    <div className="rs-map relative h-full min-h-52 w-full">
-      {/* Leaflet owns this node exclusively — keep it free of React children. */}
-      <div ref={hostRef} className="h-full w-full" />
+    <div ref={wrapperRef} className="rs-map relative h-full min-h-52 w-full">
+      <GoogleMap
+        center={center}
+        zoom={11}
+        scrollWheelZoom
+        onReady={setCtx}
+        onMapClick={() => setOpenId(null)}
+      >
+        {mappable.map((provider) => {
+          const active = provider.id === selectedId || provider.id === hoveredId || provider.id === openId;
+          return (
+            <MapMarker
+              key={provider.id}
+              position={{ lat: provider.lat, lng: provider.lng }}
+              html={markerPill(provider, active)}
+              zIndex={active ? 80 : 0}
+              title={provider.companyName}
+              onClick={() => {
+                onSelect(provider.id);
+                setOpenId(provider.id);
+              }}
+              onMouseOver={() => onHover(provider.id)}
+              onMouseOut={() => onHover(null)}
+            />
+          );
+        })}
+      </GoogleMap>
 
-      {!mapReady ? (
-        <div className="pointer-events-none absolute inset-0 z-[400]">
-          <MapPaneSkeleton />
-        </div>
-      ) : null}
-
-      {mapReady && !mappable.length ? (
+      {ctx && !mappable.length ? (
         <div className="pointer-events-none absolute inset-0 z-[500] flex items-center justify-center bg-muted/80 text-sm text-muted-foreground">
           No professionals mapped for this category yet.
         </div>
       ) : null}
 
-      {mapReady && map && preview ? (
-        <MarkerBoundCard
-          map={map}
-          provider={preview}
-          onClose={() => setOpenId(null)}
-        />
+      {ctx && container && preview ? (
+        <MarkerBoundCard ctx={ctx} container={container} provider={preview} onClose={() => setOpenId(null)} />
       ) : null}
     </div>
   );

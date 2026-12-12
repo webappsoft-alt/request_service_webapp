@@ -1,13 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
-import { Marker, Popup, Circle } from "react-leaflet";
-import L from "leaflet";
-import {
-  LeafletMap,
-  FitMapBounds,
-  RecenterMap,
-} from "@/components/shared/leaflet-map";
+import { GoogleMap, MapMarker, RecenterMap } from "@/components/shared/google-map";
 import { getServiceAreaPoints } from "@/lib/data/provider-media";
 import { formatLocation } from "@/lib/format";
 import type { Provider, ServiceAddress } from "@/lib/types";
@@ -26,15 +19,7 @@ export function getCustomerMapPoint(provider: Provider, address: ServiceAddress)
   };
 }
 
-function addressIcon() {
-  return L.divIcon({
-    className: "rs-marker-wrap",
-    html: `<div class="rs-pill is-active">Job site</div>`,
-    iconSize: [86, 28],
-    iconAnchor: [43, 28],
-    popupAnchor: [0, -24],
-  });
-}
+const JOB_SITE_PILL = `<div class="rs-pill is-active" style="white-space:nowrap">Job site</div>`;
 
 export function CustomerLocationMap({
   provider,
@@ -55,20 +40,24 @@ export function CustomerLocationMap({
   const line = `${address.street}${address.unit ? `, ${address.unit}` : ""}, ${formatLocation(address.city, address.state, address.zip)}`;
 
   const MapNode = (
-    <LeafletMap
+    <GoogleMap
       center={[point.lat, point.lng]}
       zoom={16}
       showZoom
       zoomPosition="bottomright"
     >
       <RecenterMap lat={point.lat} lng={point.lng} zoom={16} />
-      <Marker position={[point.lat, point.lng]} icon={addressIcon()}>
-        <Popup>
-          <p className="text-sm font-semibold">{name}</p>
-          <p className="text-xs text-muted-foreground">{line}</p>
-        </Popup>
-      </Marker>
-    </LeafletMap>
+      <MapMarker
+        position={point}
+        html={JOB_SITE_PILL}
+        popup={
+          <>
+            <p className="text-sm font-semibold">{name}</p>
+            <p className="text-xs text-muted-foreground">{line}</p>
+          </>
+        }
+      />
+    </GoogleMap>
   );
 
   if (plain) {

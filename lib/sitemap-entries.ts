@@ -12,6 +12,7 @@ import { listLocationCities, listLocationStates } from "@/lib/data/locations";
 import { proTrades } from "@/lib/data/pro-trades";
 import { getAllProviderProjectParams } from "@/lib/data/provider-projects";
 import { providers } from "@/lib/data/providers";
+import { fetchProSitemapPaths } from "@/lib/data/pro-seo-path";
 import { fetchPublicProfessionalsForSeo } from "@/lib/data/public-professional-seo";
 import { serviceCategories } from "@/lib/data/services";
 import { proPaths } from "@/lib/pro-paths";
@@ -24,7 +25,7 @@ type ChangeFrequency = NonNullable<Entry["changeFrequency"]>;
 const LOCATION_CHUNK_SIZE = 40_000;
 /** Live blog posts are paged from the API, 50 at a time. */
 const MAX_BLOG_PAGES = 40;
-/** Live Pros are paged from the API, 50 at a time. */
+/** Fallback only (backend without /professionals/sitemap): live Pros paged 50 at a time. */
 const MAX_LIVE_PRO_PAGES = 40;
 
 function entry(path: string, priority: number, changeFrequency: ChangeFrequency = "weekly", lastModified = new Date()): Entry {
@@ -103,10 +104,16 @@ async function professionalPaths(): Promise<Entry[]> {
     entries.push(entry(path, priority, changeFrequency));
   };
 
-  for (let page = 1; page <= MAX_LIVE_PRO_PAGES; page += 1) {
-    const { items, hasNextPage } = await fetchPublicProfessionalsForSeo({ page, limit: 50, revalidate: 3600 });
-    for (const pro of items) add(publicPaths.professional(pro.slug, pro.seoPath), 0.7);
-    if (!hasNextPage) break;
+  // One call for every public Pro's canonical URL; an older backend falls back to paging the list.
+  const live = await fetchProSitemapPaths();
+  if (live) {
+    for (const pro of live) add(pro.path, 0.7);
+  } else {
+    for (let page = 1; page <= MAX_LIVE_PRO_PAGES; page += 1) {
+      const { items, hasNextPage } = await fetchPublicProfessionalsForSeo({ page, limit: 50, revalidate: 3600 });
+      for (const pro of items) add(publicPaths.professional(pro.slug, pro.seoPath), 0.7);
+      if (!hasNextPage) break;
+    }
   }
   for (const provider of providers) add(publicPaths.professional(provider.slug), 0.7);
   for (const { slug, project } of getAllProviderProjectParams()) {

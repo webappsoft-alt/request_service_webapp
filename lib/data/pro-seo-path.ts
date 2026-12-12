@@ -44,3 +44,31 @@ export async function tryResolveProPath(path: string): Promise<ResolvedProPath |
     return null;
   }
 }
+
+export type ProSitemapPath = { path: string; updatedAt: string | null };
+
+/**
+ * Every public Pro's canonical URL in one call (GET /public/professionals/sitemap), for the
+ * sitemap. Returns null when the endpoint is unavailable (older backend / outage) so the caller
+ * can fall back.
+ */
+export async function fetchProSitemapPaths(timeoutMs = 20_000): Promise<ProSitemapPath[] | null> {
+  const base = apiBase();
+  if (!base) return null;
+  try {
+    const response = await fetch(`${base}/public/professionals/sitemap`, {
+      headers: { Accept: "application/json" },
+      next: { revalidate: 3600 },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok) return null;
+    const json = (await response.json()) as { data?: { items?: Array<{ path?: unknown; updatedAt?: unknown }> } };
+    const items = json?.data?.items;
+    if (!Array.isArray(items)) return null;
+    return items
+      .filter((item): item is { path: string; updatedAt?: unknown } => typeof item?.path === "string" && item.path.startsWith("/pros/"))
+      .map((item) => ({ path: item.path, updatedAt: typeof item.updatedAt === "string" ? item.updatedAt : null }));
+  } catch {
+    return null;
+  }
+}

@@ -9,13 +9,13 @@ const trustMarkers = [
   { icon: Wallet, label: "Clear project details" },
 ];
 
-/** Landing slideshow: home photos alternate with pros at work: house exterior (existing banner),
- *  painter, living room, electrician, kitchen, plumber. The living room and kitchen are Unsplash photos
- *  (2026-12-11); the 3 contractor photos were added 2026-12-12 (1024–1280px wide, framed on the faces).
- *  Same cross-fade + slow zoom for every slide; timings for 6 slides live in globals.css. */
+/** Landing slideshow: pros at work alternate with home interiors: painter, living room, electrician,
+ *  kitchen, plumber. The house-exterior photo was removed 2026-12-12 (client wants service images, no
+ *  houses). The living room and kitchen are Unsplash photos (2026-12-11); the 3 contractor photos were
+ *  added 2026-12-12 (1024–1280px wide, framed on the faces).
+ *  Same cross-fade + slow zoom for every slide; timings for 5 slides live in globals.css. */
 const HERO_SLIDES = [
-  { src: HERO_BANNER_IMAGE, position: "object-[55%_60%] lg:object-[50%_50%]" },
-  { src: "/images/home/hero-pro-painter.jpg", position: "object-[50%_35%]" },
+  { src: HERO_BANNER_IMAGE, position: "object-[50%_35%]" },
   { src: "/images/home/hero-slide-living.jpg", position: "object-[50%_62%]" },
   { src: "/images/home/hero-pro-electrician.jpg", position: "object-[50%_30%]" },
   { src: "/images/home/hero-slide-kitchen.jpg", position: "object-[50%_58%]" },
@@ -27,11 +27,11 @@ export function HeroSection({ slideshow = false }: { slideshow?: boolean }) {
     <section className="relative isolate">
       {/* Phones: content-sized (min 18rem) so the eyebrow/headline never clip under the header. */}
       {/* Desktop matches the shared hero height (38 / 43rem, all photo heroes; was 40 / 45, 36 / 40, 32 / 35, 26 / 28rem, before that 22 / 24rem) so the full-width photo shows more of the
-          house — roof to porch — without stretching. (A split layout with a navy block was tried; the client
+          scene without stretching. (A split layout with a navy block was tried; the client
           prefers the full-width photo.) */}
       <div className="relative min-h-72 w-full sm:h-[24rem] lg:h-[38rem] xl:h-[43rem]">
         {slideshow ? (
-          // Landing page only: 6 photos cross-fade with a slow zoom (CSS `hero-slide` in globals.css;
+          // Landing page only: 5 photos cross-fade with a slow zoom (CSS `hero-slide` in globals.css;
           // no horizontal slide, and reduced motion shows slide 1 only). sizes=110vw covers the 1.1x zoom
           // so the zoomed frame stays sharp.
           <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
@@ -51,14 +51,14 @@ export function HeroSection({ slideshow = false }: { slideshow?: boolean }) {
           </div>
         ) : (
           <Image
-            // Local daylight photo of a family home (3200×2133; Next serves sized AVIF/WebP).
+            // Same first photo as the slideshow (painter at work; Next serves sized AVIF/WebP).
             src={HERO_BANNER_IMAGE}
             alt=""
             fill
             preload
             sizes="100vw"
             quality={80}
-            className="object-cover object-[55%_60%] lg:object-[50%_50%]"
+            className="object-cover object-[50%_35%]"
           />
         )}
 

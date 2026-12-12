@@ -2,11 +2,12 @@
 export const HERO_HOME_IMAGE = "/images/home/hero-home.jpg";
 export const HERO_PRO_IMAGE = "/images/home/split-provider.jpg";
 /**
- * Customer landing page hero banner only (components/home/hero-section.tsx): a natural daylight
- * photo of a family home, 3200×2133, stored locally (Unsplash photo 1570129477492, Unsplash License).
- * HERO_HOME_IMAGE stays the fallback for categories / provider media / auth screens.
+ * Customer landing page hero, first slide (components/home/hero-section.tsx): a pro at work.
+ * Was the house exterior /images/home/hero-banner.jpg until 2026-12-12 (client: service images only,
+ * no houses; the file stays on disk, unused). HERO_HOME_IMAGE stays the fallback for categories /
+ * provider media / auth screens.
  */
-export const HERO_BANNER_IMAGE = "/images/home/hero-banner.jpg";
+export const HERO_BANNER_IMAGE = "/images/home/hero-pro-painter.jpg";
 
 const DEFAULT_SITE_URL = "https://requestservice.com";
 

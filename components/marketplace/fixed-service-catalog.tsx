@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { readPublicFixedServices } from "@/lib/booking/public-services";
 import { serviceUnitLabel, type PortalFixedService } from "@/lib/data/portal";
 import { formatStartingPrice } from "@/lib/format";
+import { blockUnclaimedListing } from "@/lib/unclaimed-listing";
 import { cn } from "@/lib/utils";
 import type { Provider } from "@/lib/types";
 import { useAppDispatch } from "@/store/hooks";
@@ -161,6 +162,8 @@ export function FixedServiceCatalog({
                     onClick={(event) => {
                       event.preventDefault();
                       event.stopPropagation();
+                      // Unclaimed scraped listing: toast instead of checkout.
+                      if (blockUnclaimedListing(provider)) return;
                       if (publicService) setBookingService(publicService);
                     }}
                   >

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ArrowRight, Building2, Check, MapPin, MapPinned, Navigation, ShieldCheck, Star } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 // Premium badge hidden on the customer side (client request) — ranking still applies.
@@ -16,7 +17,7 @@ import { getProviderPresence } from "@/lib/data/service-directory";
 import { getProviderCardCover } from "@/lib/data/provider-media";
 import { getServiceCategoryById } from "@/lib/data/services";
 import type { ExplorePlace } from "@/lib/data/profile-explore";
-import { formatProviderCardLocation, formatStartingPrice } from "@/lib/format";
+import { formatProviderCardLocation } from "@/lib/format";
 import { usStateName } from "@/lib/data/us-states";
 import { servicesForProviderHref } from "@/lib/search";
 import { cn } from "@/lib/utils";
@@ -268,6 +269,7 @@ export function ProviderCard({
    */
   servesLabel?: string;
 }) {
+  const router = useRouter();
   const categories = provider.categoryIds
     .map((id) => getServiceCategoryById(id))
     .filter((category): category is NonNullable<typeof category> => Boolean(category));
@@ -322,21 +324,43 @@ export function ProviderCard({
     onBeforeNavigate?.();
   }
 
+  /**
+   * A click anywhere on the card opens the profile (was: only the View profile button). Links and
+   * buttons inside keep their own action; a caller's onClick (map selection) still wins; text being
+   * selected or a click inside a portal (badge popover) does not navigate; Ctrl / ⌘ opens a new tab.
+   */
+  function handleCardClick(event: React.MouseEvent<HTMLElement>) {
+    if (onClick) {
+      onClick();
+      return;
+    }
+    const target = event.target as HTMLElement | null;
+    if (!target || !event.currentTarget.contains(target)) return;
+    if (target.closest("a, button, input, select, textarea, [role='button'], [role='link']")) return;
+    if (window.getSelection()?.toString()) return;
+    onBeforeNavigate?.();
+    if (event.ctrlKey || event.metaKey) {
+      window.open(profileHref, "_blank", "noopener");
+      return;
+    }
+    router.push(profileHref);
+  }
+
   if (showListPhoto && coverImage) {
     return (
       <Card
-        onClick={onClick}
+        onClick={handleCardClick}
         onMouseEnter={onMouseEnter}
         onMouseLeave={onMouseLeave}
         className={cn(
-          "h-full flex-col gap-5 border-border-card p-5 transition-[transform,box-shadow] duration-300 ease-out sm:flex-row sm:items-stretch sm:gap-6",
+          "h-full flex-col gap-4 border-border-card p-4 transition-[transform,box-shadow] duration-300 ease-out sm:flex-row sm:items-stretch sm:gap-5",
           "hover:-translate-y-1 hover:elevate",
-          onClick && "cursor-pointer",
+          "cursor-pointer",
           active && "-translate-y-1 elevate-lg",
           className,
         )}
       >
-        <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-muted sm:aspect-auto sm:min-h-[13.5rem] sm:w-72 sm:shrink-0 lg:w-80">
+        <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-muted sm:aspect-auto sm:min-h-[11.5rem] sm:w-64 sm:shrink-0 lg:w-72">
           <Image
             src={coverImage}
             alt={provider.companyName}
@@ -359,8 +383,8 @@ export function ProviderCard({
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col gap-4 sm:flex-row sm:items-stretch sm:gap-6">
-          <div className="flex min-w-0 flex-1 flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
+          <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+            <div className="flex flex-col gap-1">
               <h3 className="flex flex-wrap items-center gap-2 text-xl leading-snug font-semibold tracking-tight">
                 {provider.companyName}
                 {/* Client request: no Premium badge on the customer side (ranking unchanged). */}
@@ -412,27 +436,8 @@ export function ProviderCard({
             ) : null}
           </div>
 
-          <div className="flex shrink-0 flex-row items-end justify-between gap-4 border-t border-border-soft pt-4 sm:w-44 sm:flex-col sm:border-t-0 sm:pt-0">
-            <div className="flex flex-col items-start gap-1 sm:items-end sm:text-right">
-              <span className="text-xs text-muted-foreground">
-                {unclaimed ? "Pricing" : provider.startingPrice ? "Typical start" : "Booking"}
-              </span>
-              {!unclaimed && provider.startingPrice ? (
-                <span className="text-2xl leading-none font-semibold tabular-nums">
-                  {formatStartingPrice(provider.startingPrice)}
-                </span>
-              ) : (
-                <span className="text-lg leading-tight font-semibold">
-                  {unclaimed ? "Quote on request" : "Direct booking"}
-                </span>
-              )}
-              {/* Client request: customers never see that a listing is unclaimed. */}
-              {unclaimed ? null : (
-                <span className="mt-1 inline-flex items-center rounded-md border border-border-soft px-2 py-0.5 text-xs text-muted-foreground">
-                  Registered pro
-                </span>
-              )}
-            </div>
+          {/* Client request: no Pricing / "Quote on request" / "Registered pro" column — only the button. */}
+          <div className="flex shrink-0 items-end justify-end border-t border-border-soft pt-3 sm:border-t-0 sm:pt-0">
             <Button asChild className="h-10 shrink-0 rounded-lg px-4">
               <Link href={profileHref} onClick={handleProfileClick}>
                 View profile
@@ -461,14 +466,14 @@ export function ProviderCard({
     ) : null;
     return (
       <Card
-        onClick={onClick}
+        onClick={handleCardClick}
         onMouseEnter={onMouseEnter}
         onMouseLeave={onMouseLeave}
         className={cn(
           // Soft border (as on the estimate views); previous: border-border-card (darker).
           "h-full gap-2.5 rounded-2xl border-border-soft p-2.5 shadow-none transition-[transform,box-shadow] duration-300 ease-out sm:p-3",
           "hover:-translate-y-1 hover:elevate",
-          onClick && "cursor-pointer",
+          "cursor-pointer",
           active && "-translate-y-1 elevate-lg",
           className,
         )}
@@ -603,7 +608,7 @@ export function ProviderCard({
 
   return (
     <Card
-      onClick={onClick}
+      onClick={handleCardClick}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
       className={cn(
@@ -611,7 +616,7 @@ export function ProviderCard({
         showCover && "gap-0 pt-0",
         "pb-2",
         "hover:-translate-y-1 hover:elevate",
-        onClick && "cursor-pointer",
+        "cursor-pointer",
         active && "-translate-y-1 elevate-lg",
         className,
       )}

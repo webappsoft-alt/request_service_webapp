@@ -57,12 +57,18 @@ export type PublicFixedServiceProvider = {
     licensed: boolean;
     insured: boolean;
   };
+  /** Unclaimed scraped listing (API flags): Book shows the "Not accepting requests yet" toast. */
+  isUnclaimedScrapedPro?: boolean;
+  isScraped?: boolean;
+  isClaimed?: boolean;
 };
 
 export type PublicFixedService = {
   id: string;
   servicesName: string;
   slug: string;
+  /** Clean public URL from the API (/services/handyman/general-handyman-services); null → legacy. */
+  seoPath?: string | null;
   category: PublicFixedServiceCategory | null;
   subcategory: PublicFixedServiceCategory | null;
   price: number;
@@ -243,6 +249,9 @@ function normalizeProvider(raw: unknown): PublicFixedServiceProvider | null {
       licensed: Boolean(profile.licensed),
       insured: Boolean(profile.insured),
     },
+    isUnclaimedScrapedPro: record.isUnclaimedScrapedPro === true,
+    isScraped: record.isScraped === true,
+    isClaimed: record.isClaimed !== false,
   };
 }
 
@@ -262,6 +271,7 @@ export function normalizePublicFixedService(
     servicesName:
       typeof record.servicesName === "string" ? record.servicesName : "",
     slug: typeof record.slug === "string" ? record.slug : "",
+    seoPath: typeof record.seoPath === "string" && record.seoPath.startsWith("/services/") ? record.seoPath : null,
     category: normalizeCategory(record.category),
     subcategory: normalizeCategory(record.subcategory),
     price: toNumber(record.price, 0),
@@ -371,8 +381,12 @@ function extractDetailEntity(response: unknown): PublicFixedService | null {
   return normalizePublicFixedService(response);
 }
 
-/** Customer detail URL: `/services/{categorySlug}/{serviceSlug}`. */
+/**
+ * Customer detail URL: the API's clean `seoPath` (/services/handyman/general-handyman-services,
+ * added 2026-12-12), else the legacy `/services/{categorySlug}/{serviceSlug}` (which 301s, proxy.ts).
+ */
 export function publicFixedServicePath(service: PublicFixedService): string {
+  if (service.seoPath) return service.seoPath;
   const categorySlug =
     service.category?.slug?.trim() ||
     service.category?.name?.trim().toLowerCase().replace(/\s+/g, "-") ||

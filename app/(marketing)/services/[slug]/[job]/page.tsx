@@ -4,6 +4,7 @@ import { PublicFixedServiceDetail } from "@/components/marketplace/public-fixed-
 import { RelatedBrowse } from "@/components/marketplace/related-browse";
 import { JsonLd } from "@/components/seo/json-ld";
 import { getJobRecord } from "@/lib/data/jobs";
+import { resolveFixedServicePath } from "@/lib/data/fixed-service-seo-path";
 import {
   buildPublicFixedServiceDescription,
   fetchPublicFixedServiceForSeo,
@@ -24,6 +25,18 @@ export function generateStaticParams() {
   return [];
 }
 
+/**
+ * Live Fixed Service for this URL. The clean URL's last part is not the API slug, so resolve it
+ * first (layout.tsx has already redirected old URLs); path = the canonical URL for metadata / JSON-LD.
+ */
+async function liveFixedService(slug: string, job: string) {
+  const resolved = await resolveFixedServicePath(`${slug}/${job}`);
+  const serviceSlug = resolved?.slug || job;
+  const live = await fetchPublicFixedServiceForSeo(serviceSlug);
+  const path = resolved?.canonicalPath || live?.seoPath || `/services/${slug}/${job}`;
+  return { live, path, serviceSlug };
+}
+
 export async function generateMetadata({
   params,
   searchParams,
@@ -32,8 +45,7 @@ export async function generateMetadata({
   const query = await searchParams;
   const record = getJobRecord(slug, job);
   if (!record) {
-    const live = await fetchPublicFixedServiceForSeo(job);
-    const path = `/services/${slug}/${job}`;
+    const { live, path } = await liveFixedService(slug, job);
     if (!live) {
       return buildMetadata({
         title: "Service details",
@@ -111,8 +123,7 @@ export default async function JobDetailPage({
   // Live Fixed Service packages use the same URL shape with the service slug.
   if (!record) {
     if (!job?.trim()) notFound();
-    const live = await fetchPublicFixedServiceForSeo(job);
-    const path = `/services/${slug}/${job}`;
+    const { live, path, serviceSlug } = await liveFixedService(slug, job);
     return (
       <>
         {live ? (
@@ -161,7 +172,7 @@ export default async function JobDetailPage({
             ]}
           />
         ) : null}
-        <PublicFixedServiceDetail categorySlug={slug} serviceSlug={job} />
+        <PublicFixedServiceDetail categorySlug={slug} serviceSlug={serviceSlug} />
       </>
     );
   }

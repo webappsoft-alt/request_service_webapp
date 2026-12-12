@@ -6,6 +6,8 @@ export type PublicFixedServiceSeoData = {
   id: string;
   servicesName: string;
   slug: string;
+  /** Clean public URL (/services/handyman/general-handyman-services); null → legacy. */
+  seoPath: string | null;
   price: number;
   unit: string;
   images: string[];
@@ -59,6 +61,7 @@ function parseSeoEntity(raw: unknown): PublicFixedServiceSeoData | null {
     id,
     servicesName: servicesName || "Service",
     slug,
+    seoPath: typeof record.seoPath === "string" && record.seoPath.startsWith("/services/") ? record.seoPath : null,
     price: toNumber(record.price, 0),
     unit: typeof record.unit === "string" ? record.unit : "",
     images: toStringArray(record.images),

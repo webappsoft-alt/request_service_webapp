@@ -82,6 +82,7 @@ async function resolveLiveFixedServicePath(serviceId: string) {
   });
   const root = asRecord(response) ?? {};
   const data = asRecord(root.data) ?? root;
+  if (typeof data.seoPath === "string" && data.seoPath.startsWith("/services/")) return data.seoPath;
   const slug = typeof data.slug === "string" ? data.slug.trim() : "";
   const category = asRecord(data.category);
   const categorySlug =

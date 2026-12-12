@@ -12,6 +12,7 @@ import { listLocationCities, listLocationStates } from "@/lib/data/locations";
 import { proTrades } from "@/lib/data/pro-trades";
 import { getAllProviderProjectParams } from "@/lib/data/provider-projects";
 import { providers } from "@/lib/data/providers";
+import { fetchFixedServiceSitemapPaths } from "@/lib/data/fixed-service-seo-path";
 import { fetchProSitemapPaths } from "@/lib/data/pro-seo-path";
 import { fetchPublicProfessionalsForSeo } from "@/lib/data/public-professional-seo";
 import { serviceCategories } from "@/lib/data/services";
@@ -78,11 +79,22 @@ async function blogPaths(): Promise<Entry[]> {
   return entries;
 }
 
-function servicePaths(): Entry[] {
-  return [
+async function servicePaths(): Promise<Entry[]> {
+  const entries = [
     ...serviceCategories.map((category) => entry(publicPaths.service(category.slug), 0.9)),
     ...getAllJobs().map(({ category, slug }) => entry(publicPaths.subService(category.slug, slug), 0.8)),
   ];
+  // Live Fixed Services at their clean URL (/services/{category}/{service}, 2026-12-12).
+  const seen = new Set(entries.map((item) => item.url));
+  for (const service of (await fetchFixedServiceSitemapPaths()) ?? []) {
+    const updated = service.updatedAt ? new Date(service.updatedAt) : new Date();
+    const item = entry(service.path, 0.7, "weekly", Number.isNaN(updated.getTime()) ? new Date() : updated);
+    if (!seen.has(item.url)) {
+      seen.add(item.url);
+      entries.push(item);
+    }
+  }
+  return entries;
 }
 
 function proLandingPaths(): Entry[] {

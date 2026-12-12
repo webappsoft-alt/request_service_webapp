@@ -37,7 +37,11 @@ import { getOrCreateGuestLeadId, guestLeadEmail } from "@/lib/lead-display";
 import type { JobRecord } from "@/lib/data/jobs";
 import type { Provider, ServiceCategory, ServiceCategorySlug } from "@/lib/types";
 import { getServiceCategoryBySlug } from "@/lib/data/services";
-import { isUnclaimedListing, type UnclaimedListingFields } from "@/lib/unclaimed-listing";
+import {
+  isUnclaimedListing,
+  showUnclaimedListingToast,
+  type UnclaimedListingFields,
+} from "@/lib/unclaimed-listing";
 import {
   findOpenOrderForService,
   formatOrderStatus,
@@ -310,9 +314,11 @@ function listingFromRelatedService(raw: unknown): ServiceJobListing | null {
       reviewCount: normalized.provider?.rating.totalReviews,
       city: normalized.provider?.location.city,
       state: "",
-      href: categorySlug
-        ? `/services/${categorySlug}/${normalized.slug}`
-        : `/services/${normalized.slug}`,
+      href: normalized.seoPath
+        ? normalized.seoPath
+        : categorySlug
+          ? `/services/${categorySlug}/${normalized.slug}`
+          : `/services/${normalized.slug}`,
       online: true,
     };
   }
@@ -354,7 +360,9 @@ function listingFromRelatedService(raw: unknown): ServiceJobListing | null {
     city: typeof provider?.city === "string" ? provider.city : undefined,
     state: "",
     href:
-      categorySlug && slug
+      typeof record.seoPath === "string" && record.seoPath.startsWith("/services/")
+        ? record.seoPath
+        : categorySlug && slug
         ? `/services/${categorySlug}/${slug}`
         : slug
           ? `/services/${slug}`
@@ -509,6 +517,16 @@ function PublicFixedServiceDetailInner({
   useEffect(() => {
     if (!service) return;
     if (searchParams.get("book") !== "1") return;
+
+    // Unclaimed scraped listing: no booking — same toast as the Pro profile, drop ?book=1.
+    if (isUnclaimedListing(service.provider)) {
+      showUnclaimedListingToast();
+      const next = new URLSearchParams(searchParams.toString());
+      next.delete("book");
+      const query = next.toString();
+      router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+      return;
+    }
 
     // Wait for orders list when logged in so we don't open checkout over an existing booking.
     if (isAuthenticated && !customerOrdersLoaded) {
@@ -768,6 +786,11 @@ function PublicFixedServiceDetailInner({
                 }
               : {
                   onRequestJob: () => {
+                    // Unclaimed scraped listing (logged in or not): toast instead of checkout.
+                    if (isUnclaimedListing(service.provider)) {
+                      showUnclaimedListingToast();
+                      return;
+                    }
                     setRestoreDraft(null);
                     setOrderOpen(true);
                   },
@@ -784,7 +807,7 @@ function PublicFixedServiceDetailInner({
           zip={zip || undefined}
           loc={loc || undefined}
         />
-        {!openOrder ? (
+        {!openOrder && !isUnclaimedListing(service.provider) ? (
           <FixedServiceOrderDialog
             open={orderOpen}
             onOpenChange={(next) => {

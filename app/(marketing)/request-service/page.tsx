@@ -50,7 +50,8 @@ export default async function RequestServicePage({ searchParams }: PageParams) {
       if (typeof params.date === "string" && params.date) next.set("date", params.date);
       if (typeof params.time === "string" && params.time) next.set("time", params.time);
       const query = next.toString();
-      redirect(`/services/${liveService.categorySlug}/${liveService.slug}${query ? `?${query}` : ""}`);
+      const servicePath = liveService.seoPath || `/services/${liveService.categorySlug}/${liveService.slug}`;
+      redirect(`${servicePath}${query ? `?${query}` : ""}`);
     }
   }
   const fixedCategory = fixedService

@@ -105,7 +105,7 @@ async function professionalPaths(): Promise<Entry[]> {
 
   for (let page = 1; page <= MAX_LIVE_PRO_PAGES; page += 1) {
     const { items, hasNextPage } = await fetchPublicProfessionalsForSeo({ page, limit: 50, revalidate: 3600 });
-    for (const pro of items) add(publicPaths.professional(pro.slug), 0.7);
+    for (const pro of items) add(publicPaths.professional(pro.slug, pro.seoPath), 0.7);
     if (!hasNextPage) break;
   }
   for (const provider of providers) add(publicPaths.professional(provider.slug), 0.7);

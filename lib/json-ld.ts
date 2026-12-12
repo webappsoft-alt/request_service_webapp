@@ -118,7 +118,7 @@ export function providerJsonLd(provider: Provider, categories: ServiceCategory[]
     description: provider.description,
     telephone: provider.phone,
     email: displayEmail(provider.email) || undefined,
-    url: absoluteUrl(publicPaths.professional(provider.slug)),
+    url: absoluteUrl(publicPaths.professional(provider.slug, provider.seoPath)),
     address: {
       "@type": "PostalAddress",
       streetAddress: provider.street,
@@ -257,7 +257,7 @@ export function liveProfessionalJsonLd(pro: PublicProfessionalSeoData) {
     "@type": "LocalBusiness",
     name: pro.companyName,
     description: pro.description || undefined,
-    url: absoluteUrl(publicPaths.professional(pro.slug)),
+    url: absoluteUrl(publicPaths.professional(pro.slug, pro.seoPath)),
     address:
       pro.city || pro.state
         ? {

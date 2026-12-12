@@ -1059,7 +1059,7 @@ function RequestServiceFormInner({
         </p>
         <div className="flex flex-wrap gap-2">
           <Button asChild>
-            <Link href={publicPaths.professional(provider.slug)}>
+            <Link href={publicPaths.professional(provider.slug, provider.seoPath)}>
               Back to {provider.companyName}
             </Link>
           </Button>
@@ -1101,7 +1101,7 @@ function RequestServiceFormInner({
         </p>
         <div className="flex flex-wrap gap-2">
           <Button asChild>
-            <Link href={publicPaths.professional(provider.slug)}>
+            <Link href={publicPaths.professional(provider.slug, provider.seoPath)}>
               Back to {provider.companyName}
             </Link>
           </Button>
@@ -1126,7 +1126,7 @@ function RequestServiceFormInner({
         </p>
         <div className="flex flex-wrap gap-2">
           <Button asChild>
-            <Link href={publicPaths.professional(provider.slug)}>
+            <Link href={publicPaths.professional(provider.slug, provider.seoPath)}>
               Chat with {provider.companyName}
             </Link>
           </Button>

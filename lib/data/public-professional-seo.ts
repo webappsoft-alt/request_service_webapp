@@ -4,6 +4,8 @@ import { publicApi } from "@/components/api/ApiRoutesFile";
 export type PublicProfessionalSeoData = {
   id: string;
   slug: string;
+  /** Clean public URL from the API (/pros/state/city/category/company); null → /pros/{slug}. */
+  seoPath?: string | null;
   companyName: string;
   description: string;
   city: string;
@@ -47,6 +49,7 @@ function parseSeoEntity(raw: unknown): PublicProfessionalSeoData | null {
   return {
     id,
     slug,
+    seoPath: typeof record.seoPath === "string" && record.seoPath ? record.seoPath : null,
     companyName: companyName || "Professional",
     description: typeof record.description === "string" ? record.description : "",
     city: typeof location.city === "string" ? location.city : "",

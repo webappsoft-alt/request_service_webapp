@@ -103,7 +103,7 @@ export function ProjectDetail({
               <li className="text-muted-foreground/70">/</li>
               <li>
                 <Link
-                  href={publicPaths.professional(provider.slug)}
+                  href={publicPaths.professional(provider.slug, provider.seoPath)}
                   className="text-muted-foreground hover:text-primary"
                 >
                   {provider.companyName}
@@ -144,7 +144,7 @@ export function ProjectDetail({
               ) : null}
 
               <Button variant="outline" asChild className="w-fit">
-                <Link href={publicPaths.professional(provider.slug)}>
+                <Link href={publicPaths.professional(provider.slug, provider.seoPath)}>
                   <ArrowLeft data-icon="inline-start" />
                   Back to {provider.companyName}
                 </Link>
@@ -158,7 +158,7 @@ export function ProjectDetail({
                 </CardHeader>
                 <CardContent className="flex flex-col gap-4 pt-4">
                   <Link
-                    href={publicPaths.professional(provider.slug)}
+                    href={publicPaths.professional(provider.slug, provider.seoPath)}
                     className="flex items-center gap-3 rounded-lg transition-colors hover:bg-muted/60"
                   >
                     <ProviderLogo provider={provider} size="md" />
@@ -196,7 +196,7 @@ export function ProjectDetail({
                       </Link>
                     </Button>
                     <Button variant="outline" size="xl" asChild className="w-full">
-                      <Link href={publicPaths.professional(provider.slug)}>
+                      <Link href={publicPaths.professional(provider.slug, provider.seoPath)}>
                         View full profile
                       </Link>
                     </Button>

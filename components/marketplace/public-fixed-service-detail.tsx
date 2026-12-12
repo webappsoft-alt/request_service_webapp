@@ -168,6 +168,7 @@ function providerFromService(service: PublicFixedService): Provider | null {
   return {
     id: p.id,
     slug: p.slug || p.id,
+    seoPath: p.seoPath ?? null,
     companyName: p.companyName,
     logoInitials: initials || "PR",
     coverImage: service.images[0],

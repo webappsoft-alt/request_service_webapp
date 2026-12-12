@@ -10,16 +10,14 @@ import { formatStartingPrice } from "@/lib/format";
 import { breadcrumbJsonLd, liveProfessionalJsonLd, providerJsonLd } from "@/lib/json-ld";
 import { publicPaths } from "@/lib/public-paths";
 import { buildMetadata } from "@/lib/seo";
-import type { PageParams } from "@/lib/page-props";
 
-export const dynamic = "force-dynamic";
+/**
+ * Pro profile (rendered by ./page.tsx for /pros/{state}/{city}/{category}/{company} and the legacy
+ * /pros/{slug}). `slug` = the Pro's API slug; `seoPath` = its clean canonical URL (null → /pros/{slug}).
+ */
+type ProfileTarget = { slug: string; seoPath: string | null };
 
-export function generateStaticParams() {
-  return [];
-}
-
-export async function generateMetadata({ params }: PageParams<{ slug: string }>) {
-  const { slug } = await params;
+export async function profileMetadata({ slug, seoPath }: ProfileTarget) {
   const liveProfessional = await fetchPublicProfessionalForSeo(slug);
   const seededProvider = getProviderBySlug(slug);
   const provider = seededProvider;
@@ -28,7 +26,7 @@ export async function generateMetadata({ params }: PageParams<{ slug: string }>)
     return buildMetadata({
       title: "Professional profile",
       description: "View this professional’s profile and request a quote.",
-      path: publicPaths.professional(slug),
+      path: publicPaths.professional(slug, seoPath),
     });
   }
 
@@ -47,7 +45,7 @@ export async function generateMetadata({ params }: PageParams<{ slug: string }>)
         liveProfessional.description ||
         provider?.description ||
         "View this professional’s profile and request a quote.",
-      path: publicPaths.professional(liveProfessional.slug || slug),
+      path: publicPaths.professional(liveProfessional.slug || slug, liveProfessional.seoPath || seoPath),
       keywords: [
         liveProfessional.companyName,
         city ? `${city} home services` : "",
@@ -61,7 +59,7 @@ export async function generateMetadata({ params }: PageParams<{ slug: string }>)
     return buildMetadata({
       title: "Professional profile",
       description: "View this professional’s profile and request a quote.",
-      path: publicPaths.professional(slug),
+      path: publicPaths.professional(slug, seoPath),
     });
   }
 
@@ -94,11 +92,11 @@ function firstQuery(value: string | string[] | undefined) {
   return typeof value === "string" ? value : value?.[0];
 }
 
-export default async function ProviderProfilePage({
-  params,
+export async function ProfileView({
+  seoPath,
+  slug,
   searchParams,
-}: PageParams<{ slug: string }>) {
-  const { slug } = await params;
+}: ProfileTarget & { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const query = await searchParams;
   const place = {
     zip: firstQuery(query.zip),
@@ -134,7 +132,7 @@ export default async function ProviderProfilePage({
                     { name: liveCity.city, path: publicPaths.locationCity(liveCity.state.slug, liveCity.slug) },
                   ]
                 : [{ name: "Find a Professional", path: "/find-a-professional" }]),
-              { name: liveProfessional.companyName, path: publicPaths.professional(liveProfessional.slug || slug) },
+              { name: liveProfessional.companyName, path: publicPaths.professional(liveProfessional.slug || slug, liveProfessional.seoPath || seoPath) },
             ]),
           ]}
         />

@@ -98,14 +98,15 @@ function coverageSummary(provider: Provider): string {
   return zips ? `Covers ${zips} ZIP code${zips === 1 ? "" : "s"}` : "";
 }
 
-function professionalHref(slug: string, place?: ExplorePlace) {
+function professionalHref(slug: string, place?: ExplorePlace, seoPath?: string | null) {
   const params = new URLSearchParams();
   if (place?.zip && /^\d{5}$/.test(place.zip)) params.set("zip", place.zip);
   if (place?.city) params.set("city", place.city);
   if (place?.state) params.set("state", place.state);
   if (place?.location && !place.city && !place.zip) params.set("location", place.location);
   const query = params.toString();
-  return query ? `${publicPaths.professional(slug)}?${query}` : publicPaths.professional(slug);
+  const path = publicPaths.professional(slug, seoPath);
+  return query ? `${path}?${query}` : path;
 }
 
 function ProviderCardLocation({
@@ -305,7 +306,7 @@ export function ProviderCard({
           title: "Business rating",
         }
       : null;
-  const profileHref = professionalHref(provider.slug, place);
+  const profileHref = professionalHref(provider.slug, place, provider.seoPath);
   const unclaimed = isUnclaimedListing(provider);
   const baseLabel = [provider.city, provider.state].map((part) => part?.trim()).filter(Boolean).join(", ");
   const footerLabel = baseLabel ? `Based in ${capitalizeWords(baseLabel)}` : "";

@@ -218,6 +218,7 @@ function providerFromRelatedProfessional(raw: unknown): Provider | null {
   return {
     id,
     slug: (typeof record.slug === "string" && record.slug.trim()) || id,
+    seoPath: typeof record.seoPath === "string" && record.seoPath ? record.seoPath : null,
     companyName,
     logoInitials: logoInitials(companyName),
     logoUrl:
@@ -371,6 +372,7 @@ function stashRelatedProfessional(related: Provider): PublicProfessional {
     fullName: "",
     companyName: related.companyName,
     slug: related.slug,
+    seoPath: related.seoPath ?? null,
     avatarUrl: related.logoUrl || "",
     isPremium: Boolean(related.isPremium),
     premiumExpiresAt: related.premiumExpiresAt ?? null,

@@ -613,6 +613,8 @@ export interface Review {
 export interface Provider {
   id: string;
   slug: string;
+  /** Clean public URL from the API (/pros/state/city/category/company); null → /pros/{slug}. */
+  seoPath?: string | null;
   companyName: string;
   logoInitials: string;
   logoUrl?: string;

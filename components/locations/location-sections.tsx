@@ -130,7 +130,7 @@ export function LiveProsList({ title, pros }: { title: string; pros: PublicProfe
           {pros.map((pro) => (
             <li key={pro.slug}>
               <Link
-                href={publicPaths.professional(pro.slug)}
+                href={publicPaths.professional(pro.slug, pro.seoPath)}
                 className="flex h-full flex-col gap-1 rounded-xl border border-input bg-card px-4 py-3 transition-colors hover:border-primary/40 hover:bg-muted"
               >
                 <span className="truncate text-sm font-semibold">{pro.companyName}</span>

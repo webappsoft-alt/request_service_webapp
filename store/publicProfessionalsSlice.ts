@@ -75,6 +75,8 @@ export type PublicProfessional = {
   fullName: string;
   companyName: string;
   slug: string;
+  /** Clean public URL from the API (/pros/state/city/category/company); null → /pros/{slug}. */
+  seoPath?: string | null;
   avatarUrl: string;
   verificationBadge: {
     isVerified: boolean;
@@ -571,6 +573,7 @@ export function normalizePublicProfessional(
     companyName:
       typeof record.companyName === "string" ? record.companyName : "",
     slug: typeof record.slug === "string" ? record.slug : "",
+    seoPath: typeof record.seoPath === "string" && record.seoPath ? record.seoPath : null,
     avatarUrl:
       (typeof record.avatarUrl === "string" && record.avatarUrl) ||
       (typeof record.avatar === "string" && record.avatar) ||
@@ -1012,6 +1015,7 @@ export function publicProfessionalToProvider(
   return {
     id: professional.id,
     slug: professional.slug || professional.id,
+    seoPath: professional.seoPath ?? null,
     companyName: professional.companyName || professional.fullName || "Professional",
     logoInitials: logoInitials(
       professional.companyName || professional.fullName || "P",

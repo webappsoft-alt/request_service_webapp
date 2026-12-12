@@ -6,8 +6,10 @@ export type BotStep = "identifying" | "provider_selection" | "quote_or_booking";
 
 export type BotProviderCard = {
   id: string;
-  /** Public profile slug (/pros/[slug]). */
+  /** Public profile slug (legacy /pros/{slug}, 301s to the clean URL). */
   slug: string | null;
+  /** Clean profile URL when the API sends one (/pros/state/city/category/company). */
+  seoPath?: string | null;
   name: string;
   avatarUrl: string | null;
   rating: number;
@@ -27,6 +29,8 @@ export type BotProviderCard = {
 export type BotServiceCard = {
   id: string;
   slug: string | null;
+  /** Clean profile URL when the API sends one (/pros/state/city/category/company). */
+  seoPath?: string | null;
   title: string;
   description: string;
   price: number | null;

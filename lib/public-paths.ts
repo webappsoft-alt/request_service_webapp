@@ -28,9 +28,14 @@ export const publicPaths = {
   locationSubService: (state: string, city: string, category: string, subcategory: string) =>
     `/locations/${state.toLowerCase()}/${slugifyPlace(city)}/${category}/${subcategory}`,
 
-  professional: (slug: string) => `/pros/${slug}`,
+  /**
+   * Public Pro profile. `seoPath` is the API's clean URL (/pros/colorado/denver/plumbing/joes-plumbing,
+   * added 2026-12-12); without one it falls back to /pros/{slug}, which 301s to the clean URL (proxy.ts).
+   */
+  professional: (slug: string, seoPath?: string | null) => seoPath || `/pros/${slug}`,
   /** Claim your business: open listings + one business by SEO slug. */
   claimBusinesses: "/claim-business",
   claimBusiness: (slug: string) => `/claim-business/${slug}`,
-  professionalProject: (slug: string, project: string) => `/pros/${slug}/projects/${project}`,
+  professionalProject: (slug: string, project: string, seoPath?: string | null) =>
+    `${seoPath || `/pros/${slug}`}/projects/${project}`,
 } as const;

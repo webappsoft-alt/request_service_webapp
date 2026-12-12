@@ -1127,17 +1127,18 @@
    until their turn (fill-mode both holds the 0% frame). Opacity eases; the zoom is linear so it
    never stalls. The zoom only grows while a slide is on screen and resets while it's invisible.
    Reduced motion: no animation, slide 1 only. */
+/* 6 slides × 8s = 48s cycle: 1.6s fade in, hold, 1.6s fade out (same feel as the old 3-slide 24s cycle). */
 @keyframes hero-slide-fade {
   0% {
     opacity: 0;
   }
-  6.667% {
+  3.333% {
     opacity: 1;
   }
-  33.333% {
+  16.667% {
     opacity: 1;
   }
-  40% {
+  20% {
     opacity: 0;
   }
   100% {
@@ -1149,7 +1150,7 @@
   0% {
     transform: scale(1.02);
   }
-  40% {
+  20% {
     transform: scale(1.1);
   }
   100% {
@@ -1164,8 +1165,8 @@
   will-change: transform, opacity;
   backface-visibility: hidden;
   animation:
-    hero-slide-fade 24s ease-in-out infinite both,
-    hero-slide-zoom 24s linear infinite both;
+    hero-slide-fade 48s ease-in-out infinite both,
+    hero-slide-zoom 48s linear infinite both;
 
   &:nth-child(1) {
     opacity: 1;
@@ -1176,6 +1177,15 @@
   }
   &:nth-child(3) {
     animation-delay: 14.4s, 14.4s;
+  }
+  &:nth-child(4) {
+    animation-delay: 22.4s, 22.4s;
+  }
+  &:nth-child(5) {
+    animation-delay: 30.4s, 30.4s;
+  }
+  &:nth-child(6) {
+    animation-delay: 38.4s, 38.4s;
   }
 
   @media (prefers-reduced-motion: reduce) {

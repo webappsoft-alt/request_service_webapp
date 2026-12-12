@@ -33,6 +33,8 @@ export type PublicFixedServiceProvider = {
   id: string;
   companyName: string;
   slug: string;
+  /** Clean public URL from the API (/pros/state/city/category/company); null → /pros/{slug}. */
+  seoPath?: string | null;
   description?: string;
   /** Professional profile photo from API (`avatarUrl`). */
   avatarUrl?: string;
@@ -210,6 +212,7 @@ function normalizeProvider(raw: unknown): PublicFixedServiceProvider | null {
     companyName:
       typeof record.companyName === "string" ? record.companyName : "",
     slug: typeof record.slug === "string" ? record.slug : "",
+    seoPath: typeof record.seoPath === "string" && record.seoPath ? record.seoPath : null,
     description:
       typeof record.description === "string" ? record.description : undefined,
     avatarUrl:

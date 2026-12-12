@@ -9,13 +9,17 @@ const trustMarkers = [
   { icon: Wallet, label: "Clear project details" },
 ];
 
-/** Landing slideshow: house exterior (existing banner), living room, kitchen. All ≥2560px wide (local files;
- *  the living room and kitchen are Unsplash photos, added 2026-12-11). Framing keeps the left side calm
- *  for the copy. */
+/** Landing slideshow: home photos alternate with pros at work: house exterior (existing banner),
+ *  painter, living room, electrician, kitchen, plumber. The living room and kitchen are Unsplash photos
+ *  (2026-12-11); the 3 contractor photos were added 2026-12-12 (1024–1280px wide, framed on the faces).
+ *  Same cross-fade + slow zoom for every slide; timings for 6 slides live in globals.css. */
 const HERO_SLIDES = [
   { src: HERO_BANNER_IMAGE, position: "object-[55%_60%] lg:object-[50%_50%]" },
+  { src: "/images/home/hero-pro-painter.jpg", position: "object-[50%_35%]" },
   { src: "/images/home/hero-slide-living.jpg", position: "object-[50%_62%]" },
+  { src: "/images/home/hero-pro-electrician.jpg", position: "object-[50%_30%]" },
   { src: "/images/home/hero-slide-kitchen.jpg", position: "object-[50%_58%]" },
+  { src: "/images/home/hero-pro-plumber.jpg", position: "object-[50%_30%]" },
 ] as const;
 
 export function HeroSection({ slideshow = false }: { slideshow?: boolean }) {
@@ -27,7 +31,7 @@ export function HeroSection({ slideshow = false }: { slideshow?: boolean }) {
           prefers the full-width photo.) */}
       <div className="relative min-h-72 w-full sm:h-[24rem] lg:h-[38rem] xl:h-[43rem]">
         {slideshow ? (
-          // Landing page only: 3 photos cross-fade with a slow zoom (CSS `hero-slide` in globals.css;
+          // Landing page only: 6 photos cross-fade with a slow zoom (CSS `hero-slide` in globals.css;
           // no horizontal slide, and reduced motion shows slide 1 only). sizes=110vw covers the 1.1x zoom
           // so the zoomed frame stays sharp.
           <div className="absolute inset-0 overflow-hidden" aria-hidden="true">

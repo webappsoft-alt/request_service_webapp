@@ -73,7 +73,7 @@ export function ProviderProjectCard({
 
   return (
     <Link
-      href={publicPaths.professionalProject(provider.slug, project.slug)}
+      href={publicPaths.professionalProject(provider.slug, project.slug, provider.seoPath)}
       onClick={() => onBeforeNavigate?.()}
       className="group flex flex-col overflow-hidden rounded-xl border border-input bg-card focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
@@ -162,7 +162,7 @@ export function ProviderProjects({
     (slide: PortfolioSlide) => {
       onBeforeNavigate?.();
       router.push(
-        `${publicPaths.professionalProject(provider.slug, slide.projectSlug)}?photo=${slide.imageIndexInProject}`,
+        `${publicPaths.professionalProject(provider.slug, slide.projectSlug, provider.seoPath)}?photo=${slide.imageIndexInProject}`,
       );
     },
     [onBeforeNavigate, provider.slug, router],

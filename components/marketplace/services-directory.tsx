@@ -127,6 +127,7 @@ function fixedServiceFromActive(
       id: professional.id,
       companyName: professional.companyName,
       slug: professional.slug,
+      seoPath: professional.seoPath ?? null,
       avatarUrl: professional.avatarUrl,
       rating: {
         average: professional.performanceMetrics.rating.average,
@@ -330,6 +331,7 @@ function providerFromService(
   return {
     id: p.id,
     slug: p.slug || p.id,
+    seoPath: p.seoPath ?? null,
     companyName: p.companyName,
     logoInitials: initials || "PR",
     logoUrl: avatarUrl || undefined,

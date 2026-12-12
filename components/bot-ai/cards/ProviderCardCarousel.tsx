@@ -84,7 +84,7 @@ export function ProviderCardCarousel({
               <div className="mt-auto grid grid-cols-2 gap-1.5 @2xl:gap-2 @2xl:pt-1">
                 {provider.slug ? (
                   <Link
-                    href={publicPaths.professional(provider.slug)}
+                    href={publicPaths.professional(provider.slug, provider.seoPath)}
                     target="_blank"
                     rel="noopener"
                     draggable={false}

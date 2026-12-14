@@ -89,6 +89,7 @@ const CABINET_RULES = `Cabinet spec rules (inches, colours as #rrggbb):
 - hardware: bar_pull, knob, cup_pull (bin pulls), edge_pull (finger pull on the top edge), none. pullLength 3-12.
 - base: toe_kick (recessed plinth, baseHeight 4), legs (furniture feet, baseHeight 4-8), none. Wall cabinets: none.
 - countertop (base/island only) with countertopColor/material (stone, wood, solid) and thickness; seatingOverhang = island top overhang at the back for stools (0-15). crown: moulding on top of wall/tall cabinets.
+- sinkBasins: 0 for none, 1 single-bowl, 2 double-bowl. A requested sink cabinet/base gets one bowl by default; use the visible bowl count when correcting against an image. sinkMaterial: stainless_steel, white_ceramic or black_composite. faucet: include a faucet when requested or visibly shown; default true when the request asks for a sink cabinet.
 - finishMaterial painted or stained_wood; interiorColor = colour inside open/glass bays.
 - Fields that do not apply still need valid values.`;
 

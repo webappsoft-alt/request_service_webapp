@@ -31,6 +31,7 @@ export const CABINET_MATERIALS = ["painted", "stained_wood"] as const;
 export const CABINET_OVERLAYS = ["full", "inset"] as const;
 export const COUNTERTOP_MATERIALS = ["stone", "wood", "solid"] as const;
 export const CABINET_GLASS = ["clear", "frosted", "reeded"] as const;
+export const CABINET_SINK_MATERIALS = ["stainless_steel", "white_ceramic", "black_composite"] as const;
 
 export interface CabinetZone {
   kind: (typeof CABINET_ZONE_KINDS)[number];
@@ -71,6 +72,9 @@ export interface CabinetSpec {
   countertopColor: string;
   countertopMaterial: (typeof COUNTERTOP_MATERIALS)[number];
   countertopThickness: number;
+  sinkBasins: 0 | 1 | 2;
+  sinkMaterial: (typeof CABINET_SINK_MATERIALS)[number];
+  faucet: boolean;
   /** Island: countertop overhang at the back for seating, inches. */
   seatingOverhang: number;
   crown: boolean;
@@ -125,12 +129,21 @@ export function sanitizeCabinetSpec(input: unknown, fallbackName?: string): Cabi
   if (!zones.length) zones = defaultZones(category);
   const floorStanding = category !== "wall";
   const base = floorStanding ? pick(r.base, CABINET_BASES, "toe_kick") : "none";
+  const width = num(r.width, sz.w[0], sz.w[1], sz.w[2]);
+  const countertop = category === "base" || category === "island" ? bool(r.countertop, true) : false;
+  const requestedSinkBasins = int(r.sinkBasins, 0, 0, 2);
+  const sinkBasins: CabinetSpec["sinkBasins"] =
+    countertop && requestedSinkBasins > 0 && width >= 18
+      ? requestedSinkBasins > 1 && width >= 30
+        ? 2
+        : 1
+      : 0;
   return {
     version: 1,
     name: str(r.name, fallbackName || "Custom Cabinet", 60),
     description: str(r.description, "", 400),
     category,
-    width: num(r.width, sz.w[0], sz.w[1], sz.w[2]),
+    width,
     height: num(r.height, sz.h[0], sz.h[1], sz.h[2]),
     depth: num(r.depth, sz.d[0], sz.d[1], sz.d[2]),
     zones,
@@ -147,10 +160,13 @@ export function sanitizeCabinetSpec(input: unknown, fallbackName?: string): Cabi
     pullLength: num(r.pullLength, 1, 6, 18),
     base,
     baseHeight: base === "none" ? 0 : num(r.baseHeight, base === "legs" ? 3 : 2.5, base === "legs" ? 6 : 4, base === "legs" ? 12 : 6),
-    countertop: category === "base" || category === "island" ? bool(r.countertop, true) : false,
+    countertop,
     countertopColor: hex(r.countertopColor, "#eeeeea"),
     countertopMaterial: pick(r.countertopMaterial, COUNTERTOP_MATERIALS, "stone"),
     countertopThickness: num(r.countertopThickness, 0.75, 1.25, 3),
+    sinkBasins,
+    sinkMaterial: pick(r.sinkMaterial, CABINET_SINK_MATERIALS, "stainless_steel"),
+    faucet: sinkBasins > 0 && bool(r.faucet, true),
     seatingOverhang: category === "island" ? num(r.seatingOverhang, 0, 0, 16) : 0,
     crown: category === "wall" || category === "tall" ? bool(r.crown, false) : false,
   };
@@ -190,6 +206,9 @@ export function cabinetSpecJsonSchema(): Record<string, unknown> {
     countertopColor: S,
     countertopMaterial: E(COUNTERTOP_MATERIALS),
     countertopThickness: N,
+    sinkBasins: I,
+    sinkMaterial: E(CABINET_SINK_MATERIALS),
+    faucet: B,
     seatingOverhang: N,
     crown: B,
   });
@@ -230,6 +249,9 @@ export function describeCabinetForImage(s: CabinetSpec): string {
     s.countertop
       ? `${q(s.countertopThickness)} ${s.countertopMaterial} countertop in ${H(s.countertopColor)}${s.seatingOverhang > 0 ? ` overhanging ${q(s.seatingOverhang)} at the back for seating` : ""}`
       : "no countertop",
+    s.sinkBasins > 0
+      ? `integrated ${s.sinkBasins === 1 ? "single-basin" : "double-basin"} ${s.sinkMaterial.replace(/_/g, " ")} sink${s.faucet ? ` with a faucet in ${H(s.hardwareColor)}` : ""}`
+      : "no sink or faucet",
     s.crown ? "crown moulding on top" : "",
   ].filter(Boolean);
   return `${s.name}: ${parts.join("; ")}.${s.description ? ` ${s.description}` : ""}`;

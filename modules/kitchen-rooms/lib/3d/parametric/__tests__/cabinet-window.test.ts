@@ -85,6 +85,12 @@ describe("cabinet spec", () => {
     expect(s.baseHeight).toBe(0);
   });
 
+  it("only keeps sinks on countertop base cabinets wide enough to fit them", () => {
+    expect(sanitizeCabinetSpec({ category: "wall", sinkBasins: 1 }).sinkBasins).toBe(0);
+    expect(sanitizeCabinetSpec({ category: "base", width: 17, sinkBasins: 1 }).sinkBasins).toBe(0);
+    expect(sanitizeCabinetSpec({ category: "base", width: 30, sinkBasins: 2 }).sinkBasins).toBe(2);
+  });
+
   it("schema lists every field the sanitizer produces", () => {
     const schema = cabinetSpecJsonSchema() as { properties: Record<string, unknown>; required: string[] };
     const keys = Object.keys(DRAWER_BASE).filter((k) => k !== "version").sort();
@@ -115,6 +121,8 @@ describe("buildSpecCabinet", () => {
     expect(stats.drawers).toBe(2);
     expect(stats.doors).toBe(2);
     expect(stats.pulls).toBe(4);
+    expect(stats.sinkBasins).toBe(0);
+    expect(stats.faucets).toBe(0);
     const box = worldBox(group);
     expect(box.min.x).toBeCloseTo(-18, 1);
     expect(box.max.x).toBeCloseTo(18, 1);
@@ -124,6 +132,21 @@ describe("buildSpecCabinet", () => {
     // Pulls stand proud of the front face.
     expect(box.max.z).toBeGreaterThan(12.5);
     expect(meshCount(group)).toBeLessThan(10);
+  });
+
+  it("builds sink bowls and a faucet instead of a solid countertop", () => {
+    const { group, stats } = buildSpecCabinet(
+      sanitizeCabinetSpec({
+        ...DRAWER_BASE,
+        sinkBasins: 2,
+        sinkMaterial: "stainless_steel",
+        faucet: true,
+      }),
+    );
+    expect(stats.sinkBasins).toBe(2);
+    expect(stats.faucets).toBe(1);
+    expect(meshCount(group)).toBeGreaterThan(meshCount(buildSpecCabinet(DRAWER_BASE).group));
+    expect(worldBox(group).max.y).toBeGreaterThan(DRAWER_BASE.height / 2 + DRAWER_BASE.countertopThickness + 4);
   });
 
   it("builds glass uppers with shelves and crown", () => {

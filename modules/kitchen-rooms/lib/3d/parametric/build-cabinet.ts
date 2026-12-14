@@ -22,6 +22,8 @@ export interface SpecCabinetStats {
   openBays: number;
   shelves: number;
   pulls: number;
+  sinkBasins: number;
+  faucets: number;
 }
 
 interface Mats {
@@ -31,6 +33,8 @@ interface Mats {
   glass: THREE.Material;
   metal: THREE.Material;
   top: THREE.Material;
+  sink: THREE.Material;
+  sinkDrain: THREE.Material;
 }
 
 const PANEL = 0.75; // carcass panel thickness
@@ -70,6 +74,17 @@ function makeMats(s: CabinetSpec): Mats {
     }),
     metal: makeSpecMaterial("metal", s.hardwareColor, "satin"),
     top,
+    sink: new THREE.MeshStandardMaterial({
+      color:
+        s.sinkMaterial === "white_ceramic"
+          ? 0xf3f4f2
+          : s.sinkMaterial === "black_composite"
+            ? 0x25282b
+            : 0xb9c2c8,
+      roughness: s.sinkMaterial === "stainless_steel" ? 0.24 : 0.18,
+      metalness: s.sinkMaterial === "stainless_steel" ? 0.7 : 0.02,
+    }),
+    sinkDrain: new THREE.MeshStandardMaterial({ color: 0x59636a, roughness: 0.38, metalness: 0.35 }),
   };
 }
 
@@ -241,13 +256,116 @@ function pull(b: Batch, m: Mats, s: CabinetSpec, f: Front, isDrawer: boolean): b
   return false;
 }
 
+function addSink(
+  b: Batch,
+  m: Mats,
+  s: CabinetSpec,
+  openingWidth: number,
+  openingDepth: number,
+  centerZ: number,
+  surfaceY: number,
+  backCounterDepth: number,
+): { basins: number; faucets: number } {
+  const count = s.sinkBasins;
+  if (!count) return { basins: 0, faucets: 0 };
+
+  const rim = 0.65;
+  const wall = 0.45;
+  const basinWidth = (openingWidth - (count - 1) * 1.2) / count;
+  const basinDepth = openingDepth - 0.8;
+  const bowlHeight = Math.min(5, s.depth * 0.22);
+  const bottomY = surfaceY - bowlHeight;
+
+  for (let i = 0; i < count; i++) {
+    const x = (i - (count - 1) / 2) * (basinWidth + 1.2);
+    const yRim = surfaceY - rim / 2;
+    const zFront = centerZ + openingDepth / 2 - rim / 2;
+    const zBack = centerZ - openingDepth / 2 + rim / 2;
+
+    bx(b, m.sink, rim, rim, openingDepth, x - basinWidth / 2 + rim / 2, yRim, centerZ);
+    bx(b, m.sink, rim, rim, openingDepth, x + basinWidth / 2 - rim / 2, yRim, centerZ);
+    bx(b, m.sink, basinWidth, rim, rim, x, yRim, zFront);
+    bx(b, m.sink, basinWidth, rim, rim, x, yRim, zBack);
+    if (count === 2 && i === 0) {
+      bx(b, m.sink, 1.2, rim, openingDepth, 0, yRim, centerZ);
+    }
+
+    const innerWidth = basinWidth - 2 * rim;
+    const innerDepth = basinDepth - 2 * rim;
+    const wallY = (surfaceY + bottomY) / 2;
+    bx(b, m.sink, wall, bowlHeight, innerDepth, x - innerWidth / 2, wallY, centerZ);
+    bx(b, m.sink, wall, bowlHeight, innerDepth, x + innerWidth / 2, wallY, centerZ);
+    bx(b, m.sink, innerWidth, bowlHeight, wall, x, wallY, centerZ - innerDepth / 2);
+    bx(b, m.sink, innerWidth, bowlHeight, wall, x, wallY, centerZ + innerDepth / 2);
+    bx(b, m.sink, innerWidth, 0.35, innerDepth, x, bottomY, centerZ);
+
+    b.mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.12, 16), m.sinkDrain, new THREE.Vector3(x, bottomY + 0.22, centerZ));
+  }
+
+  if (s.faucet) {
+    const faucetZ = centerZ - openingDepth / 2 - backCounterDepth / 2;
+    b.mesh(new THREE.CylinderGeometry(0.8, 0.8, 0.35, 16), m.metal, new THREE.Vector3(0, surfaceY + 0.15, faucetZ));
+    b.mesh(new THREE.CylinderGeometry(0.28, 0.34, 5.5, 12), m.metal, new THREE.Vector3(0, surfaceY + 2.9, faucetZ));
+    b.mesh(
+      new THREE.CylinderGeometry(0.24, 0.24, 3.2, 12),
+      m.metal,
+      new THREE.Vector3(0, surfaceY + 5.5, faucetZ + 1.5),
+      new THREE.Euler(Math.PI / 2, 0, 0),
+    );
+    b.mesh(new THREE.CylinderGeometry(0.22, 0.22, 1.2, 10), m.metal, new THREE.Vector3(0, surfaceY + 4.9, faucetZ + 3));
+  }
+
+  return { basins: count, faucets: s.faucet ? 1 : 0 };
+}
+
+function buildCountertop(
+  b: Batch,
+  m: Mats,
+  s: CabinetSpec,
+  width: number,
+  depth: number,
+  centerZ: number,
+  thickness: number,
+  topY: number,
+): { basins: number; faucets: number } {
+  if (!s.sinkBasins) {
+    bx(b, m.top, width, thickness, depth, 0, topY - thickness / 2, centerZ);
+    return { basins: 0, faucets: 0 };
+  }
+
+  const openingWidth = Math.min(width - 4, s.sinkBasins === 2 ? 30 : 22);
+  const openingDepth = Math.min(depth - 4, 17);
+  const openingCenterZ = centerZ;
+  const topBackZ = centerZ - depth / 2;
+  const topFrontZ = centerZ + depth / 2;
+  const openingBackZ = openingCenterZ - openingDepth / 2;
+  const openingFrontZ = openingCenterZ + openingDepth / 2;
+  const backCounterDepth = Math.max(0, openingBackZ - topBackZ);
+  const frontCounterDepth = Math.max(0, topFrontZ - openingFrontZ);
+  const sideCounterWidth = (width - openingWidth) / 2;
+  const counterY = topY - thickness / 2;
+
+  if (backCounterDepth > 0) {
+    bx(b, m.top, width, thickness, backCounterDepth, 0, counterY, topBackZ + backCounterDepth / 2);
+  }
+  if (frontCounterDepth > 0) {
+    bx(b, m.top, width, thickness, frontCounterDepth, 0, counterY, openingFrontZ + frontCounterDepth / 2);
+  }
+  if (sideCounterWidth > 0) {
+    bx(b, m.top, sideCounterWidth, thickness, openingDepth, -(openingWidth + sideCounterWidth) / 2, counterY, openingCenterZ);
+    bx(b, m.top, sideCounterWidth, thickness, openingDepth, (openingWidth + sideCounterWidth) / 2, counterY, openingCenterZ);
+  }
+
+  return addSink(b, m, s, openingWidth, openingDepth, openingCenterZ, topY, backCounterDepth);
+}
+
 export function buildSpecCabinet(spec: CabinetSpec): { group: THREE.Group; stats: SpecCabinetStats } {
   const s = spec;
   const m = makeMats(s);
   const b = new Batch();
   const group = new THREE.Group();
   group.name = "specCabinet";
-  const stats: SpecCabinetStats = { drawers: 0, doors: 0, glassDoors: 0, openBays: 0, shelves: 0, pulls: 0 };
+  const stats: SpecCabinetStats = { drawers: 0, doors: 0, glassDoors: 0, openBays: 0, shelves: 0, pulls: 0, sinkBasins: 0, faucets: 0 };
   const W = s.width;
   const H = s.height;
   const D = s.depth;
@@ -365,7 +483,9 @@ export function buildSpecCabinet(spec: CabinetSpec): { group: THREE.Group; stats
     const front = 1;
     const depth = D + front + s.seatingOverhang;
     const side = s.category === "island" ? 1 : 0;
-    bx(b, m.top, W + side * 2, t, depth, 0, y1 + t / 2, (front - s.seatingOverhang) / 2);
+    const sink = buildCountertop(b, m, s, W + side * 2, depth, (front - s.seatingOverhang) / 2, t, y1 + t);
+    stats.sinkBasins += sink.basins;
+    stats.faucets += sink.faucets;
   }
 
   // Crown on uppers and talls: a stepped cornice.

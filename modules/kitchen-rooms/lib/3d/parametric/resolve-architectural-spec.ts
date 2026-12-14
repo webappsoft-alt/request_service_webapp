@@ -53,11 +53,12 @@ export async function resolveArchitecturalSpecForUpload(
   uploadId: string,
   kind: ArchKind,
   room?: { width: number; length: number; height: number },
+  forceRefresh = false,
 ): Promise<ResolvedArchSpec> {
   const all = await loadProjectMaterials(projectId).catch(() => []);
   const upload = all.find((u) => u.id === uploadId);
   if (!upload) return { ok: false, error: "The asset was not found in this project." };
-  const stored = upload[FIELD[kind]];
+  const stored = forceRefresh ? undefined : upload[FIELD[kind]];
   if (stored) return sanitize(kind, stored);
 
   let res: Response;

@@ -1155,7 +1155,13 @@ export function AIDesignAssistantSidebar({
       setChatMessages((prev) =>
         prev.map((m) =>
           m.generatedImage?.id === imageId
-            ? { ...m, generatedImage: { ...m.generatedImage, ...patch } }
+            ? {
+                ...m,
+                ...(patch.cabinetSpec
+                  ? { text: m.text.replace(/3D cabinet is ready \([^)]*\)/, "3D cabinet is ready") }
+                  : {}),
+                generatedImage: { ...m.generatedImage, ...patch },
+              }
             : m,
         ),
       );
@@ -1441,18 +1447,22 @@ export function AIDesignAssistantSidebar({
         // assets) are read by the vision model first.
         const kind = target;
         const metaKey = kind === "door" ? "doorSpec" : kind === "window" ? "windowSpec" : "cabinetSpec";
+        const refreshSinkSpec =
+          kind === "cabinet" &&
+          !img.cabinetSpec?.sinkBasins &&
+          /\bsink\b/i.test(`${img.title} ${img.prompt} ${img.cabinetSpec?.name || ""} ${img.cabinetSpec?.description || ""}`);
         let input: ArchitecturalApplyInput | null =
           kind === "door" && img.doorSpec
             ? { kind, spec: img.doorSpec }
             : kind === "window" && img.windowSpec
               ? { kind, spec: img.windowSpec }
-              : kind === "cabinet" && img.cabinetSpec
+              : kind === "cabinet" && img.cabinetSpec && !refreshSinkSpec
                 ? { kind, spec: img.cabinetSpec }
                 : null;
         let readNote = "";
         if (!input) {
-          toast.info(`Reading the ${kind} design to build it in 3D...`);
-          const resolved = await resolveArchitecturalSpecForUpload(projectRef.current.id, uploadId, kind, roomSize);
+          toast.info(`${refreshSinkSpec ? "Re-reading" : "Reading"} the ${kind} design to build it in 3D...`);
+          const resolved = await resolveArchitecturalSpecForUpload(projectRef.current.id, uploadId, kind, roomSize, refreshSinkSpec);
           if (resolved.ok && resolved.kind !== "ceiling") {
             input = resolved as ArchitecturalApplyInput;
             updateGeneratedImageMeta(img.id, { [metaKey]: resolved.spec, archSpecNote: undefined });
@@ -2038,7 +2048,7 @@ export function AIDesignAssistantSidebar({
           : genImg.windowSpec
             ? ` Its 3D window is ready (${Math.round(genImg.windowSpec.width)}" W x ${Math.round(genImg.windowSpec.height)}" H, ${genImg.windowSpec.windowType.replace(/_/g, " ")}): press Apply to Window to build it.`
             : genImg.cabinetSpec
-              ? ` Its 3D cabinet is ready (${Math.round(genImg.cabinetSpec.width)}" W x ${Math.round(genImg.cabinetSpec.depth)}" D x ${Math.round(genImg.cabinetSpec.height)}" H): press Place to add it to the room.`
+              ? " Its 3D cabinet is ready; press Place to add it to the room."
               : "";
       const applianceLine = genImg.applianceSpec
         ? ` Its 3D appliance is ready (${genImg.applianceSpec.width}" ${genImg.applianceSpec.appliance.replace(/_/g, " ")}, ${genImg.applianceSpec.finishColor}): press Place 3D Appliance to add it to the room.`

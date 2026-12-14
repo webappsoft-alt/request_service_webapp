@@ -257,7 +257,10 @@ function specSummary(img: GeneratedChatImage): string {
   if (img.applianceSpec) return describeApplianceSpec(img.applianceSpec);
   if (img.cabinetSpec) {
     const s = img.cabinetSpec;
-    return `${inch(s.width)} W × ${inch(s.depth)} D × ${inch(s.height)} H · ${s.frontStyle.replace(/_/g, " ")} · ${s.finishColor}`;
+    const sink = s.sinkBasins
+      ? ` · ${s.sinkBasins === 1 ? "single" : "double"}-basin sink${s.faucet ? " with faucet" : ""}`
+      : "";
+    return `${inch(s.width)} W × ${inch(s.depth)} D × ${inch(s.height)} H · ${s.frontStyle.replace(/_/g, " ")} · ${s.finishColor}${sink}`;
   }
   if (img.doorSpec) {
     const s = img.doorSpec;

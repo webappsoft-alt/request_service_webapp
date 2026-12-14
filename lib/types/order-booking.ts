@@ -230,6 +230,14 @@ export interface CustomerOrderListItem {
   address?: Partial<OrderAddress> | null;
   createdAt?: string;
   updatedAt?: string;
+  /** Fixed orders: set when the pro marks "on the way" (an estimate, not live GPS). */
+  departedAt?: string | null;
+  estimatedArrival?: string | null;
+  arrivedAt?: string | null;
+  /** Fixed orders: completion date, proof-of-work photos and the customer's sign-off rating. */
+  completedAt?: string | null;
+  photos?: string[];
+  rating?: number | null;
 }
 
 export interface OrdersPagination {

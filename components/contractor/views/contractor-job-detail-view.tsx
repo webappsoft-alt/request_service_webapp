@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { CrewHomeInfoPanel } from "@/components/portal/crew-home-info-panel";
 import Link from "next/link";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Clock3, FilePlus2, Lock, MapPin, Phone } from "lucide-react";
 import { ClockInFirstNote, completionState } from "@/components/technician/tech-job-completion";
@@ -213,6 +214,11 @@ export function ContractorJobDetailView({ id }: { id: string }) {
               <p className="text-sm whitespace-pre-wrap text-foreground">{job.notes}</p>
             </DetailCard>
           ) : null}
+
+          {/* Customer's own My home details (read only; shown only for jobs this contractor is on). */}
+          <DetailCard title="Home info">
+            <CrewHomeInfoPanel kind="job" id={job.id} compact />
+          </DetailCard>
 
           <FieldNotesPanel
             noun="job"

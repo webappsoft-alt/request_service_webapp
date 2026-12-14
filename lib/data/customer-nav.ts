@@ -1,14 +1,19 @@
 import {
+  CalendarClock,
   ClipboardList,
   CreditCard,
   FileDiff,
   FileText,
   // Home, — Back to site item (commented out)
+  Gift,
+  History,
+  House,
   Inbox,
   LayoutDashboard,
-  // LifeBuoy, — Support moved to the avatar menu
+  LifeBuoy,
   // MessageCircle, — Messages moved to the header icon
   Receipt,
+  Wallet,
   // Settings, — Settings moved to the avatar menu
   type LucideIcon,
 } from "lucide-react";
@@ -54,6 +59,18 @@ export const customerNavGroups: CustomerNavGroup[] = [
     ],
   },
   {
+    // Phase 1 portal redesign: visits built from orders.
+    id: "services",
+    label: "Services",
+    items: [
+      { href: customerPaths.appointments, label: "Appointments", icon: CalendarClock, description: "Upcoming visits, what's happening now, past visits" },
+      { href: customerPaths.history, label: "Service history", icon: History, description: "Completed jobs, photos, invoices, book again" },
+      // Phase 2: home profile and plans.
+      { href: customerPaths.myHome, label: "My home", icon: House, description: "Home details, equipment, people and maintenance" },
+      { href: customerPaths.plans, label: "Plans & rewards", icon: Gift, description: "Memberships with your pros and your referral link" },
+    ],
+  },
+  {
     id: "projects",
     label: "Projects",
     items: [
@@ -82,8 +99,19 @@ export const customerNavGroups: CustomerNavGroup[] = [
     id: "billing",
     label: "Billing",
     items: [
+      // Phase 1 portal redesign: one Billing & payments overview first. Invoices / Payments unchanged.
+      { href: customerPaths.billing, label: "Billing & payments", icon: Wallet, description: "Balance due, paid this year, invoices and payments" },
       { href: customerPaths.invoices, label: "Invoices", icon: Receipt, description: "Bills from your pros and what is due" },
       { href: customerPaths.payments, label: "Payments", icon: CreditCard, description: "Payments you have made" },
+    ],
+  },
+  {
+    // Phase 1 portal redesign: help back in the sidebar (also in the avatar menu). Messages stays
+    // the header icon.
+    id: "help",
+    label: "Help",
+    items: [
+      { href: customerPaths.support, label: "Help & support", icon: LifeBuoy, description: "Common questions, inquiries and chat with support" },
     ],
   },
   // Client: Messages is a header icon now (with unread badge), Settings + Support are in the

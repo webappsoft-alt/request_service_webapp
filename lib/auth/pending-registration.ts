@@ -35,6 +35,8 @@ export type PendingCustomerRegistration = {
     zip?: string;
     state?: string;
   };
+  /** From a friend's link (`/register?ref=CODE`); the backend ignores unknown codes. */
+  referralCode?: string;
 };
 
 export type PendingProviderRegistration = {

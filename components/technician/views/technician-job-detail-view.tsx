@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Clock3, FilePlus2, Lock, Mail, Phone } from "lucide-react";
+import { CheckCircle2, Clock3, FilePlus2, House, Lock, Mail, Phone } from "lucide-react";
+import { CrewHomeInfoPanel } from "@/components/portal/crew-home-info-panel";
 import { ChangeOrderRequestDialog } from "@/components/contractor/change-order-request-dialog";
 import { RequestStatusPill } from "@/components/contractor/contractor-ui";
 import {
@@ -219,6 +220,8 @@ export function TechnicianJobDetailView({ id }: { id: string }) {
     { id: "summary", label: "Summary" },
     { id: "materials", label: `Labour & Material (${items.length})${awaitingMe ? " · accept" : ""}` },
     { id: "time", label: "My time & pay", icon: Clock3 },
+    // Customer's own My home details (read only).
+    { id: "home", label: "Home info", icon: House },
     { id: "notes", label: "Notes" },
     ...(estimate || changeOrders.length ? [{ id: "estimates", label: "Estimate & changes" }] : []),
   ];
@@ -314,6 +317,9 @@ export function TechnicianJobDetailView({ id }: { id: string }) {
                 hrefFor={(kind, recordId) => (kind === "order" ? `/technical/orders/${recordId}` : kind === "job" ? technicianPaths.job(recordId) : technicianPaths.estimate(recordId))}
               />
             );
+          }
+          if (tab === "home") {
+            return <CrewHomeInfoPanel kind="job" id={job.id} />;
           }
           if (tab === "notes") {
             return (

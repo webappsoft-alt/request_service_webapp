@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { CrewHomeInfoPanel } from "@/components/portal/crew-home-info-panel";
 import { formatTaxRatePercent } from "@/lib/tax/state-tax";
 import Image from "next/image";
 import Link from "next/link";
 import {
   AlertCircle,
+  House,
   FilePlus2,
   CheckCircle2,
   Clock,
@@ -729,6 +731,8 @@ export function OrderDetailPageView({ id, viewer = "provider" }: { id: string; v
     { id: "summary", label: "Summary" },
     { id: "service", label: "Service Scope" },
     { id: "customer", label: "Customer" },
+    // Customer's own My home details (read only; the API checks owner Pro / assigned crew).
+    { id: "home", label: "Home info", icon: House },
     {
       id: "change_orders",
       label: `Change Orders (${changeOrderRows.length + myScopeUpdates.length})`,
@@ -1221,6 +1225,9 @@ export function OrderDetailPageView({ id, viewer = "provider" }: { id: string; v
                   ) : null}
                 </div>
               );
+
+            case "home":
+              return <CrewHomeInfoPanel kind="order" id={order.id} />;
 
             case "customer":
               return (

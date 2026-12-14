@@ -14,6 +14,13 @@ import {
 // import { useCustomerPendingBadge } from "@/components/account/use-customer-pending-badge"; — Messages card removed
 import { CustomerActiveProjectCards } from "@/components/account/customer-active-projects";
 import {
+  CustomerQuickActions,
+  VisitRow,
+  VisitTrackerCard,
+} from "@/components/account/customer-visit-ui";
+import {
+  CustomerActionCenter,
+  buildCustomerActions,
   CompactStat,
   CustomerEstimatesToReview,
   EstimateInsight,
@@ -28,10 +35,14 @@ import { Button } from "@/components/ui/button";
 import { customerPaths } from "@/lib/customer-paths";
 import { formatMoney, formatShortDate } from "@/lib/format";
 import { formatOrderMoney, orderServiceTitle } from "@/lib/orders/order-display";
+import { isActiveVisit, isUpcomingVisit, sortUpcoming } from "@/lib/orders/customer-visits";
+import type { CustomerOrderListItem } from "@/lib/types/order-booking";
 import { formatOrderStatus } from "@/lib/orders/order-status";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { selectAuthUser } from "@/store/authSlice";
+import { selectCustomerUnreadMessages } from "@/store/customerInboxSlice";
 import {
+  fetchAllCustomerOrderPages,
   fetchCustomerOrders,
   selectCustomerOrders,
   selectCustomerOrdersLoading,
@@ -158,9 +169,8 @@ export function CustomerDashboardView() {
   const estimatesLoading = useAppSelector(selectCustomerApiEstimatesLoading);
   const invoices = useAppSelector(selectCustomerInvoices);
   const invoicesLoading = useAppSelector(selectCustomerInvoicesLoading);
-  // Same source as the header and avatar badges, so every count matches.
-  // Messages card removed (client) — unread count now lives on the header icon:
-  // const { unreadMessages } = useCustomerPendingBadge();
+  // Same store value as the header Messages icon, so the counts match (no extra request).
+  const unreadMessages = useAppSelector(selectCustomerUnreadMessages);
 
   const firstName =
     String(user?.firstName || "").trim() ||
@@ -262,6 +272,25 @@ export function CustomerDashboardView() {
     ];
   }, [estimates]);
 
+  // Every order (not just the 5 recent ones) so the tracker and "Coming up" never miss a visit.
+  const [visitOrders, setVisitOrders] = useState<CustomerOrderListItem[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    fetchAllCustomerOrderPages(2)
+      .then((list) => {
+        if (!cancelled) setVisitOrders(list);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const upcomingVisits = useMemo(() => sortUpcoming(visitOrders.filter(isUpcomingVisit)), [visitOrders]);
+  /** Tracker: the visit happening now, else the next booked one with a time. */
+  const trackedVisit =
+    upcomingVisits.find(isActiveVisit) || upcomingVisits.find((order) => Boolean(order.booking?.startTime)) || null;
+  const comingUp = upcomingVisits.filter((order) => order !== trackedVisit).slice(0, 3);
+
   const [pendingChangeOrders, setPendingChangeOrders] = useState<
     CustomerChangeOrder[]
   >([]);
@@ -292,13 +321,21 @@ export function CustomerDashboardView() {
   // }),
   // [estimates, invoices, pendingChangeOrders, unreadMessages],
   // );
+  const attentionRows = useMemo(
+    () => buildCustomerActions({ estimates, invoices, changeOrders: pendingChangeOrders, unreadMessages }),
+    [estimates, invoices, pendingChangeOrders, unreadMessages],
+  );
+  const payHref = useMemo(() => {
+    const due = invoices.filter((item) => ["sent", "partially_paid", "overdue"].includes(item.status) && Number(item.balanceDue) > 0);
+    return due.length === 1 ? customerPaths.invoice(due[0].id) : customerPaths.billing;
+  }, [invoices]);
   const dueInvoices = useMemo(
     () => invoices.filter((item) => ["sent", "partially_paid", "overdue"].includes(item.status) && Number(item.balanceDue) > 0).length,
     [invoices],
   );
   const nextVisit: NextVisit = useMemo(() => {
     const now = today.getTime();
-    const upcoming = orders
+    const upcoming = (visitOrders.length ? visitOrders : orders)
       .filter((order) => {
         const start = order.booking?.startTime ? new Date(order.booking.startTime).getTime() : NaN;
         return Number.isFinite(start) && start >= now && !["SETTLED", "CANCELLED", "DISPUTED"].includes(String(order.status || "").toUpperCase());
@@ -309,7 +346,7 @@ export function CustomerDashboardView() {
       new Date(upcoming.booking.startTime),
     );
     return { title: orderServiceTitle(upcoming), when, href: customerPaths.order(upcoming.id) };
-  }, [orders, today]);
+  }, [orders, visitOrders, today]);
 
   return (
     <PortalPage
@@ -373,7 +410,7 @@ export function CustomerDashboardView() {
           value={formatMoney(invoiceMoney.outstanding)}
           note={dueInvoices ? `${dueInvoices} invoice${dueInvoices === 1 ? "" : "s"} to pay` : "All paid up"}
           loading={invoicesLoading && !invoices.length}
-          href={customerPaths.invoices}
+          href={customerPaths.billing}
         />
         {/* Next visit → greeting line; Requests → sidebar (client). */}
         <CompactStat
@@ -406,27 +443,44 @@ export function CustomerDashboardView() {
         {/* Messages → header icon (client). */}
       </div>
 
-      {pendingChangeOrders.length > 0 ? (
-        <Link
-          href={
-            pendingChangeOrders.length === 1
-              ? customerPaths.changeOrder(pendingChangeOrders[0].jobId, pendingChangeOrders[0].id)
-              : customerPaths.changeOrders
-          }
-          className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950 transition hover:border-amber-300 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100"
-        >
-          <span className="size-2 shrink-0 rounded-full bg-orange-500" aria-hidden />
-          <span className="font-semibold">
-            {pendingChangeOrders.length} change order{pendingChangeOrders.length === 1 ? "" : "s"} need your approval
-          </span>
-          <span className="text-amber-800 dark:text-amber-200">
-            · +{formatMoney(pendingChangeOrders.reduce((sum, co) => sum + (Number(co.amount) || 0), 0))}
-          </span>
-          <span className="ml-auto inline-flex items-center gap-1 text-xs font-semibold">
-            Review <ArrowRight className="size-3.5" />
-          </span>
-        </Link>
-      ) : null}
+      <CustomerQuickActions payHref={payHref} dueCount={dueInvoices} />
+
+      {/* Phase 1 redesign: what's happening now + what needs the customer + what's next.
+          (Replaces the change-order banner; change orders are rows in "Needs your attention".) */}
+      <div style={enterStyle(6)} className={`${ENTER_CLASS} grid gap-4 xl:grid-cols-3`}>
+        <div className="space-y-4 xl:col-span-2">
+          {trackedVisit ? <VisitTrackerCard order={trackedVisit} /> : null}
+          <CustomerActionCenter
+            rows={attentionRows}
+            loading={(estimatesLoading && !estimates.length) || (invoicesLoading && !invoices.length)}
+          />
+        </div>
+        <section className="flex flex-col overflow-hidden rounded-xl border border-input bg-card shadow-xs">
+          <div className="flex items-center justify-between gap-3 border-b border-input px-4 py-3">
+            <h2 className="text-sm font-semibold">Coming up</h2>
+            <Link href={customerPaths.appointments} className="text-xs font-medium text-primary hover:text-primary/80">
+              All appointments
+            </Link>
+          </div>
+          {comingUp.length ? (
+            <ul className="divide-y divide-input">
+              {comingUp.map((order) => (
+                <li key={order.id}>
+                  <VisitRow order={order} compact />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="flex flex-1 flex-col items-start justify-center gap-2 px-4 py-6">
+              <p className="text-sm font-medium">{trackedVisit ? "Nothing else booked" : "No visits booked"}</p>
+              <p className="text-xs text-muted-foreground">Book a fixed-price service or request a quote.</p>
+              <Button asChild size="sm" variant="outline" className="mt-1">
+                <Link href="/services">Book a service</Link>
+              </Button>
+            </div>
+          )}
+        </section>
+      </div>
 
       <div style={enterStyle(7)} className={`${ENTER_CLASS} grid gap-4 xl:grid-cols-3`}>
         <CustomerActiveProjectCards estimates={estimates} className="xl:col-span-2" />

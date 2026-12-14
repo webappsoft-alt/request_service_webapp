@@ -219,6 +219,10 @@ function resolveListingEmail(
   return String(guestEmail || "").trim();
 }
 
+/** Tap-to-fill replies (they only fill the box; the customer still presses Send). */
+const PRO_QUICK_REPLIES = ["Thanks, see you soon", "Running late? Let me know", "Can you send the quote?", "What time will you arrive?"];
+const SUPPORT_QUICK_REPLIES = ["I have a question about a job", "I need help with a payment", "Please call me back"];
+
 export function CustomerMessagesView({
   embedded = false,
 }: {
@@ -1233,6 +1237,9 @@ export function CustomerMessagesView({
                   isOtherTyping={isOtherTyping}
                   otherTypingName={selectedProvider.name}
                   onSend={handleSend}
+                  quickReplies={
+                    selected.id === ADMIN_DIRECT_THREAD_ID ? SUPPORT_QUICK_REPLIES : PRO_QUICK_REPLIES
+                  }
                   onTypingChange={(isTyping) =>
                     setTyping(selected.id, isTyping)
                   }

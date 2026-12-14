@@ -27,6 +27,12 @@ export const authApi = {
   refreshToken: "auth/refresh-token",
 } as const;
 
+/** Read-only customer "My home" info for the Pro / assigned crew on an order or job. */
+export const homeInfoApi = {
+  order: (id: string) => `home-info/order/${id}`,
+  job: (id: string) => `home-info/job/${id}`,
+} as const;
+
 export const userApi = {
   me: "user/me",
   profile: "user/profile",
@@ -59,6 +65,21 @@ export const userApi = {
   /** POST approve/reject CRM job change order */
   changeOrderRespond: (jobId: string, orderId: string) =>
     `user/change-orders/${jobId}/${orderId}/respond`,
+  /** Customer portal Phase 2: My home (GET / PUT sections). */
+  home: "user/home",
+  /** GET list / POST save an uploaded file; DELETE one. */
+  documents: "user/documents",
+  document: (id: string) => `user/documents/${id}`,
+  /** GET / PUT contact, visit, billing and notification preferences. */
+  preferences: "user/preferences",
+  /** GET the customer's recent sign-ins. */
+  signInActivity: "user/security/activity",
+  /** GET all of the customer's data as JSON. */
+  exportData: "user/export",
+  /** GET memberships (set by pros) + referral code and count. */
+  rewards: "user/rewards",
+  /** POST { confirm: "CLOSE", password, reason } — close the account. */
+  closeAccount: "user/close-account",
 } as const;
 
 /** Customer bookings & orders (Bearer JWT, role: customer). */

@@ -43,6 +43,9 @@ function CustomerRegisterFormInner() {
   const nextPath = searchParams.get("next")?.trim() || "";
   const safeNext =
     nextPath.startsWith("/") && !nextPath.startsWith("//") ? nextPath : null;
+  // Referral link from another customer (`?ref=CODE`); only short letter/number codes are kept.
+  const refParam = (searchParams.get("ref") || "").trim().toUpperCase();
+  const referralCode = /^[A-Z0-9]{4,20}$/.test(refParam) ? refParam : undefined;
   const loginHref = safeNext
     ? `/login?next=${encodeURIComponent(safeNext)}`
     : "/login";
@@ -120,6 +123,7 @@ function CustomerRegisterFormInner() {
       phone: phone.trim(),
       zip: addressFields.zip.trim() || undefined,
       location: buildLocation(),
+      referralCode,
     };
 
     setSubmitting(true);

@@ -1,12 +1,14 @@
 "use client";
 
 import { JobCostingPanel } from "@/components/portal/purchase-orders/job-costing-panel";
+import { CrewHomeInfoPanel } from "@/components/portal/crew-home-info-panel";
 import { OrderMaterialsButton } from "@/components/portal/purchase-orders/po-from-materials-dialog";
 import { MoreActionsMenuContent } from "@/components/portal/mobile-actions-menu";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
+  House,
   ChevronDown,
   Clock3,
   Loader2,
@@ -2580,6 +2582,8 @@ export function JobDetailView({ id }: { id: string }) {
 
   const jobTabs = [
     { id: "summary", label: "Summary" },
+    // Customer's own My home details (read only).
+    { id: "home", label: "Home info", icon: House },
     { id: "materials", label: "Labour & Material" },
     {
       id: "change-orders",
@@ -3035,6 +3039,8 @@ export function JobDetailView({ id }: { id: string }) {
                   technician={technician}
                 />
               );
+            case "home":
+              return <CrewHomeInfoPanel kind="job" id={currentJob.id} />;
             case "notes":
               return (
                 <NotesPanel

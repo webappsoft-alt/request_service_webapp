@@ -248,7 +248,7 @@ export function buildCustomerActions({
 export function CustomerActionCenter({ rows, loading, index = 1 }: { rows: ActionRow[]; loading?: boolean; index?: number }) {
   const shown = rows.slice(0, 6);
   return (
-    <section style={enterStyle(index)} className={cn(ENTER_CLASS, "overflow-hidden rounded-xl border border-input bg-card shadow-sm")}>
+    <section style={enterStyle(index)} className={cn(ENTER_CLASS, "overflow-hidden rounded-xl border border-input bg-card shadow-xs")}>
       <div className="flex items-center justify-between gap-3 border-b border-input px-5 py-3.5">
         <div>
           <h2 className="text-sm font-semibold">Needs your attention</h2>
@@ -274,9 +274,10 @@ export function CustomerActionCenter({ rows, loading, index = 1 }: { rows: Actio
                     <span className="block truncate text-xs text-muted-foreground">{row.meta}</span>
                   </span>
                   {row.amount ? <span className="hidden text-sm font-semibold tabular-nums sm:block">{row.amount}</span> : null}
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary px-2.5 py-1.5 text-xs font-semibold text-primary-foreground transition group-hover:bg-primary/90">
+                  {/* Phase 1 redesign: light text action + arrow (was a solid button on every row). */}
+                  <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-primary">
                     {row.cta}
-                    <ArrowRight className="size-3" aria-hidden />
+                    <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden />
                   </span>
                 </Link>
               </li>

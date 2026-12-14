@@ -1,0 +1,289 @@
+import { deleteData, getData, postData, putData } from "@/components/api/apiFuntions";
+import { homeInfoApi, userApi } from "@/components/api/ApiRoutesFile";
+
+/** Customer portal Phase 2 API (backend: modules/users/customer-portal.js). */
+
+export type TechNotes = {
+  access?: string;
+  gateCode?: string;
+  parking?: string;
+  pets?: string;
+  shutOffs?: string;
+  filterSize?: string;
+  other?: string;
+};
+
+export type HomeProperty = {
+  _id?: string;
+  label?: string;
+  address?: string;
+  unit?: string;
+  city?: string;
+  state?: string;
+  zip?: string;
+  propertyType?: "" | "house" | "townhome" | "condo" | "apartment" | "mobile" | "other";
+  squareFeet?: number | null;
+  bedrooms?: number | null;
+  bathrooms?: number | null;
+  yearBuilt?: number | null;
+  isPrimary?: boolean;
+  photoUrl?: string;
+  techNotes?: TechNotes;
+};
+
+export type EquipmentCategory = "hvac" | "plumbing" | "electrical" | "appliance" | "roof" | "exterior" | "other";
+export type HomeEquipment = {
+  _id?: string;
+  propertyId?: string | null;
+  name: string;
+  category?: EquipmentCategory;
+  brand?: string;
+  model?: string;
+  installedYear?: number | null;
+  expectedLifeYears?: number | null;
+  warrantyUntil?: string | null;
+  photoUrl?: string;
+  notes?: string;
+};
+
+export type HouseholdAccess = "full" | "book_pay" | "book_only" | "contact_only";
+export type HouseholdMember = {
+  _id?: string;
+  name: string;
+  relationship?: string;
+  email?: string;
+  phone?: string;
+  access?: HouseholdAccess;
+};
+
+export type MaintenanceReminder = {
+  _id?: string;
+  title: string;
+  month: number;
+  notes?: string;
+  enabled?: boolean;
+  lastDoneAt?: string | null;
+};
+
+export type WarrantyCoverage = "parts" | "labor" | "parts_labor" | "manufacturer" | "home" | "other";
+export type HomeWarranty = {
+  _id?: string;
+  title: string;
+  coverage?: WarrantyCoverage;
+  providerName?: string;
+  equipmentId?: string | null;
+  orderId?: string;
+  startsAt?: string | null;
+  endsAt?: string | null;
+  notes?: string;
+};
+
+export type ProRecord = {
+  customerId: string;
+  provider: { id: string; companyName: string; slug: string } | null;
+  membership: string;
+  serviceAddresses: { label: string; address: string; unit: string; city: string; state: string; zip: string; isDefault: boolean }[];
+};
+
+export type CustomerHome = {
+  properties: HomeProperty[];
+  equipment: HomeEquipment[];
+  household: HouseholdMember[];
+  reminders: MaintenanceReminder[];
+  warranties: HomeWarranty[];
+  pros?: ProRecord[];
+  updatedAt?: string | null;
+};
+
+export type HomeSection = "properties" | "equipment" | "household" | "reminders" | "warranties";
+
+const dataOf = <T,>(body: unknown): T => {
+  const root = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+  return (root.data ?? root) as T;
+};
+
+/** Strip server-only fields (timestamps) before sending a section back. */
+function clean<T extends object>(rows: T[]): T[] {
+  return rows.map((row) => {
+    const copy = { ...(row as Record<string, unknown>) };
+    delete copy.createdAt;
+    delete copy.updatedAt;
+    return copy as T;
+  });
+}
+
+export async function getCustomerHome(): Promise<CustomerHome> {
+  return dataOf<CustomerHome>(await getData(userApi.home, undefined, { silent: true, force: true }));
+}
+
+export async function saveHomeSections(sections: Partial<Pick<CustomerHome, HomeSection>>): Promise<CustomerHome> {
+  const body: Record<string, unknown> = {};
+  for (const [key, rows] of Object.entries(sections)) if (Array.isArray(rows)) body[key] = clean(rows);
+  return dataOf<CustomerHome>(await putData(userApi.home, body, { silent: true }));
+}
+
+export type DocumentKind = "service_report" | "receipt" | "warranty" | "permit" | "manual" | "photo" | "other";
+export type CustomerDocument = {
+  _id: string;
+  title: string;
+  kind: DocumentKind;
+  url: string;
+  fileName?: string;
+  mimeType?: string;
+  size?: number;
+  orderId?: string;
+  notes?: string;
+  createdAt?: string;
+};
+
+export async function listCustomerDocuments(): Promise<CustomerDocument[]> {
+  const data = dataOf<{ items?: CustomerDocument[] }>(await getData(userApi.documents, undefined, { silent: true, force: true }));
+  return Array.isArray(data.items) ? data.items : [];
+}
+
+export type CustomerDocumentsPage = {
+  items: CustomerDocument[];
+  /** Documents of each kind across all pages (filter chips). */
+  counts: Partial<Record<DocumentKind, number>>;
+  pagination: { page: number; limit: number; total: number; totalPages: number };
+};
+
+/** One page of documents (newest first), optionally one kind. */
+export async function listCustomerDocumentsPage({ page = 1, limit = 10, kind }: { page?: number; limit?: number; kind?: DocumentKind | "all" } = {}): Promise<CustomerDocumentsPage> {
+  const params: Record<string, string | number> = { page, limit };
+  if (kind && kind !== "all") params.kind = kind;
+  const data = dataOf<Partial<CustomerDocumentsPage>>(await getData(userApi.documents, params, { silent: true, force: true }));
+  const pagination = data.pagination || { page, limit, total: 0, totalPages: 1 };
+  return {
+    items: Array.isArray(data.items) ? data.items : [],
+    counts: data.counts && typeof data.counts === "object" ? data.counts : {},
+    pagination: {
+      page: Number(pagination.page) || page,
+      limit: Number(pagination.limit) || limit,
+      total: Number(pagination.total) || 0,
+      totalPages: Math.max(1, Number(pagination.totalPages) || 1),
+    },
+  };
+}
+
+export async function saveCustomerDocument(input: Omit<CustomerDocument, "_id" | "createdAt">): Promise<CustomerDocument> {
+  return dataOf<CustomerDocument>(await postData(userApi.documents, input, { silent: true }));
+}
+
+export async function deleteCustomerDocument(id: string) {
+  await deleteData(userApi.document(id), { silent: true });
+}
+
+export type ChannelChoice = { email?: boolean; push?: boolean };
+export type QuietHours = { enabled: boolean; start: string; end: string; timeZone?: string };
+export type CustomerPreferences = {
+  contactMethod?: "" | "text" | "email" | "phone";
+  language?: "" | "en" | "es";
+  visitTimes?: "" | "weekday_mornings" | "weekday_afternoons" | "weekday_evenings" | "weekends" | "any";
+  preferredPaymentMethod?: "" | "card" | "ach" | "cash" | "check" | "other";
+  financingInterest?: boolean;
+  /** Share home details with the pro / assigned crew on jobs (default on). */
+  shareHomeWithPros?: boolean;
+  /** Pros allowed to see home details on their CRM jobs (orders you booked share already). */
+  sharedProviderIds?: string[];
+  notifications: {
+    push: boolean;
+    email: boolean;
+    events: Record<string, ChannelChoice>;
+    quietHours: QuietHours | null;
+  };
+  eventKeys?: string[];
+};
+export type PreferencesUpdate = Partial<Omit<CustomerPreferences, "notifications" | "eventKeys">> & {
+  notifications?: Partial<{ push: boolean; email: boolean; events: Record<string, ChannelChoice>; quietHours: QuietHours }>;
+};
+
+export async function getCustomerPreferences(): Promise<CustomerPreferences> {
+  return dataOf<CustomerPreferences>(await getData(userApi.preferences, undefined, { silent: true, force: true }));
+}
+
+export async function saveCustomerPreferences(update: PreferencesUpdate): Promise<CustomerPreferences> {
+  return dataOf<CustomerPreferences>(await putData(userApi.preferences, update, { silent: true }));
+}
+
+export type SignInEvent = { id: string; status: string; device: string; method: string; isNewDevice: boolean; location: string; at: string };
+
+export async function getSignInActivity(): Promise<SignInEvent[]> {
+  const data = dataOf<{ items?: SignInEvent[] }>(await getData(userApi.signInActivity, undefined, { silent: true, force: true }));
+  return Array.isArray(data.items) ? data.items : [];
+}
+
+/** Downloads the customer's data as a JSON file. */
+export async function downloadMyData() {
+  const body = await getData(userApi.exportData, undefined, { silent: true, force: true });
+  const blob = new Blob([JSON.stringify(body, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `my-data-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+export type CustomerRewards = {
+  referralCode: string;
+  referredCount: number;
+  memberships: { provider: { id: string; companyName: string; slug: string }; membership: string }[];
+};
+
+export async function getCustomerRewards(): Promise<CustomerRewards> {
+  return dataOf<CustomerRewards>(await getData(userApi.rewards, undefined, { silent: true, force: true }));
+}
+
+export async function closeCustomerAccount(input: { password?: string; reason?: string }) {
+  await postData(userApi.closeAccount, { confirm: "CLOSE", ...input }, { silent: true });
+}
+
+/* ───────────── Pro / crew side: read-only home info on an order or job ───────────── */
+
+export type CrewHomeInfo = {
+  available: boolean;
+  viewer: "provider" | "technician" | "contractor";
+  /** Why nothing is shown: no linked account, sharing off / not allowed, or nothing saved yet. */
+  reason?: "not_linked" | "not_shared" | "empty";
+  matchedAddress?: boolean;
+  property?: {
+    label: string;
+    address: string;
+    unit: string;
+    city: string;
+    state: string;
+    zip: string;
+    propertyType: string;
+    squareFeet: number | null;
+    bedrooms: number | null;
+    bathrooms: number | null;
+    yearBuilt: number | null;
+    photoUrl: string;
+  } | null;
+  techNotes?: Omit<TechNotes, "gateCode">;
+  gateCode?: string;
+  /** Why a saved gate code is hidden: the job is closed, or the job address isn't the saved home. */
+  gateCodeHidden?: "" | "closed" | "address";
+  equipment?: {
+    id: string;
+    name: string;
+    category: string;
+    brand: string;
+    model: string;
+    installedYear: number | null;
+    expectedLifeYears: number | null;
+    warrantyUntil: string | null;
+    photoUrl: string;
+    notes: string;
+  }[];
+  household?: { name: string; relationship: string; access: string }[];
+  updatedAt?: string | null;
+};
+
+export async function getCrewHomeInfo(kind: "order" | "job", id: string): Promise<CrewHomeInfo> {
+  const endpoint = kind === "order" ? homeInfoApi.order(id) : homeInfoApi.job(id);
+  return dataOf<CrewHomeInfo>(await getData(endpoint, undefined, { silent: true }));
+}

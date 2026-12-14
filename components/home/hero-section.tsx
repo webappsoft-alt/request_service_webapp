@@ -10,20 +10,20 @@ const trustMarkers = [
 ];
 
 /** Landing slideshow (2026-12-14, client: only the new photos in public/images/home/new/, 1672×941):
- *  handyman (closet organizer) first, then cleaning, roofing, painting, plumbing, closet shelving.
+ *  handyman (closet shelving) first, then cleaning, roofing, painting, plumbing. The near-duplicate
+ *  "Custom Closet Organizer" photo was dropped (client: two of the same image).
  *  Every subject sits right of centre, clear of the copy on the left. `position` (x% y%): the wide,
  *  short desktop hero can only show a horizontal band of a 16:9 photo, so y anchors the band just above
  *  the worker's head and the rest of the scene (hands, tools, work area) fills the band below it.
  *  Phones crop the sides instead, so x keeps the worker in view there.
- *  Same cross-fade + slow zoom for every slide; timings for 6 slides live in globals.css. */
+ *  Same cross-fade + slow zoom for every slide; timings for 5 slides live in globals.css. */
 const newHeroImage = (name: string) => encodeURI(`/images/home/new/${name}.jpg`);
 const HERO_SLIDES = [
-  { src: HERO_BANNER_IMAGE, position: "object-[55%_10%]" },
+  { src: HERO_BANNER_IMAGE, position: "object-[50%_18%]" },
   { src: newHeroImage("Cleaning Ladies Cleans The House"), position: "object-[68%_8%]" },
   { src: newHeroImage("Roofing Crew in Action"), position: "object-[70%_6%]" },
   { src: newHeroImage("Painter Spraying House Siding"), position: "object-[75%_4%]" },
   { src: newHeroImage("Hardworking Plumber in a Rusty Utility Room"), position: "object-[48%_6%]" },
-  { src: newHeroImage("Handyman Installing White Closet Shelving"), position: "object-[50%_18%]" },
 ] as const;
 
 export function HeroSection({ slideshow = false }: { slideshow?: boolean }) {
@@ -35,7 +35,7 @@ export function HeroSection({ slideshow = false }: { slideshow?: boolean }) {
           prefers the full-width photo.) */}
       <div className="relative min-h-72 w-full sm:h-[24rem] lg:h-[38rem] xl:h-[43rem]">
         {slideshow ? (
-          // Landing page only: 6 photos cross-fade with a slow zoom (CSS `hero-slide` in globals.css;
+          // Landing page only: 5 photos cross-fade with a slow zoom (CSS `hero-slide` in globals.css;
           // no horizontal slide, and reduced motion shows slide 1 only). sizes=105vw covers the 1.04x zoom
           // so the zoomed frame stays sharp.
           <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
@@ -62,7 +62,7 @@ export function HeroSection({ slideshow = false }: { slideshow?: boolean }) {
             preload
             sizes="100vw"
             quality={80}
-            className="object-cover object-[55%_10%]"
+            className="object-cover object-[50%_18%]"
           />
         )}
 

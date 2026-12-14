@@ -12,6 +12,7 @@ import { PortalPage } from "@/components/portal/portal-page";
 import { StatusPill } from "@/components/portal/status-pill";
 import { subscribeRealtime } from "@/components/realtime/realtime-provider";
 import { ContactForm } from "@/components/contact/contact-form";
+import { CustomerContactPanel, CustomerFaqPanel } from "@/components/account/customer-help-panels";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -69,6 +70,8 @@ type SupportViewProps = {
   eyebrow?: string;
   /** Support list path; each inquiry opens at `${supportHref}/<id>`. */
   supportHref?: string;
+  /** Customer portal "Help & support": FAQs + ways to reach us beside the inquiries. */
+  showHelp?: boolean;
 };
 
 /** Contact Us inquiries of the signed-in Customer or Pro, with the team's responses. */
@@ -76,6 +79,7 @@ export function CustomerSupportView({
   chatHref = customerPaths.supportChat,
   eyebrow = "Account",
   supportHref = customerPaths.support,
+  showHelp = false,
 }: SupportViewProps = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -166,8 +170,12 @@ export function CustomerSupportView({
   return (
     <PortalPage
       eyebrow={eyebrow}
-      title="Support"
-      description="Inquiries you sent through the Contact form and our team's responses."
+      title={showHelp ? "Help & support" : "Support"}
+      description={
+        showHelp
+          ? "Answers to common questions, your inquiries and our team's responses."
+          : "Inquiries you sent through the Contact form and our team's responses."
+      }
       actions={
         <div className="flex flex-wrap gap-2">
           {newInquiryButton}
@@ -180,6 +188,8 @@ export function CustomerSupportView({
         </div>
       }
     >
+      <div className={showHelp ? "grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]" : "contents"}>
+      <div className={showHelp ? "min-w-0 space-y-4" : "contents"}>
       {!loaded ? (
         <CenteredSpinner label="Loading inquiries…" className="min-h-64" />
       ) : error && !items.length ? (
@@ -256,6 +266,14 @@ export function CustomerSupportView({
           />
         </>
       )}
+      </div>
+      {showHelp ? (
+        <aside className="space-y-4">
+          <CustomerFaqPanel />
+          <CustomerContactPanel chatHref={chatHref} />
+        </aside>
+      ) : null}
+      </div>
 
       {composeDialog}
     </PortalPage>

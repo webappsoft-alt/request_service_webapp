@@ -474,6 +474,98 @@ function parseOrderListItem(raw: unknown): CustomerOrderListItem | null {
     address: parseAddress(record.address) ?? undefined,
     createdAt: typeof record.createdAt === "string" ? record.createdAt : undefined,
     updatedAt: typeof record.updatedAt === "string" ? record.updatedAt : undefined,
+    ...parseVisitFields(record),
+  };
+}
+
+const dateText = (value: unknown) => (typeof value === "string" && value ? value : null);
+
+/** Transit / completion fields the list API returns for fixed orders (absent on pro jobs). */
+function parseVisitFields(record: Record<string, unknown>) {
+  const transit = asRecord(record.transitDetails);
+  const arrival = asRecord(record.arrivalDetails);
+  const completion = asRecord(record.completionDetails);
+  const signOff = asRecord(completion?.customerSignOff);
+  const photos = Array.isArray(completion?.proofOfWorkImages)
+    ? completion.proofOfWorkImages.filter((url): url is string => typeof url === "string" && Boolean(url.trim()))
+    : [];
+  const rating = Number(signOff?.rating);
+  return {
+    departedAt: dateText(transit?.departedAt),
+    estimatedArrival: dateText(transit?.estimatedArrival),
+    arrivedAt: dateText(arrival?.arrivedAt),
+    completedAt: dateText(completion?.completedAt),
+    photos,
+    rating: rating >= 1 && rating <= 5 ? rating : null,
+  };
+}
+
+/**
+ * Every order of the signed-in customer (pages of 50, the API maximum), for views that group
+ * them (appointments, service history). Does not touch the shared paged list in the store.
+ */
+export async function fetchAllCustomerOrderPages(maxPages = 4): Promise<CustomerOrderListItem[]> {
+  // Page 1 first (it says how many pages there are), then the rest in parallel — was one by one.
+  const loadPage = async (page: number) =>
+    parseOrdersList(await getData(ordersApi.list, { page, limit: 50 }, { silent: true, force: true }));
+  const first = await loadPage(1);
+  const out: CustomerOrderListItem[] = [...first.orders];
+  if (!first.pagination.hasNextPage || !first.orders.length) return out;
+  const last = Math.min(maxPages, Math.max(2, first.pagination.totalPages || maxPages));
+  const rest = await Promise.all(Array.from({ length: last - 1 }, (_, i) => loadPage(i + 2)));
+  const seen = new Set(out.map((order) => order.id));
+  for (const { orders } of rest) {
+    for (const order of orders) {
+      if (seen.has(order.id)) continue;
+      seen.add(order.id);
+      out.push(order);
+    }
+  }
+  return out;
+}
+
+export type CustomerVisitGroup = "upcoming" | "past" | "completed";
+
+export type CustomerVisitPage = {
+  orders: CustomerOrderListItem[];
+  pagination: OrdersPagination;
+  /** Visits in each group (tab labels, history heading). */
+  counts: { upcoming: number; past: number; completed: number };
+  /** Upcoming only: the visit shown on its own as the tracker card (not part of `orders`). */
+  featured: CustomerOrderListItem | null;
+  /** Completed only: filter options across all finished jobs. */
+  categories: string[];
+  years: string[];
+};
+
+/**
+ * One page (10 by default) of the customer's visits in a group — `GET /orders?group=` — for
+ * Appointments (upcoming / past) and Service history (completed, with category / year filters).
+ * Replaces loading every page up front for those views.
+ */
+export async function fetchCustomerVisitPage(
+  group: CustomerVisitGroup,
+  { page = 1, limit = 10, category, year }: { page?: number; limit?: number; category?: string; year?: string } = {},
+): Promise<CustomerVisitPage> {
+  const params: Record<string, string | number> = { group, page, limit };
+  if (category && category !== "all") params.category = category;
+  if (year && year !== "all") params.year = year;
+  const response = await getData(ordersApi.list, params, { silent: true, force: true });
+  const { orders, pagination } = parseOrdersList(response);
+  const meta = asRecord(asRecord(response)?.meta) ?? {};
+  const counts = asRecord(meta.counts) ?? {};
+  const strings = (value: unknown) => (Array.isArray(value) ? value.map((item) => String(item)).filter(Boolean) : []);
+  return {
+    orders,
+    pagination,
+    counts: {
+      upcoming: toNumber(counts.upcoming, 0),
+      past: toNumber(counts.past, 0),
+      completed: toNumber(counts.completed, 0),
+    },
+    featured: meta.featured ? parseOrderListItem(meta.featured) : null,
+    categories: strings(meta.categories),
+    years: strings(meta.years),
   };
 }
 

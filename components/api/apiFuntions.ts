@@ -28,6 +28,7 @@ import {
 import { decryptData } from "./encrypted";
 import { apiErrorToastId } from "./toast-api-error";
 import { authApi, userApi } from "./ApiRoutesFile";
+import { clearClientCache } from "@/lib/client-cache";
 import {
   PHONE_VERIFICATION_REQUIRED,
   requestPhoneVerification,
@@ -94,6 +95,8 @@ function clearAuthMeCache(): void {
 function clearRequestCaches(): void {
   getInFlight.clear();
   getRecentSuccess.clear();
+  // Customer portal page cache (lib/client-cache.ts): never show the previous user's data.
+  clearClientCache();
 }
 
 /** The tab switched to another signed-in user (per-role sessions): forget the previous user's cached answers. */

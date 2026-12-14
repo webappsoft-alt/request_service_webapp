@@ -14,6 +14,16 @@ export const customerPaths = {
   changeOrders: "/account/dashboard/change-orders",
   changeOrder: (jobId: string, orderId: string) =>
     `/account/dashboard/change-orders/${jobId}/${orderId}`,
+  /** Visits built from orders: upcoming / in progress, and past. */
+  appointments: "/account/dashboard/appointments",
+  /** Completed work: photos, ratings, invoices, book again. */
+  history: "/account/dashboard/history",
+  /** Balance, invoices and payments in one place. */
+  billing: "/account/dashboard/billing",
+  /** Phase 2: the customer's own home profile, equipment, people and reminders. */
+  myHome: "/account/dashboard/my-home",
+  /** Phase 2: memberships with pros and the referral link. */
+  plans: "/account/dashboard/plans",
   payments: "/account/dashboard/payments",
   payment: (id: string) => `/account/dashboard/payments/${id}`,
   messages: "/account/dashboard/messages",

@@ -7,7 +7,7 @@ export default function CustomerSupportPage() {
     <Suspense
       fallback={<CenteredSpinner label="Loading support" className="min-h-64" />}
     >
-      <CustomerSupportView />
+      <CustomerSupportView showHelp />
     </Suspense>
   );
 }

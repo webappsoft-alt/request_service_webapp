@@ -113,6 +113,21 @@ function RecordTab({
 }
 
 function getCurrentCustomerSection(pathname: string) {
+  if (pathname.startsWith(customerPaths.appointments)) {
+    return { href: customerPaths.appointments, label: "Appointments" };
+  }
+  if (pathname.startsWith(customerPaths.history)) {
+    return { href: customerPaths.history, label: "Service history" };
+  }
+  if (pathname.startsWith(customerPaths.billing)) {
+    return { href: customerPaths.billing, label: "Billing & payments" };
+  }
+  if (pathname.startsWith(customerPaths.myHome)) {
+    return { href: customerPaths.myHome, label: "My home" };
+  }
+  if (pathname.startsWith(customerPaths.plans)) {
+    return { href: customerPaths.plans, label: "Plans & rewards" };
+  }
   if (pathname.startsWith(customerPaths.requests)) {
     return { href: customerPaths.requests, label: "Quote Requests" };
   }
@@ -135,7 +150,7 @@ function getCurrentCustomerSection(pathname: string) {
     return { href: customerPaths.messages, label: "Messages" };
   }
   if (pathname.startsWith(customerPaths.support)) {
-    return { href: customerPaths.support, label: "Support" };
+    return { href: customerPaths.support, label: "Help & support" };
   }
   if (pathname.startsWith(customerPaths.settings)) {
     return { href: customerPaths.settings, label: "Settings" };

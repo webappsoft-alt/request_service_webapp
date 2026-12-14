@@ -37,7 +37,8 @@ export function BlogIndex({ initialCategorySlug, site = "customer" }: BlogIndexP
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
   const [, startTransition] = useTransition();
 
-  const PAGE_LIMIT = 9;
+  // 18 per load (client 2026-12-14): 6 full rows of 3; "See more articles" loads the next 18.
+  const PAGE_LIMIT = 18;
 
   // Debounce search input
   useEffect(() => {
@@ -140,10 +141,10 @@ export function BlogIndex({ initialCategorySlug, site = "customer" }: BlogIndexP
   const hasMore = page < totalPages;
 
   return (
-    <div className="flex flex-col gap-8">
-      {/* Top Filter Bar: Search and Category Pills */}
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-10">
+      {/* Top Filter Bar: Search and Category Pills (roomier spacing, client 2026-12-14) */}
+      <div className="flex flex-col gap-5 pt-4 md:gap-6 md:pt-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
           {/* Search Box */}
           <div className="relative w-full sm:max-w-md">
             <Search
@@ -155,7 +156,7 @@ export function BlogIndex({ initialCategorySlug, site = "customer" }: BlogIndexP
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Search articles by title, topic, or keyword..."
-              className="h-10 w-full rounded-xl border border-input bg-card pl-10 pr-9 text-sm text-foreground shadow-xs transition-colors placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-11 w-full rounded-xl border border-input bg-card pl-10 pr-9 text-sm text-foreground shadow-xs transition-colors placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
             />
             {searchInput && (
               <button
@@ -187,7 +188,7 @@ export function BlogIndex({ initialCategorySlug, site = "customer" }: BlogIndexP
 
         {/* Category Pills */}
         <div
-          className="flex flex-wrap items-center gap-2 overflow-x-auto pb-1"
+          className="flex flex-wrap items-center gap-2.5 sm:gap-3"
           role="tablist"
           aria-label="Filter articles by category"
         >
@@ -200,13 +201,13 @@ export function BlogIndex({ initialCategorySlug, site = "customer" }: BlogIndexP
                 role="tab"
                 aria-selected={isActive}
                 onClick={() => handleCategoryChange(item.value)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-all ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium transition-all ${
                   isActive
                     ? "bg-primary text-primary-foreground shadow-xs"
                     : "border border-input bg-card text-muted-foreground hover:border-input hover:bg-accent hover:text-foreground"
                 }`}
               >
-                {item.value === "" && <Sparkles className="size-3" />}
+                {item.value === "" && <Sparkles className="size-3.5" />}
                 {item.label}
               </button>
             );
@@ -217,7 +218,7 @@ export function BlogIndex({ initialCategorySlug, site = "customer" }: BlogIndexP
       {/* Grid of Articles or Skeletons or Empty State */}
       {loading ? (
         <div
-          className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
+          className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3"
           aria-busy="true"
           aria-label="Loading articles"
         >
@@ -227,7 +228,7 @@ export function BlogIndex({ initialCategorySlug, site = "customer" }: BlogIndexP
         </div>
       ) : blogs.length > 0 ? (
         <div className="flex flex-col gap-8">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
             {blogs.map((post) => (
               <BlogCard key={post._id || post.slug} post={post} site={site} />
             ))}
@@ -246,11 +247,11 @@ export function BlogIndex({ initialCategorySlug, site = "customer" }: BlogIndexP
                 {loadingMore ? (
                   <>
                     <Loader2 className="mr-2 size-4 animate-spin" />
-                    Loading more articles...
+                    Loading...
                   </>
                 ) : (
                   <>
-                    See more articles
+                    See more
                     <ChevronDown className="ml-2 size-4" />
                   </>
                 )}

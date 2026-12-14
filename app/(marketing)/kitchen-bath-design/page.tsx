@@ -206,7 +206,7 @@ export default async function KitchenBathDesignPage() {
           />
           <div className="absolute inset-x-0 bottom-0 -z-10 h-32 bg-linear-to-t from-[rgba(4,26,54,0.55)] to-transparent" aria-hidden="true" />
 
-          <Container className="grid grid-cols-1 gap-10 pt-6 pb-12 md:pt-8 md:pb-14 lg:min-h-[38rem] lg:grid-cols-[minmax(25rem,3fr)_minmax(0,4fr)] lg:content-center lg:items-center lg:gap-8 lg:py-16 xl:min-h-[43rem] xl:gap-12">
+          <Container className="grid grid-cols-1 gap-10 pt-6 pb-12 md:pt-8 md:pb-14 lg:min-h-[38rem] lg:grid-cols-[minmax(24rem,5fr)_minmax(0,7fr)] lg:content-center lg:items-center lg:gap-10 lg:py-16 xl:min-h-[43rem] xl:gap-12">
             <div className="enter-stagger flex flex-col items-start gap-4 text-white">
               <nav aria-label="Breadcrumb">
                 <ol className="flex items-center gap-2 text-[13px] text-white/60">
@@ -261,8 +261,10 @@ export default async function KitchenBathDesignPage() {
               </ul>
             </div>
 
-            {/* Showcase card: the admin's before/after pair (a real run), else a still photo. */}
-            <div className="relative w-full min-w-0">
+            {/* Showcase card: the admin's before/after pair (a real run), else a still photo. Larger on
+                desktop (client 2026-12-14): wider column, no height cap, and it reaches half-way into the
+                page's side margin (the container is 80% wide, so 5vw always stays on screen). */}
+            <div className="relative w-full min-w-0 lg:w-[calc(100%+5vw)]">
               <div className="overflow-hidden rounded-2xl bg-white p-2 shadow-[0_30px_80px_-30px_rgba(0,0,0,0.65)] dark:bg-slate-900" data-keep-white>
                 {showcase?.before && showcase?.after ? (
                   <BeforeAfterSlider
@@ -270,16 +272,16 @@ export default async function KitchenBathDesignPage() {
                     after={showcase.after}
                     alt={showcase.style ? `${showcase.style} AI redesign` : "AI kitchen redesign"}
                     variant="glass"
-                    className="aspect-[16/11] max-h-[400px] lg:max-h-[440px] w-full rounded-xl"
+                    className="aspect-[16/11] max-h-[400px] w-full rounded-xl lg:aspect-[16/10] lg:max-h-none"
                   />
                 ) : (
-                  <div className="relative aspect-[16/11] max-h-[400px] lg:max-h-[440px] w-full overflow-hidden rounded-xl">
+                  <div className="relative aspect-[16/11] max-h-[400px] w-full overflow-hidden rounded-xl lg:aspect-[16/10] lg:max-h-none">
                     <Image
                       src={FALLBACK_HERO_IMAGE}
                       alt="A kitchen redesigned with the AI design tool"
                       fill
                       preload
-                      sizes="(min-width: 1024px) 800px, 100vw"
+                      sizes="(min-width: 1024px) 900px, 100vw"
                       className="object-cover"
                     />
                   </div>

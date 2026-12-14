@@ -273,7 +273,8 @@ export function StyleShowcase({
         />
       </div>
 
-      <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" data-stagger>
+      {/* Larger cards (client 2026-12-14): 3 per row max, so 12 styles fill 4 even rows. */}
+      <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6" data-stagger>
         {shown.map((style) => {
           const { materials, palette } = describeStyle(style, byId);
           const summary =
@@ -285,10 +286,10 @@ export function StyleShowcase({
               <button
                 type="button"
                 onClick={() => tryStyleInDesigner({ roomType: style.roomType, styleId: style.id })}
-                className="group flex w-full flex-col overflow-hidden rounded-xl border border-border-card bg-card text-left transition-[transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-[0_16px_40px_-24px_rgba(0,63,125,0.4)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                className="group flex w-full flex-col overflow-hidden rounded-2xl border border-border-card bg-card text-left transition-[transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-[0_16px_40px_-24px_rgba(0,63,125,0.4)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 aria-label={`Load the ${style.name} ${style.roomType} style in the studio`}
               >
-                <span className="relative block aspect-[4/3] w-full overflow-hidden bg-muted">
+                <span className="relative block aspect-[4/3] w-full overflow-hidden bg-muted lg:aspect-[16/11]">
                   {style.image ? (
                     // eslint-disable-next-line @next/next/no-img-element -- admin-uploaded style photo (our storage)
                     <img
@@ -309,10 +310,10 @@ export function StyleShowcase({
                   )}
                 </span>
 
-                <span className="flex flex-1 flex-col gap-2.5 px-4 pt-3.5 pb-4">
+                <span className="flex flex-1 flex-col gap-3 px-5 pt-4 pb-5">
                   <span className="flex flex-col gap-0.5">
-                    <span className="truncate text-[15px] font-semibold tracking-tight text-foreground">{style.name}</span>
-                    <span className="line-clamp-2 text-[13px] leading-5 text-muted-foreground">{summary}</span>
+                    <span className="truncate text-base font-semibold tracking-tight text-foreground sm:text-[17px]">{style.name}</span>
+                    <span className="line-clamp-2 text-sm leading-5 text-muted-foreground">{summary}</span>
                   </span>
 
                   {/* Finishes: stacked swatch dots + names on one line (no chips, no divider) */}

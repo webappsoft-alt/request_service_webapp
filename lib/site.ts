@@ -7,7 +7,9 @@ export const HERO_PRO_IMAGE = "/images/home/split-provider.jpg";
  * no houses; the file stays on disk, unused). HERO_HOME_IMAGE stays the fallback for categories /
  * provider media / auth screens.
  */
-export const HERO_BANNER_IMAGE = "/images/home/hero-pro-painter.jpg";
+// Handyman installing a closet organizer (public/images/home/new/, 2026-12-14). Spaces in the
+// file name are URL-encoded so next/image and plain <img> both resolve it.
+export const HERO_BANNER_IMAGE = encodeURI("/images/home/new/Handyman Installing a Custom Closet Organizer.jpg");
 
 const DEFAULT_SITE_URL = "https://requestservice.com";
 

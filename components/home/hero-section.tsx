@@ -9,17 +9,21 @@ const trustMarkers = [
   { icon: Wallet, label: "Clear project details" },
 ];
 
-/** Landing slideshow: pros at work alternate with home interiors: painter, living room, electrician,
- *  kitchen, plumber. The house-exterior photo was removed 2026-12-12 (client wants service images, no
- *  houses). The living room and kitchen are Unsplash photos (2026-12-11); the 3 contractor photos were
- *  added 2026-12-12 (1024–1280px wide, framed on the faces).
- *  Same cross-fade + slow zoom for every slide; timings for 5 slides live in globals.css. */
+/** Landing slideshow (2026-12-14, client: only the new photos in public/images/home/new/, 1672×941):
+ *  handyman (closet organizer) first, then cleaning, roofing, painting, plumbing, closet shelving.
+ *  Every subject sits right of centre, clear of the copy on the left. `position` (x% y%): the wide,
+ *  short desktop hero can only show a horizontal band of a 16:9 photo, so y anchors the band just above
+ *  the worker's head and the rest of the scene (hands, tools, work area) fills the band below it.
+ *  Phones crop the sides instead, so x keeps the worker in view there.
+ *  Same cross-fade + slow zoom for every slide; timings for 6 slides live in globals.css. */
+const newHeroImage = (name: string) => encodeURI(`/images/home/new/${name}.jpg`);
 const HERO_SLIDES = [
-  { src: HERO_BANNER_IMAGE, position: "object-[50%_35%]" },
-  { src: "/images/home/hero-slide-living.jpg", position: "object-[50%_62%]" },
-  { src: "/images/home/hero-pro-electrician.jpg", position: "object-[50%_30%]" },
-  { src: "/images/home/hero-slide-kitchen.jpg", position: "object-[50%_58%]" },
-  { src: "/images/home/hero-pro-plumber.jpg", position: "object-[50%_30%]" },
+  { src: HERO_BANNER_IMAGE, position: "object-[55%_10%]" },
+  { src: newHeroImage("Cleaning Ladies Cleans The House"), position: "object-[68%_8%]" },
+  { src: newHeroImage("Roofing Crew in Action"), position: "object-[70%_6%]" },
+  { src: newHeroImage("Painter Spraying House Siding"), position: "object-[75%_4%]" },
+  { src: newHeroImage("Hardworking Plumber in a Rusty Utility Room"), position: "object-[48%_6%]" },
+  { src: newHeroImage("Handyman Installing White Closet Shelving"), position: "object-[50%_18%]" },
 ] as const;
 
 export function HeroSection({ slideshow = false }: { slideshow?: boolean }) {
@@ -31,8 +35,8 @@ export function HeroSection({ slideshow = false }: { slideshow?: boolean }) {
           prefers the full-width photo.) */}
       <div className="relative min-h-72 w-full sm:h-[24rem] lg:h-[38rem] xl:h-[43rem]">
         {slideshow ? (
-          // Landing page only: 5 photos cross-fade with a slow zoom (CSS `hero-slide` in globals.css;
-          // no horizontal slide, and reduced motion shows slide 1 only). sizes=110vw covers the 1.1x zoom
+          // Landing page only: 6 photos cross-fade with a slow zoom (CSS `hero-slide` in globals.css;
+          // no horizontal slide, and reduced motion shows slide 1 only). sizes=105vw covers the 1.04x zoom
           // so the zoomed frame stays sharp.
           <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
             {HERO_SLIDES.map((slide, index) => (
@@ -42,7 +46,7 @@ export function HeroSection({ slideshow = false }: { slideshow?: boolean }) {
                   alt=""
                   fill
                   preload={index === 0}
-                  sizes="110vw"
+                  sizes="105vw"
                   quality={80}
                   className={`object-cover ${slide.position}`}
                 />
@@ -51,14 +55,14 @@ export function HeroSection({ slideshow = false }: { slideshow?: boolean }) {
           </div>
         ) : (
           <Image
-            // Same first photo as the slideshow (painter at work; Next serves sized AVIF/WebP).
+            // Same first photo as the slideshow (handyman at work; Next serves sized AVIF/WebP).
             src={HERO_BANNER_IMAGE}
             alt=""
             fill
             preload
             sizes="100vw"
             quality={80}
-            className="object-cover object-[50%_35%]"
+            className="object-cover object-[55%_10%]"
           />
         )}
 

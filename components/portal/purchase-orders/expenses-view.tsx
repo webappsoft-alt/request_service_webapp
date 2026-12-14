@@ -26,7 +26,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { OptionSelect } from "@/components/ui/option-select";
 import { CenteredSpinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -556,29 +556,29 @@ export function ExpensesView() {
             <Input id="exp-job" placeholder="Job number" value={filters.jobNumber} onChange={(e) => patch({ jobNumber: e.target.value })} />
           </FieldBlock>
           <FieldBlock label="Payment" htmlFor="exp-status">
-            <NativeSelect
+            <OptionSelect
               id="exp-status"
-              className="w-full"
               value={filters.paymentStatus}
-              onChange={(e) => patch({ paymentStatus: e.target.value as Filters["paymentStatus"] })}
-            >
-              <option value="">Any</option>
-              <option value="unpaid">Unpaid</option>
-              <option value="partial">Partly paid</option>
-              <option value="paid">Paid</option>
-            </NativeSelect>
+              onValueChange={(next) => patch({ paymentStatus: next as Filters["paymentStatus"] })}
+              options={[
+                { value: "", label: "Any" },
+                { value: "unpaid", label: "Unpaid" },
+                { value: "partial", label: "Partly paid" },
+                { value: "paid", label: "Paid" },
+              ]}
+            />
           </FieldBlock>
           <FieldBlock label="Type" htmlFor="exp-source">
-            <NativeSelect
+            <OptionSelect
               id="exp-source"
-              className="w-full"
               value={filters.source}
-              onChange={(e) => patch({ source: e.target.value as Filters["source"] })}
-            >
-              <option value="">All</option>
-              <option value="purchase_order">Purchase orders</option>
-              <option value="manual">Other expenses</option>
-            </NativeSelect>
+              onValueChange={(next) => patch({ source: next as Filters["source"] })}
+              options={[
+                { value: "", label: "All" },
+                { value: "purchase_order", label: "Purchase orders" },
+                { value: "manual", label: "Other expenses" },
+              ]}
+            />
           </FieldBlock>
           <FieldBlock label="From" htmlFor="exp-from">
             <Input id="exp-from" type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => patch({ from: e.target.value })} />
@@ -845,17 +845,23 @@ function ExpenseDialog({ expense, onClose, onSaved }: { expense: Expense | null;
             <Input id="exp-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </FieldBlock>
           <FieldBlock label="Category" htmlFor="exp-category">
-            <NativeSelect id="exp-category" className="w-full" value={category} onChange={(e) => setCategory(e.target.value)}>
-              {EXPENSE_CATEGORIES.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </NativeSelect>
+            <OptionSelect
+              id="exp-category"
+              value={category}
+              onValueChange={setCategory}
+              options={EXPENSE_CATEGORIES.map((c) => ({ value: c, label: c }))}
+            />
           </FieldBlock>
           <FieldBlock label="Paid?" htmlFor="exp-paid">
-            <NativeSelect id="exp-paid" className="w-full" value={paid ? "yes" : "no"} onChange={(e) => setPaid(e.target.value === "yes")}>
-              <option value="yes">Paid</option>
-              <option value="no">Not paid yet</option>
-            </NativeSelect>
+            <OptionSelect
+              id="exp-paid"
+              value={paid ? "yes" : "no"}
+              onValueChange={(next) => setPaid(next === "yes")}
+              options={[
+                { value: "yes", label: "Paid" },
+                { value: "no", label: "Not paid yet" },
+              ]}
+            />
           </FieldBlock>
           <FieldBlock label="Description" htmlFor="exp-desc" className="sm:col-span-2">
             <Input id="exp-desc" maxLength={500} placeholder="e.g. Truck fuel, city permit" value={description} onChange={(e) => setDescription(e.target.value)} />

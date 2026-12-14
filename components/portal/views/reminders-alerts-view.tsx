@@ -19,10 +19,7 @@ import { providerApi } from "@/components/api/ApiRoutesFile";
 import { extractErrorMessage } from "@/components/api/extractErrorMessage";
 import { AiCallingSwitch } from "@/components/ai-calling/ai-calling-switch";
 import { PortalPage } from "@/components/portal/portal-page";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { OptionSelect } from "@/components/ui/option-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -386,19 +383,15 @@ function SelectRow({
       <label htmlFor={id} className="text-sm text-foreground">
         {label}
       </label>
-      <NativeSelect
+      <OptionSelect
         id={id}
         size="sm"
+        className="w-auto min-w-28"
         value={String(value)}
         disabled={busy || disabled}
-        onChange={(event) => onChange(Number(event.target.value))}
-      >
-        {list.map((option) => (
-          <NativeSelectOption key={option} value={String(option)}>
-            {format(option)}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
+        onValueChange={(next) => onChange(Number(next))}
+        options={list.map((option) => ({ value: String(option), label: format(option) }))}
+      />
     </div>
   );
 }

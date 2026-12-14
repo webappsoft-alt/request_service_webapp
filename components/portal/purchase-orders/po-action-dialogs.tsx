@@ -16,7 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { OptionSelect } from "@/components/ui/option-select";
 import { Textarea } from "@/components/ui/textarea";
 import {
   cancelPurchaseOrder,
@@ -356,13 +356,15 @@ export function PoPaymentDialog({
             <Input id="pay-date" type="date" value={day} max={todayInput()} onChange={(e) => setDay(e.target.value)} />
           </FieldBlock>
           <FieldBlock label="Method" htmlFor="pay-method" className="col-span-2 sm:col-span-1">
-            <NativeSelect id="pay-method" value={method} onChange={(e) => setMethod(e.target.value as PoPaymentMethod)}>
-              {(Object.keys(PAYMENT_METHOD_LABEL) as PoPaymentMethod[]).map((key) => (
-                <NativeSelectOption key={key} value={key}>
-                  {PAYMENT_METHOD_LABEL[key]}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+            <OptionSelect
+              id="pay-method"
+              value={method}
+              onValueChange={(next) => setMethod(next as PoPaymentMethod)}
+              options={(Object.keys(PAYMENT_METHOD_LABEL) as PoPaymentMethod[]).map((key) => ({
+                value: key,
+                label: PAYMENT_METHOD_LABEL[key],
+              }))}
+            />
           </FieldBlock>
           <FieldBlock label="Reference #" htmlFor="pay-ref" className="col-span-2 sm:col-span-1">
             <Input id="pay-ref" value={reference} maxLength={120} placeholder="Check # / transaction ID" onChange={(e) => setReference(e.target.value)} />

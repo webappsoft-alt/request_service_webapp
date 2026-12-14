@@ -101,27 +101,35 @@ export function getAvatarColor(name?: string): string {
   return AVATAR_COLORS[index];
 }
 
-/** Unread conversations first, then most recently updated. Stable for equal keys. */
-export function compareChatThreadsByUnreadThenRecent<
-  T extends {
-    updatedAt?: string;
-    unreadForProvider?: number;
-    unreadForCustomer?: number;
-  },
->(a: T, b: T, unreadOf: (thread: T) => number): number {
-  const aUnread = unreadOf(a) > 0 ? 1 : 0;
-  const bUnread = unreadOf(b) > 0 ? 1 : 0;
-  if (bUnread !== aUnread) return bUnread - aUnread;
-  return (b.updatedAt || "").localeCompare(a.updatedAt || "");
+type SortableThread = {
+  updatedAt?: string;
+  unreadForProvider?: number;
+  unreadForCustomer?: number;
+  messages?: { at?: string }[];
+};
+
+function threadActivityTime(thread: SortableThread): number {
+  const at = thread.messages?.at(-1)?.at || thread.updatedAt;
+  const time = at ? Date.parse(at) : NaN;
+  return Number.isFinite(time) ? time : 0;
 }
 
-export function sortChatThreadsByUnreadThenRecent<
-  T extends {
-    updatedAt?: string;
-    unreadForProvider?: number;
-    unreadForCustomer?: number;
-  },
->(threads: T[], unreadOf: (thread: T) => number): T[] {
+/**
+ * Most recent conversation first (latest message, else updatedAt), like a phone inbox.
+ * Unread only breaks ties; it no longer pins old threads above newer ones.
+ * Stable for equal keys. (Name kept for existing callers.)
+ */
+export function compareChatThreadsByUnreadThenRecent<T extends SortableThread>(
+  a: T,
+  b: T,
+  unreadOf: (thread: T) => number,
+): number {
+  const diff = threadActivityTime(b) - threadActivityTime(a);
+  if (diff !== 0) return diff;
+  return (unreadOf(b) > 0 ? 1 : 0) - (unreadOf(a) > 0 ? 1 : 0);
+}
+
+export function sortChatThreadsByUnreadThenRecent<T extends SortableThread>(threads: T[], unreadOf: (thread: T) => number): T[] {
   return [...threads].sort((a, b) =>
     compareChatThreadsByUnreadThenRecent(a, b, unreadOf),
   );

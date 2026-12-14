@@ -26,7 +26,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { OptionSelect } from "@/components/ui/option-select";
 import {
   Select,
   SelectContent,
@@ -925,13 +925,14 @@ export function CreateVendorDialog({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="ven-terms">Payment terms</FieldLabel>
-              <NativeSelect id="ven-terms" value={terms} onChange={(change) => setTerms(change.target.value)}>
-                {[...new Set(["COD", "Net 15", "Net 30", "Net 60", terms])].map((term) => (
-                  <NativeSelectOption key={term} value={term}>
-                    {term}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+              <OptionSelect
+                id="ven-terms"
+                value={terms}
+                onValueChange={setTerms}
+                options={[...new Set(["COD", "Net 15", "Net 30", "Net 60", terms])]
+                  .filter(Boolean)
+                  .map((term) => ({ value: term, label: term }))}
+              />
             </Field>
             <Field>
               <FieldLabel htmlFor="ven-taxid">Tax ID / EIN</FieldLabel>

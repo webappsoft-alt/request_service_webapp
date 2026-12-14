@@ -14,6 +14,7 @@ import {
   Images,
   Inbox,
   LayoutDashboard,
+  LifeBuoy,
   ListTodo,
   MapPin,
   MapPinned,
@@ -124,6 +125,7 @@ export const portalNavGroups: PortalNavGroup[] = [
       { href: "/pro/dashboard/services", label: "Fixed services", icon: Wrench, description: "Fixed-price services customers can book" },
       { href: "/pro/dashboard/billing", label: "Utilities", icon: Wallet, description: "Tax, payment and app utilities" },
       { href: "/pro/dashboard/reports", label: "Reports", icon: BarChart3, description: "Sales, job and team reports" },
+      { href: "/pro/dashboard/support", label: "Support", icon: LifeBuoy, description: "Your Contact Us inquiries and our team's responses" },
     ],
   },
 ];

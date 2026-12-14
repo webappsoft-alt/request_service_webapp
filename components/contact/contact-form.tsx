@@ -7,15 +7,19 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Spinner } from "@/components/ui/spinner";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { submitContactUs } from "@/store/contactUsSlice";
 import { selectAuthUser } from "@/store/authSlice";
 import { customerPaths } from "@/lib/customer-paths";
+import { proPaths } from "@/lib/pro-paths";
 
 const subjects = [
   "General question",
@@ -26,7 +30,12 @@ const subjects = [
   "Technical support",
 ];
 
-export function ContactForm() {
+type ContactFormProps = {
+  /** Called after a successful send (e.g. the portal Support dialog closes and reloads). */
+  onSubmitted?: () => void;
+};
+
+export function ContactForm({ onSubmitted }: ContactFormProps = {}) {
   const dispatch = useAppDispatch();
   const submitting = useAppSelector((state) => state.contactUs.submitting);
   const authUser = useAppSelector(selectAuthUser);
@@ -60,16 +69,23 @@ export function ContactForm() {
           message,
         }),
       ).unwrap();
-      // Signed-in customers can track the admin's reply under Support.
+      // Signed-in Customers and Pros can track the team's reply under Support.
+      const supportPath =
+        authUser?.role === "customer"
+          ? customerPaths.support
+          : authUser?.role === "provider"
+            ? proPaths.support
+            : null;
+      if (onSubmitted) {
+        // Already inside Support: the list refreshes, no link needed.
+        toast.success(result.message);
+        onSubmitted();
+        return;
+      }
       toast.success(
         result.message,
-        authUser?.role === "customer"
-          ? {
-              action: {
-                label: "View in Support",
-                onClick: () => router.push(customerPaths.support),
-              },
-            }
+        supportPath
+          ? { action: { label: "View in Support", onClick: () => router.push(supportPath) } }
           : undefined,
       );
       setFormKey((key) => key + 1);
@@ -84,8 +100,9 @@ export function ContactForm() {
 
   return (
     <form
-      key={formKey}
-      id="contact-form"
+      // Remount once the session loads so the name and email prefill appears.
+      key={`${formKey}-${authUser?.id || authUser?.email || "guest"}`}
+      id={onSubmitted ? undefined : "contact-form"}
       onSubmit={onSubmit}
       className="flex flex-col gap-5"
     >
@@ -98,6 +115,7 @@ export function ContactForm() {
               name="firstName"
               autoComplete="given-name"
               placeholder="Enter your first name"
+              defaultValue={authUser?.firstName || ""}
               required
               disabled={submitting}
             />
@@ -109,6 +127,7 @@ export function ContactForm() {
               name="lastName"
               autoComplete="family-name"
               placeholder="Enter your last name"
+              defaultValue={authUser?.lastName || ""}
               required
               disabled={submitting}
             />
@@ -122,26 +141,30 @@ export function ContactForm() {
             type="email"
             autoComplete="email"
             placeholder="Enter your email address"
+            defaultValue={authUser?.email || ""}
             required
             disabled={submitting}
           />
         </Field>
         <Field>
           <FieldLabel htmlFor="contact-subject">Subject</FieldLabel>
-          <NativeSelect
-            id="contact-subject"
-            name="subject"
-            required
-            className="w-full"
-            disabled={submitting}
-          >
-            <NativeSelectOption value="">Select a topic</NativeSelectOption>
-            {subjects.map((subject) => (
-              <NativeSelectOption key={subject} value={subject}>
-                {subject}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+          {/* name= keeps the value in FormData (Radix renders a hidden native select). */}
+          <Select name="subject" required disabled={submitting}>
+            <SelectTrigger id="contact-subject" className="w-full">
+              <SelectValue placeholder="Select a topic" />
+            </SelectTrigger>
+            <SelectContent
+              position="popper"
+              align="start"
+              className="z-[100] w-[var(--radix-select-trigger-width)]"
+            >
+              {subjects.map((subject) => (
+                <SelectItem key={subject} value={subject}>
+                  {subject}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </Field>
         <Field>
           <FieldLabel htmlFor="contact-message">Message</FieldLabel>

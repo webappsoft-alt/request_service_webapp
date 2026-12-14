@@ -15,7 +15,7 @@ import { ImageGallerySlider } from "@/components/shared/image-gallery-slider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { OptionSelect } from "@/components/ui/option-select";
 import { CustomerOrderCardSkeleton } from "@/components/shared/loading-skeletons";
 import { CenteredSpinner } from "@/components/ui/spinner";
 import { NoData } from "@/components/shared/no-data";
@@ -305,27 +305,27 @@ export function CustomerOrdersView() {
             aria-label="Search orders"
             className="sm:max-w-xs"
           />
-          <NativeSelect
+          <OptionSelect
             className="sm:w-48"
             value={statusFilter}
-            onChange={(event) => {
-              const next = event.target.value;
+            onValueChange={(next) => {
               setStatusFilter(next);
               setPage(1);
               loadOrders(1, next);
             }}
             aria-label="Filter by status"
-          >
-            <NativeSelectOption value="">All statuses</NativeSelectOption>
-            <NativeSelectOption value="PENDING">Pending</NativeSelectOption>
-            <NativeSelectOption value="CONFIRMED">Confirmed</NativeSelectOption>
-            <NativeSelectOption value="IN_TRANSIT">In transit</NativeSelectOption>
-            <NativeSelectOption value="IN_PROGRESS">In progress</NativeSelectOption>
-            <NativeSelectOption value="WORK_COMPLETED">Work completed</NativeSelectOption>
-            <NativeSelectOption value="COMPLETED">Completed</NativeSelectOption>
-            <NativeSelectOption value="CANCELLED">Cancelled</NativeSelectOption>
-            <NativeSelectOption value="DISPUTED">Disputed</NativeSelectOption>
-          </NativeSelect>
+            options={[
+              { value: "", label: "All statuses" },
+              { value: "PENDING", label: "Pending" },
+              { value: "CONFIRMED", label: "Confirmed" },
+              { value: "IN_TRANSIT", label: "In transit" },
+              { value: "IN_PROGRESS", label: "In progress" },
+              { value: "WORK_COMPLETED", label: "Work completed" },
+              { value: "COMPLETED", label: "Completed" },
+              { value: "CANCELLED", label: "Cancelled" },
+              { value: "DISPUTED", label: "Disputed" },
+            ]}
+          />
         </div>
 
         {showInitialLoading ? (

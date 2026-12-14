@@ -22,6 +22,10 @@ export const proPaths = {
   forgotPassword: "/pro/forgot-password",
   resetPassword: "/pro/reset-password",
   dashboard: "/pro/dashboard",
+  /** Pro's own Contact Us inquiries + the team's responses. */
+  support: "/pro/dashboard/support",
+  /** Direct chat with the support team. */
+  supportChat: "/pro/dashboard/messages?direct=admin",
 } as const;
 
 /**

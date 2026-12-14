@@ -217,7 +217,7 @@ const COMPOUND_PATTERNS: CompoundPattern[] = [
 
   // ── Add specific appliances (must come before generic cabinet) ─────────
   {
-    pattern: /add\s+(?:a\s+)?(?:french\s+door\s+)?(fridge|refrigerator)(?:\s+(?:to|on)\s+(?:the\s+)?(north|south|east|west|left|right))?/i,
+    pattern: /(?:add|place|put|i want(?:\s+that)?(?:\s+to)?(?:\s+(?:place|put|add))?)\s+(?:a\s+)?(?:french\s+door\s+)?(fridge|refrigerator)(?:\s+(?:to|on|in)\s+(?:the\s+)?(north|south|east|west|left|right))?/i,
     tool: "add_catalog_object",
     extractArgs: (m) => ({ catalogId: "appliance-fridge-36", wall: normalizeWall(m[2]) }),
     describe: (a) => `Add refrigerator to ${a.wall ?? "north"} wall`,
@@ -273,6 +273,20 @@ const COMPOUND_PATTERNS: CompoundPattern[] = [
     describe: (a) => `Add vanity to ${a.wall ?? "north"} wall`,
   },
 
+  // ── Add door / window (compound: "cabinets and a door as well as a window")
+  {
+    pattern: /^(?:(?:add|place|put)\s+)?(?:a\s+)?(?<!cabinet\s)doors?\b(?:\s+(?:to|on|in)\s+(?:the\s+)?(north|south|east|west|left|right))?/i,
+    tool: "add_wall_opening",
+    extractArgs: (m) => ({ type: "door", wall: normalizeWall(m[1]) }),
+    describe: (a) => `Add a door to the ${a.wall ?? "north"} wall`,
+  },
+  {
+    pattern: /^(?:(?:add|place|put)\s+)?(?:a\s+)?windows?\b(?:\s+(?:to|on|in)\s+(?:the\s+)?(north|south|east|west|left|right))?/i,
+    tool: "add_wall_opening",
+    extractArgs: (m) => ({ type: "window", wall: normalizeWall(m[1]) }),
+    describe: (a) => `Add a window to the ${a.wall ?? "north"} wall`,
+  },
+
   // ── Add generic cabinet ────────────────────────────────────────────────
   {
     pattern: /add\s+(?:a\s+)?(?:(\d+)(?:"|inch|in)?\s+)?(?:upper|wall)\s+cabinet(?:\s+(?:to|on)\s+(?:the\s+)?(north|south|east|west|left|right))?/i,
@@ -303,6 +317,17 @@ const COMPOUND_PATTERNS: CompoundPattern[] = [
       itemType: "cabinet",
     }),
     describe: (a) => `Add pantry cabinet to ${a.wall ?? "north"} wall`,
+  },
+  {
+    pattern: /^(?:(?:add|place|put)\s+)?(?:(\d+)\s+)?(?:the\s+)?cabinets?\b(?:\s+(?:to|on|in)\s+(?:the\s+)?(north|south|east|west|left|right))?/i,
+    tool: "add_catalog_object",
+    extractArgs: (m) => ({
+      catalogId: "base-standard-36",
+      wall: normalizeWall(m[2]),
+      fillWall: !m[1],
+      itemType: "base_cabinet",
+    }),
+    describe: (a) => `Add cabinets to ${a.wall ?? "north"} wall`,
   },
 
   // ── Viewport mode ──────────────────────────────────────────────────────
@@ -375,7 +400,7 @@ function normSize(raw: string | undefined, fallback: string): string {
 
 // Conjunctions that split compound commands
 const SPLIT_PATTERN =
-  /\b(?:and\s+(?:also\s+)?|then\s+(?:also\s+)?|also\s+|after\s+that\s+|next\s+|,\s+(?:and\s+)?)\b/i;
+  /\b(?:and\s+(?:also\s+)?|as well as|then\s+(?:also\s+)?|also\s+|after\s+that\s+|next\s+|,\s+(?:and\s+)?)\b/i;
 
 // ---------------------------------------------------------------------------
 // Public API

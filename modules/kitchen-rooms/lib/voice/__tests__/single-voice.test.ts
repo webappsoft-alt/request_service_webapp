@@ -165,7 +165,7 @@ describe("single Luma voice", () => {
     expect(statuses.filter((s) => s === "connected").length).toBe(0);
   });
 
-  it("parallel tool calls produce ONE spoken follow-up, after all of them finish", async () => {
+  it("speaks a confirmation as soon as each placement tool finishes", async () => {
     const resolvers: Array<() => void> = [];
     const a = new OpenAIRealtimeWebRTCClient({
       onToolCall: () => new Promise((r) => resolvers.push(() => r({ success: true }))),
@@ -175,22 +175,25 @@ describe("single Luma voice", () => {
 
     await dc.emit({ type: "response.created" });
     const t1 = dc.emit({ type: "response.function_call_arguments.done", call_id: "c1", name: "add_catalog_object", arguments: "{}" });
-    const t2 = dc.emit({ type: "response.function_call_arguments.done", call_id: "c2", name: "delete_object", arguments: "{}" });
+    const t2 = dc.emit({ type: "response.function_call_arguments.done", call_id: "c2", name: "add_wall_opening", arguments: "{}" });
     await dc.emit({ type: "response.done" });
     expect(responseCreates(dc).length).toBe(0);
 
     resolvers[0]();
     await t1;
-    expect(responseCreates(dc).length).toBe(0); // c2 still running
+    expect(responseCreates(dc).length).toBe(1);
+    expect(responseCreates(dc)[0].response.instructions).toMatch(/ONLY this item/);
 
     resolvers[1]();
     await t2;
     expect(responseCreates(dc).length).toBe(1);
-    expect(responseCreates(dc)[0].response).toMatchObject({
-      max_output_tokens: 100,
+
+    await dc.emit({ type: "response.done" });
+    expect(responseCreates(dc).length).toBe(2);
+    expect(responseCreates(dc)[1].response).toMatchObject({
+      max_output_tokens: 80,
       tool_choice: "none",
     });
-    expect(responseCreates(dc)[0].response.instructions).toMatch(/one brief natural confirmation/);
     expect(dc.sent.filter((m) => m.item?.type === "function_call_output").length).toBe(2);
   });
 

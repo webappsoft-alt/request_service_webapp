@@ -72,8 +72,10 @@ import {
   deriveCabinetConfig,
 } from "@/modules/kitchen-rooms/lib/parametric/cabinet-rules";
 import {
+  createProjectMaterialPreviewUrl,
   loadProjectMaterials,
   PROJECT_MATERIALS_UPDATED_EVENT,
+  revokeProjectMaterialPreviewUrl,
   saveProjectMaterials,
   type StoredProjectMaterial,
 } from "@/modules/kitchen-rooms/lib/projects/project-material-storage";
@@ -227,17 +229,17 @@ export function PropertyInspector({
             u.itemType.toLowerCase().includes("ceiling"),
         );
         setUploadedCountertops((prev) => {
-          prev.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+          prev.forEach((p) => revokeProjectMaterialPreviewUrl(p.previewUrl));
           return nextCountertops.map((u) => ({
             ...u,
-            previewUrl: URL.createObjectURL(u.file),
+            previewUrl: createProjectMaterialPreviewUrl(u),
           }));
         });
         setUploadedCeilings((prev) => {
-          prev.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+          prev.forEach((p) => revokeProjectMaterialPreviewUrl(p.previewUrl));
           return nextCeilings.map((u) => ({
             ...u,
-            previewUrl: URL.createObjectURL(u.file),
+            previewUrl: createProjectMaterialPreviewUrl(u),
           }));
         });
       } catch {
@@ -258,13 +260,13 @@ export function PropertyInspector({
 
   React.useEffect(() => {
     return () => {
-      uploadedCountertops.forEach((u) => URL.revokeObjectURL(u.previewUrl));
+      uploadedCountertops.forEach((u) => revokeProjectMaterialPreviewUrl(u.previewUrl));
     };
   }, [uploadedCountertops]);
 
   React.useEffect(() => {
     return () => {
-      uploadedCeilings.forEach((u) => URL.revokeObjectURL(u.previewUrl));
+      uploadedCeilings.forEach((u) => revokeProjectMaterialPreviewUrl(u.previewUrl));
     };
   }, [uploadedCeilings]);
 

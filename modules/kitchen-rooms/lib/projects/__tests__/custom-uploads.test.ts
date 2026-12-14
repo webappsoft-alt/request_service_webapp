@@ -3,6 +3,7 @@ import {
   UPLOAD_ITEM_TYPES,
   doesUploadMatchCategory,
 } from "@/modules/kitchen-rooms/lib/projects/custom-upload-types";
+import { saveProjectGeneratedPreview } from "@/modules/kitchen-rooms/lib/projects/project-material-storage";
 
 const imagesEditMock = vi.fn();
 const imagesGenerateMock = vi.fn();
@@ -19,6 +20,31 @@ describe("Custom Upload Types & Category Matching", () => {
     expect(values).toContain("Faucet");
     expect(values).toContain("Tile");
     expect(values).toContain("Other");
+  });
+
+  describe("AI-generated image persistence", () => {
+    it("persists the Firebase URL instead of the temporary image data URL", async () => {
+      const firebaseUrl =
+        "https://storage.googleapis.com/test-bucket/kitchen/ai-generated/image.png";
+      const previews = await saveProjectGeneratedPreview(
+        `firebase-preview-${Date.now()}`,
+        {
+          id: "generated-image",
+          imageDataUrl: "data:image/png;base64,AAAA",
+          imageUrl: firebaseUrl,
+          imageStoragePath:
+            "kitchen/ai-generated/00000000-0000-4000-8000-000000000001.png",
+          viewMode: "chat",
+          notes: "Generated image",
+          itemTypes: ["Furniture"],
+          uploadIds: [],
+          createdAt: new Date().toISOString(),
+        },
+      );
+
+      expect(previews[0].imageDataUrl).toBe(firebaseUrl);
+      expect(previews[0].imageStoragePath).toContain("kitchen/ai-generated/");
+    });
   });
 
   it("matches uploaded items strictly to their matching category lists and sub-tabs", () => {

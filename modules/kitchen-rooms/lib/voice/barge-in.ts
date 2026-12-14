@@ -26,13 +26,10 @@ import { isWhisperHallucination } from "@/modules/kitchen-rooms/lib/voice/transc
  */
 export const SERVER_TURN_DETECTION = {
   type: "server_vad",
-  threshold: 0.65,
-  // Keep the first word and let the user pause briefly mid-sentence
-  // without the command being cut in two (500ms split accented,
-  // slower speech into half-sentences).
+  threshold: 0.55,
+  // Preserve the first word and give slower speakers room to begin.
   prefix_padding_ms: 500,
-  // Wait long enough for breathing, thinking, and a mid-sentence comma.
-  // Short gaps must not end the user's turn.
+  // Do not split slower speech at a short mid-sentence pause.
   silence_duration_ms: 1500,
   create_response: false,
   interrupt_response: false,

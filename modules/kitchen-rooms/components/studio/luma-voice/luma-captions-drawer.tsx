@@ -16,7 +16,11 @@ export interface ActionReceiptItem {
 
 export interface GeneratedChatImage {
   id: string;
+  /** Temporary image data during generation or the Firebase URL after restore. */
   imageDataUrl: string;
+  imageUrl?: string;
+  imageStoragePath?: string;
+  projectAssetId?: string;
   title: string;
   itemType: string;
   prompt: string;

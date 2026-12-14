@@ -1,18 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Box, MessageSquarePlus, Sparkles, Trash2 } from "lucide-react";
 import {
+  createProjectMaterialPreviewUrl,
   loadProjectDesignBundle,
-  PROJECT_MATERIALS_UPDATED_EVENT,
+  revokeProjectMaterialPreviewUrl,
   saveProjectMaterials,
   type StoredProjectMaterial,
   type UploadChatEditPayload,
 } from "@/modules/kitchen-rooms/lib/projects/project-material-storage";
 import {
   doesUploadMatchCategory,
-  isAiGeneratedAsset,
+  UPLOAD_ITEM_TYPES,
 } from "@/modules/kitchen-rooms/lib/projects/custom-upload-types";
+import {
+  PROJECT_ASSETS_UPDATED_EVENT,
+  ProjectApi,
+  type ProjectGeneratedAssetDto,
+} from "@/modules/kitchen-rooms/lib/api/project-api";
 import { toast } from "sonner";
 
 /**
@@ -20,8 +26,7 @@ import { toast } from "sonner";
  * Objects carry a 3D model spec and are placed as real 3D models; surfaces
  * (ceiling, floor, walls, backsplash, countertop) are applied as finishes.
  *
- * The full stored list (including older user uploads, which are hidden here)
- * is kept in state so saving never drops entries this view does not show.
+ * The backend project asset list is the source of truth for this panel.
  */
 type AssetEntry = StoredProjectMaterial & { previewUrl: string };
 
@@ -39,7 +44,9 @@ export interface CustomMaterialUploadsProps {
     itemType: string;
     typeKey: string;
     notes: string;
-    file: File;
+    file?: File;
+    imageUrl?: string;
+    imageStoragePath?: string;
     objectSpec?: StoredProjectMaterial["objectSpec"];
   }) => boolean | void | Promise<boolean>;
   onEditInChat?: (payload: UploadChatEditPayload) => void;
@@ -53,80 +60,105 @@ export function CustomMaterialUploads({
   onApplyUpload,
   onEditInChat,
 }: CustomMaterialUploadsProps) {
-  const [entries, setEntries] = useState<AssetEntry[]>([]);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isLoaded, setIsLoaded] = useState(false);
+  const [assetsState, setAssetsState] = useState<{
+    projectId: string;
+    entries: AssetEntry[];
+    errorMessage: string | null;
+    isLoaded: boolean;
+  }>({ projectId, entries: [], errorMessage: null, isLoaded: false });
+  const [deletingAssetId, setDeletingAssetId] = useState<string | null>(null);
+  const currentAssetsState =
+    assetsState.projectId === projectId
+      ? assetsState
+      : { projectId, entries: [], errorMessage: null, isLoaded: false };
+  const { entries, errorMessage, isLoaded } = currentAssetsState;
 
-  const entriesRef = useRef(entries);
-  entriesRef.current = entries;
-  const skipNextSaveRef = useRef(false);
-
-  const hydrateFromStorage = useCallback(
-    async (cancelledRef?: { value: boolean }) => {
-      const bundle = await loadProjectDesignBundle(projectId);
-      if (cancelledRef?.value) return;
-      skipNextSaveRef.current = true;
-      setEntries((prev) => {
-        prev.forEach((u) => URL.revokeObjectURL(u.previewUrl));
-        return bundle.uploads.map((upload) => ({
-          ...upload,
-          previewUrl: URL.createObjectURL(upload.file),
-        }));
+  const loadBackendAssets = useCallback(
+    async () => {
+      const assets = await ProjectApi.getProjectAssets(projectId);
+      return assets.map((asset: ProjectGeneratedAssetDto) => {
+        const typeKey =
+          UPLOAD_ITEM_TYPES.find(
+            (option) =>
+              option.value.toLowerCase() === asset.itemType.toLowerCase(),
+          )?.value || "Other";
+        const material: StoredProjectMaterial = {
+          id: asset.id,
+          imageUrl: asset.imageUrl,
+          imageStoragePath: asset.imageStoragePath,
+          itemType: asset.itemType,
+          typeKey,
+          notes: `${asset.title} — ${asset.prompt}`,
+          selected: false,
+          aiEnhanced: true,
+          source: "ai_generated",
+          createdAt: asset.createdAt,
+          objectSpec: asset.objectSpec || undefined,
+          ceilingSpec: asset.ceilingSpec || undefined,
+          doorSpec: asset.doorSpec || undefined,
+          windowSpec: asset.windowSpec || undefined,
+          cabinetSpec: asset.cabinetSpec || undefined,
+          applianceSpec: asset.applianceSpec || undefined,
+        };
+        return {
+          ...material,
+          previewUrl: createProjectMaterialPreviewUrl(material),
+        };
       });
-      setIsLoaded(true);
     },
     [projectId],
   );
 
   useEffect(() => {
     const cancelled = { value: false };
-    setIsLoaded(false);
-    hydrateFromStorage(cancelled).catch((error: unknown) => {
-      if (cancelled.value) return;
-      console.error("Could not load this project's assets:", error);
-      setErrorMessage("Could not load this project's saved assets.");
-      setIsLoaded(true);
-    });
+    let latestRequestId = 0;
+    const refresh = () => {
+      const requestId = ++latestRequestId;
+      loadBackendAssets()
+        .then((assets) => {
+          if (cancelled.value || requestId !== latestRequestId) return;
+          setAssetsState({
+            projectId,
+            entries: assets,
+            errorMessage: null,
+            isLoaded: true,
+          });
+        })
+        .catch((error: unknown) => {
+          if (cancelled.value || requestId !== latestRequestId) return;
+          console.error("Could not load this project's backend assets:", error);
+          setAssetsState({
+            projectId,
+            entries: [],
+            errorMessage: "Could not load this project's assets from the server.",
+            isLoaded: true,
+          });
+        });
+    };
+    refresh();
 
     const handleUpdated = (event: Event) => {
       const detail = (event as CustomEvent<{ projectId?: string }>).detail;
-      if (detail?.projectId === projectId) {
-        hydrateFromStorage(cancelled).catch(() => {});
-      }
+      if (detail?.projectId === projectId) refresh();
     };
-    window.addEventListener(PROJECT_MATERIALS_UPDATED_EVENT, handleUpdated);
+    window.addEventListener(PROJECT_ASSETS_UPDATED_EVENT, handleUpdated);
     return () => {
       cancelled.value = true;
-      window.removeEventListener(PROJECT_MATERIALS_UPDATED_EVENT, handleUpdated);
+      window.removeEventListener(PROJECT_ASSETS_UPDATED_EVENT, handleUpdated);
     };
-  }, [projectId, hydrateFromStorage]);
+  }, [projectId, loadBackendAssets]);
 
   useEffect(() => {
-    if (!isLoaded) return;
-    if (skipNextSaveRef.current) {
-      skipNextSaveRef.current = false;
-      return;
-    }
-    const stored: StoredProjectMaterial[] = entries.map(
-      ({ previewUrl: _previewUrl, ...entry }) => entry,
-    );
-    saveProjectMaterials(projectId, stored).catch((error: unknown) => {
-      console.error("Could not save this project's assets:", error);
-      setErrorMessage("Could not save this project's assets in this browser.");
-    });
-  }, [isLoaded, projectId, entries]);
-
-  useEffect(
-    () => () => {
-      entriesRef.current.forEach((u) => URL.revokeObjectURL(u.previewUrl));
-    },
-    [],
-  );
+    return () => {
+      entries.forEach((entry) =>
+        revokeProjectMaterialPreviewUrl(entry.previewUrl),
+      );
+    };
+  }, [entries]);
 
   const assets = useMemo(
     () =>
-      entries
-        .filter(isAiGeneratedAsset)
+      [...entries]
         .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || "")),
     [entries],
   );
@@ -139,26 +171,43 @@ export function CustomMaterialUploads({
     [assets, catalogCategory, subCategory],
   );
 
-  const removeAsset = (id: string) => {
-    const asset = entries.find((item) => item.id === id);
-    if (asset) URL.revokeObjectURL(asset.previewUrl);
-    setEntries((current) => current.filter((item) => item.id !== id));
+  const removeAsset = async (id: string) => {
+    setDeletingAssetId(id);
+    try {
+      await ProjectApi.deleteProjectAsset(projectId, id);
+      const asset = entries.find((item) => item.id === id);
+      toast.success(`Removed ${asset ? titleOf(asset) : "asset"} from assets`);
+    } catch (error: unknown) {
+      console.error("Could not remove the project asset:", error);
+      toast.error(
+        error instanceof Error ? error.message : "Could not remove this asset.",
+      );
+    } finally {
+      setDeletingAssetId(null);
+    }
   };
 
-  const useAsset = async (asset: AssetEntry) => {
-    const result = await onApplyUpload?.({
-      id: asset.id,
-      itemType: asset.itemType,
-      typeKey: asset.typeKey,
-      notes: asset.notes,
-      file: asset.file,
-      objectSpec: asset.objectSpec,
-    });
-    // Placement reports its own outcome; only mark applied when it succeeded.
+  const applyAsset = async (asset: AssetEntry) => {
+    let result: boolean | void;
+    try {
+      result = await onApplyUpload?.({
+        id: asset.id,
+        itemType: asset.itemType,
+        typeKey: asset.typeKey,
+        notes: asset.notes,
+        file: asset.file,
+        imageUrl: asset.imageUrl,
+        imageStoragePath: asset.imageStoragePath,
+        objectSpec: asset.objectSpec,
+      });
+    } catch (error: unknown) {
+      console.error("Could not apply the project asset:", error);
+      toast.error(
+        error instanceof Error ? error.message : "Could not apply this asset.",
+      );
+      return;
+    }
     if (result === false) return;
-    // Applying can write to storage itself (e.g. a ceiling/door spec read
-    // from the image), so update the flags on the stored list, not on this
-    // component's copy, which may be older. The save re-hydrates this list.
     const mark = <T extends StoredProjectMaterial>(item: T): T => {
       if (item.id === asset.id) return { ...item, selected: true, applied: true };
       if (!asset.objectSpec && item.itemType.toLowerCase() === asset.itemType.toLowerCase()) {
@@ -168,10 +217,23 @@ export function CustomMaterialUploads({
     };
     try {
       const bundle = await loadProjectDesignBundle(projectId);
-      await saveProjectMaterials(projectId, bundle.uploads.map(mark));
+      const existing = bundle.uploads.map(mark);
+      if (!existing.some((item) => item.id === asset.id)) {
+        const metadata: StoredProjectMaterial = asset;
+        existing.push({ ...metadata, selected: true, applied: true });
+      }
+      await saveProjectMaterials(projectId, existing);
     } catch (error: unknown) {
-      console.error("Could not save this project's assets:", error);
-      setErrorMessage("Could not save this project's assets in this browser.");
+      console.error("Could not save this project's applied asset metadata:", error);
+      setAssetsState((previous) =>
+        previous.projectId === projectId
+          ? {
+              ...previous,
+              errorMessage:
+                "The asset was applied, but its local design metadata could not be saved.",
+            }
+          : previous,
+      );
     }
   };
 
@@ -183,11 +245,11 @@ export function CustomMaterialUploads({
       key={asset.id}
       role="button"
       tabIndex={0}
-      onClick={() => useAsset(asset)}
+      onClick={() => void applyAsset(asset)}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          useAsset(asset);
+          void applyAsset(asset);
         }
       }}
       className="p-2 bg-white border border-slate-200 hover:border-[#003f7d] hover:shadow-md rounded-xl flex flex-col justify-between transition-all cursor-pointer group shadow-2xs overflow-hidden relative"
@@ -213,6 +275,8 @@ export function CustomMaterialUploads({
                 onEditInChat({
                   uploadId: asset.id,
                   file: asset.file,
+                  imageUrl: asset.imageUrl,
+                  imageStoragePath: asset.imageStoragePath,
                   itemType: asset.itemType,
                   title: titleOf(asset),
                   notes: asset.notes,
@@ -228,12 +292,12 @@ export function CustomMaterialUploads({
           <button
             type="button"
             aria-label={`Remove ${titleOf(asset)}`}
+            disabled={deletingAssetId === asset.id}
             onClick={(e) => {
               e.stopPropagation();
-              removeAsset(asset.id);
-              toast.success(`Removed ${titleOf(asset)} from assets`);
+              void removeAsset(asset.id);
             }}
-            className="rounded-md bg-white/95 p-1 text-slate-500 shadow-xs hover:text-red-600 cursor-pointer"
+            className="rounded-md bg-white/95 p-1 text-slate-500 shadow-xs hover:text-red-600 cursor-pointer disabled:opacity-50"
             title="Remove asset"
           >
             <Trash2 className="h-3 w-3" />
@@ -265,6 +329,13 @@ export function CustomMaterialUploads({
   );
 
   if (displayMode === "matches") {
+    if (errorMessage) {
+      return (
+        <p role="alert" className="text-[11px] font-medium text-red-700">
+          {errorMessage}
+        </p>
+      );
+    }
     if (!matchingAssets.length) return null;
     return (
       <section className="space-y-2">
@@ -283,13 +354,13 @@ export function CustomMaterialUploads({
         </p>
       )}
 
-      {isLoaded && assets.length === 0 && (
+      {isLoaded && !errorMessage && assets.length === 0 && (
         <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center">
           <Sparkles className="mx-auto mb-1.5 h-5 w-5 text-[#003f7d]" />
           <p className="text-[11px] font-semibold text-slate-700">No assets yet</p>
           <p className="mt-0.5 text-[10.5px] leading-snug text-slate-500">
-            Ask RS Remodeling AI to design a chair, lamp, rug, ceiling or finish. Images you
-            save or place appear here, and objects come with a 3D model.
+            Ask RS Remodeling AI to design a chair, lamp, rug, ceiling or finish.
+            Images generated for this project appear here, with 3D models where available.
           </p>
         </div>
       )}

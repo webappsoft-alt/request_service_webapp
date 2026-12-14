@@ -68,7 +68,8 @@ export async function resolveArchitecturalSpecForUpload(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         kind,
-        imageDataUrl: await fileToDataUrl(upload.file),
+        imageDataUrl: upload.file ? await fileToDataUrl(upload.file) : undefined,
+        imageStoragePath: upload.imageStoragePath,
         prompt: [upload.itemType, upload.notes].filter(Boolean).join(": "),
         title: upload.notes?.split(" — ")[0]?.slice(0, 60) || undefined,
         room,

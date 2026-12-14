@@ -24,4 +24,17 @@ describe("selectGeneratedDesigns", () => {
 
     expect(selectGeneratedDesigns(turns, [currentImage.id])).toEqual([currentImage]);
   });
+
+  it("keeps requested option order when images finish at different times", () => {
+    const optionOne = image("option-one");
+    const optionTwo = image("option-two");
+    const turns: CaptionTurn[] = [
+      { sender: "assistant", text: optionTwo.title, generatedImage: optionTwo },
+      { sender: "assistant", text: optionOne.title, generatedImage: optionOne },
+    ];
+
+    expect(
+      selectGeneratedDesigns(turns, [optionOne.id, optionTwo.id]),
+    ).toEqual([optionOne, optionTwo]);
+  });
 });

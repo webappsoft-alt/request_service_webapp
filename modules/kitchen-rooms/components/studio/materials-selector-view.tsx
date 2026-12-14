@@ -39,8 +39,10 @@ import {
 } from "@/modules/kitchen-rooms/components/ui/design-previews";
 import { toast } from "sonner";
 import {
+  createProjectMaterialPreviewUrl,
   loadProjectDesignBundle,
   PROJECT_MATERIALS_UPDATED_EVENT,
+  revokeProjectMaterialPreviewUrl,
   saveProjectMaterials,
   type StoredGeneratedPreview,
   type StoredProjectMaterial,
@@ -776,11 +778,11 @@ export function MaterialsSelectorView({
         const bundle = await loadProjectDesignBundle(pid);
         if (cancelled) return;
         setCustomUploads((prev) => {
-          prev.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+          prev.forEach((p) => revokeProjectMaterialPreviewUrl(p.previewUrl));
           // Only Luma-generated assets are listed; user uploads stay stored.
           return bundle.uploads.filter(isAiGeneratedAsset).map((u) => ({
             ...u,
-            previewUrl: URL.createObjectURL(u.file),
+            previewUrl: createProjectMaterialPreviewUrl(u),
           }));
         });
         setAiPreviews(bundle.generatedPreviews);
@@ -802,7 +804,7 @@ export function MaterialsSelectorView({
 
   React.useEffect(() => {
     return () => {
-      customUploads.forEach((u) => URL.revokeObjectURL(u.previewUrl));
+      customUploads.forEach((u) => revokeProjectMaterialPreviewUrl(u.previewUrl));
     };
   }, [customUploads]);
 

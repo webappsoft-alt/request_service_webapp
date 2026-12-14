@@ -15,6 +15,7 @@ import {
 } from "@/modules/kitchen-rooms/lib/voice/barge-in";
 import { VoiceCoordinator } from "@/modules/kitchen-rooms/lib/voice/voice-coordinator";
 import { ENGLISH_ONLY_REPLY, isNonEnglish } from "@/modules/kitchen-rooms/lib/ai/english-only";
+import { sanitizeToolResultForModel } from "@/modules/kitchen-rooms/lib/ai/turn-guards";
 import { RealtimeStandby, type StandbyTransport } from "@/modules/kitchen-rooms/lib/voice/realtime-standby";
 
 export interface RealtimeToolCall {
@@ -92,6 +93,7 @@ export class OpenAIRealtimeWebRTCClient {
   private activeResponseTurnId: number = 0;
   private responseTurnIds: Map<string, number> = new Map();
   private queuedResponseCreate: boolean = false;
+  private queuedResponses: Record<string, any>[] = [];
   /** Bumped whenever the current user turn cancels stale replies/tool follow-ups. */
   private responseGeneration: number = 0;
   private userTurnGeneration: number = 0;
@@ -133,7 +135,7 @@ export class OpenAIRealtimeWebRTCClient {
       timer: ReturnType<typeof setTimeout> | null;
     }
   > = new Map();
-  /** Tool calls currently executing; their outputs share ONE follow-up response.create. */
+  /** Tool calls currently executing. Placement confirmations speak per result and do not wait for this. */
   private inFlightToolCalls: number = 0;
   private pendingMemoryState: {
     placedItems: string[];
@@ -170,6 +172,7 @@ export class OpenAIRealtimeWebRTCClient {
       this.audioBufferFinishedForResponse = false;
       this.pendingCompletedTranscript = null;
       this.queuedResponseCreate = false;
+      this.queuedResponses = [];
       this.inFlightToolCalls = 0;
       this.activeToolExecutions.clear();
       this.userTurnGeneration = 0;
@@ -514,8 +517,8 @@ export class OpenAIRealtimeWebRTCClient {
 
   /**
    * Ask the model to speak. Never sends a second response.create while one is
-   * active or while tool calls are still running (that is what produced
-   * overlapping / repeated answers); it queues exactly one instead.
+   * already speaking. Placement confirmations (tool_choice none) are queued in
+   * order so each added item is spoken as it lands.
    */
   /** Set once the current reply was cut off for not being English. */
   private englishGuardFired = false;
@@ -526,6 +529,7 @@ export class OpenAIRealtimeWebRTCClient {
   private cancelActiveResponse(): void {
     this.responseGeneration += 1;
     this.queuedResponseCreate = false;
+    this.queuedResponses = [];
     this.queuedResponseBody = null;
     this.pendingCompletedTranscript = null;
     if (!this.dc || this.dc.readyState !== "open") return;
@@ -556,18 +560,24 @@ export class OpenAIRealtimeWebRTCClient {
     });
   }
 
+  private enqueueResponse(response: Record<string, any>): void {
+    this.queuedResponses.push(response);
+    this.queuedResponseCreate = true;
+    if (response.instructions) this.queuedResponseBody = response;
+  }
+
   private requestResponse(response: Record<string, any> = { max_output_tokens: 120 }): void {
     if (!this.dc || this.dc.readyState !== "open") return;
+    const isItemConfirm = response.tool_choice === "none";
+    const blockedByTools = !isItemConfirm && this.inFlightToolCalls > 0;
     if (
       this.hasActiveResponse ||
       this.outputBufferActive ||
       this.responseAudioPending ||
       this.outputBufferClearPending ||
-      this.inFlightToolCalls > 0
+      blockedByTools
     ) {
-      this.queuedResponseCreate = true;
-      // A scripted line (e.g. the English-only reply) keeps its instructions.
-      if (response.instructions) this.queuedResponseBody = response;
+      this.enqueueResponse(response);
       return;
     }
     try {
@@ -1014,20 +1024,24 @@ export class OpenAIRealtimeWebRTCClient {
 
   private flushQueuedResponse(): void {
     if (
-      this.queuedResponseCreate &&
-      !this.hasActiveResponse &&
-      !this.outputBufferActive &&
-      !this.responseAudioPending &&
-      !this.outputBufferClearPending &&
-      this.inFlightToolCalls === 0 &&
-      this.dc &&
-      this.dc.readyState === "open"
+      this.hasActiveResponse ||
+      this.outputBufferActive ||
+      this.responseAudioPending ||
+      this.outputBufferClearPending ||
+      !this.dc ||
+      this.dc.readyState !== "open"
     ) {
-      this.queuedResponseCreate = false;
-      const body = this.queuedResponseBody;
-      this.queuedResponseBody = null;
-      this.requestResponse(body ?? { max_output_tokens: 120 });
+      return;
     }
+    const next = this.queuedResponses.shift();
+    if (!next) {
+      this.queuedResponseCreate = false;
+      this.queuedResponseBody = null;
+      return;
+    }
+    this.queuedResponseCreate = this.queuedResponses.length > 0;
+    this.queuedResponseBody = this.queuedResponses[0] ?? null;
+    this.requestResponse(next);
   }
 
   private getEventResponseId(msg: any): string | null {
@@ -1605,7 +1619,7 @@ export class OpenAIRealtimeWebRTCClient {
         }
         this.activeToolExecutions.delete(callId);
         this.pendingToolCalls.delete(callId);
-        // All parallel tool calls of this turn are done: speak ONE confirmation.
+        // Speak this item's confirmation even if other placements are still running.
         this.flushQueuedResponse();
         if (
           this.inFlightToolCalls === 0 &&
@@ -1656,6 +1670,7 @@ export class OpenAIRealtimeWebRTCClient {
 
   private supersedeInFlightToolCalls(turnId: number): void {
     this.queuedResponseCreate = false;
+    this.queuedResponses = [];
     this.queuedResponseBody = null;
     const staleExecutions = Array.from(this.activeToolExecutions.entries()).filter(
       ([, execution]) => execution.turnId < turnId && execution.blocksResponse,
@@ -1697,13 +1712,14 @@ export class OpenAIRealtimeWebRTCClient {
   ): boolean {
     if (!this.dc || this.dc.readyState !== "open") return false;
     try {
+      const spokenOutput = sanitizeToolResultForModel(output) as Record<string, any>;
       this.dc.send(
         JSON.stringify({
           type: "conversation.item.create",
           item: {
             type: "function_call_output",
             call_id: callId,
-            output: JSON.stringify(output),
+            output: JSON.stringify(spokenOutput),
           },
         })
       );
@@ -1712,10 +1728,10 @@ export class OpenAIRealtimeWebRTCClient {
         (!toolName || !SILENT_UI_TOOLS.has(toolName))
       ) {
         this.requestResponse({
-          max_output_tokens: 100,
+          max_output_tokens: 80,
           tool_choice: "none",
           instructions:
-            "The requested operation has finished. Use the tool result as the source of truth. If it succeeded, give one brief natural confirmation of what changed. If it failed, state the problem briefly and honestly. Do not say you can or will do it, do not repeat the request, and do not read technical details.",
+            "This one step finished. If it succeeded, say one short natural sentence confirming ONLY this item (e.g. \"The window is added.\", \"Refrigerator is on the south wall.\"). If more items are still being placed, do not summarize the whole request. If it failed, ask one short friendly question. Never say NOT EXECUTED, never read JSON or tool names, and never claim extra items were added.",
         });
       }
       return true;
@@ -1824,7 +1840,7 @@ export class OpenAIRealtimeWebRTCClient {
           this.memoryUpdateTimer = setTimeout(() => tryPush(attempt + 1), 600);
         }
       };
-      this.memoryUpdateTimer = setTimeout(() => tryPush(0), 1500);
+      this.memoryUpdateTimer = setTimeout(() => tryPush(0), 400);
     }
   }
 
@@ -1836,6 +1852,7 @@ export class OpenAIRealtimeWebRTCClient {
   public interrupt(): void {
     this.responseGeneration += 1;
     this.queuedResponseCreate = false;
+    this.queuedResponses = [];
     this.queuedResponseBody = null;
     const wasSpeaking =
       this.isSpeaking || this.outputBufferActive || this.responseAudioPending;
@@ -1915,6 +1932,7 @@ export class OpenAIRealtimeWebRTCClient {
     this.isIntentionalDisconnect = true;
     this.hasActiveResponse = false;
     this.queuedResponseCreate = false;
+    this.queuedResponses = [];
     this.lastMemorySignature = "";
     if (this.iceGraceTimer) {
       clearTimeout(this.iceGraceTimer);

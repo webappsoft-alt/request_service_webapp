@@ -146,8 +146,7 @@ export function makeSpecMaterial(
         metalness: 0,
       });
     case "metal":
-      // The studio viewer has no environment map; fully metallic surfaces
-      // would render near-black, so metal keeps part of its diffuse color.
+      // Keep some diffuse colour so metal remains legible in low-reflection views.
       return new THREE.MeshStandardMaterial({
         color,
         roughness: Math.max(0.28, roughnessFor(0.45, finish)),

@@ -26,8 +26,10 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import {
+  createProjectMaterialPreviewUrl,
   loadProjectMaterials,
   PROJECT_MATERIALS_UPDATED_EVENT,
+  revokeProjectMaterialPreviewUrl,
 } from "@/modules/kitchen-rooms/lib/projects/project-material-storage";
 import {
   stepOpeningAlongWalls,
@@ -201,8 +203,8 @@ export function Planner2D({
               u.itemType.toLowerCase() === "tile"),
         );
         if (floorUpload && floorCustomUploadId) {
-          const url = URL.createObjectURL(floorUpload.file);
-          objectUrls.push(url);
+          const url = createProjectMaterialPreviewUrl(floorUpload);
+          if (url.startsWith("blob:")) objectUrls.push(url);
           const img = new Image();
           img.onload = () => {
             if (!cancelled) setCustom2DFloorImg(img);
@@ -216,8 +218,8 @@ export function Planner2D({
           (u) => u.applied && u.itemType.toLowerCase().includes("ceiling"),
         );
         if (ceilUpload && ceilingCustomUploadId) {
-          const url = URL.createObjectURL(ceilUpload.file);
-          objectUrls.push(url);
+          const url = createProjectMaterialPreviewUrl(ceilUpload);
+          if (url.startsWith("blob:")) objectUrls.push(url);
           setCustom2DCeilingThumbUrl(url);
         } else {
           setCustom2DCeilingThumbUrl(null);
@@ -237,7 +239,7 @@ export function Planner2D({
     return () => {
       cancelled = true;
       window.removeEventListener(PROJECT_MATERIALS_UPDATED_EVENT, handleUpdated);
-      objectUrls.forEach((u) => URL.revokeObjectURL(u));
+      objectUrls.forEach(revokeProjectMaterialPreviewUrl);
     };
   }, [projectId, floorCustomUploadId, ceilingCustomUploadId]);
 

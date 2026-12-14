@@ -4,6 +4,11 @@
  */
 
 const PHONETIC_REPLACEMENTS: [RegExp, string][] = [
+  // Spoken / ESL placement phrasing
+  [/\b(?:i want|i need|i'd like|i would like)\s+that\s+(?:to\s+)?(place|put|add|insert)\b/gi, "I want to $1"],
+  [/\bin\s+the\s+(north|south|east|west)\s+wall\b/gi, "on the $1 wall"],
+  [/\b(?:refrijerator|refregerator|refridgerator|frige|frij)\b/gi, "refrigerator"],
+
   // Clearly spoken architectural phrases
   [/\b(?:four|4)\s+walls?\b/gi, "four walls"],
   [/\bperimeter\s+(?:ball|fall|call|wall)s?\b/gi, "perimeter walls"],
@@ -76,7 +81,8 @@ const PHONETIC_REPLACEMENTS: [RegExp, string][] = [
   [/\b(?:gas\s*drain|gas\s*ranch|gas\s*ring|gas\s*stov?e?)\b/gi, "gas range"],
   [/\b(?:chimean|chimny|chimini|chimeny|vent\s*hood|range\s*hood)\b/gi, "chimney"],
   [/\b(?:double\s*sync|under\s*mount\s*sync|sync)\b/gi, "sink"],
-  [/\b(?:frij|frige|frijj|refrijerator|refregerator)\b/gi, "fridge"],
+  [/\b(?:frij|frige|frijj|refrijerator|refregerator|refrigerater)\b/gi, "fridge"],
+  [/\bin the (north|south|east|west) wall\b/gi, "on the $1 wall"],
   // Keep singular vs plural: "a base cabinet" must never become "base cabinets".
   [/\b(?:wall\s*cupboard|upper\s*cabinet|wall\s*cabinet)(s?)\b/gi, "upper cabinet$1"],
   [/\b(?:base\s*cupboard|lower\s*cabinet|base\s*cabinet)(s?)\b/gi, "base cabinet$1"],

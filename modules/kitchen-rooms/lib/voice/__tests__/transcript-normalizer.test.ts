@@ -15,5 +15,10 @@ describe("architectural transcript normalization", () => {
     expect(normalizeArchitecturalTranscript("Show me the casninet.")).toBe(
       "Show me the cabinet.",
     );
+    expect(
+      normalizeArchitecturalTranscript(
+        "Now I want that place a refrigerator in the south wall.",
+      ),
+    ).toBe("Now I want to place a refrigerator on the south wall.");
   });
 });

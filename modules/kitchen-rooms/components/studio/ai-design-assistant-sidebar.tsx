@@ -74,7 +74,7 @@ import {
   type ArchitecturalApplyInput,
 } from "@/modules/kitchen-rooms/lib/3d/parametric/apply-architectural";
 import { resolveArchitecturalSpecForUpload } from "@/modules/kitchen-rooms/lib/3d/parametric/resolve-architectural-spec";
-import { asksToClearRoom, isPureQuestion as isPureQuestionText, removalNotRequested, requestedHistorySteps, voiceToolNotAuthorized } from "@/modules/kitchen-rooms/lib/ai/turn-guards";
+import { asksToClearRoom, isPureQuestion as isPureQuestionText, removalNotRequested, requestedHistorySteps, sanitizeToolResultForModel, voiceToolNotAuthorized } from "@/modules/kitchen-rooms/lib/ai/turn-guards";
 import { LumaControlDock } from "./luma-voice/luma-control-dock";
 import { WavVoiceRecorder } from "@/modules/kitchen-rooms/lib/voice/wav-recorder";
 import {
@@ -173,6 +173,7 @@ import { isChimneyItem } from "@/modules/kitchen-rooms/lib/object-stacking";
 import { normalizeArchitecturalTranscript } from "@/modules/kitchen-rooms/lib/voice/transcript-normalizer";
 import { claimsCompletedChange } from "@/modules/kitchen-rooms/lib/ai/claim-guard";
 import {
+  notifyProjectAssetsUpdated,
   ProjectApi,
   type ProjectConversationMessage,
 } from "@/modules/kitchen-rooms/lib/api/project-api";
@@ -361,6 +362,8 @@ function previewToCaptionTurn(preview: StoredGeneratedPreview): CaptionTurn {
   const generatedImage: GeneratedChatImage = {
     id: preview.id,
     imageDataUrl: preview.imageDataUrl,
+    imageUrl: preview.imageUrl,
+    imageStoragePath: preview.imageStoragePath,
     title,
     itemType,
     prompt: preview.prompt || preview.notes || "",
@@ -1249,7 +1252,9 @@ export function AIDesignAssistantSidebar({
       const uploadId = img.savedUploadId || `ai-gen-${img.id}`;
       const existingIdx = existing.findIndex((u) => u.id === uploadId);
       const safeName = `${(img.title || effectiveItemType).toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`;
-      const imageFile = dataUrlToImageFile(img.imageDataUrl, safeName);
+      const imageFile = img.imageUrl
+        ? undefined
+        : dataUrlToImageFile(img.imageDataUrl, safeName);
 
       const nextList = existing.map((u) => {
         if (
@@ -1265,6 +1270,8 @@ export function AIDesignAssistantSidebar({
       const entry = {
         id: uploadId,
         file: imageFile,
+        imageUrl: img.imageUrl,
+        imageStoragePath: img.imageStoragePath,
         itemType: effectiveItemType,
         typeKey: matchedTypeOption ? matchedTypeOption.value : "Other",
         notes: img.title ? `${img.title} — ${img.prompt}` : img.prompt,
@@ -1655,8 +1662,7 @@ export function AIDesignAssistantSidebar({
     setPendingImageJobs((prev) => prev.filter((j) => j.id !== id));
   }, []);
 
-  // Each image is generated independently, grouped by the requested item
-  // types, and shown in request order; failures are reported, not hidden.
+  // Generate independently and show each successful image as soon as it is ready.
   const generateDesignImageSet = useCallback(
     async (
       requests: NormalizedImageGenerationRequest[],
@@ -1673,6 +1679,7 @@ export function AIDesignAssistantSidebar({
         total,
       );
       const errors: string[] = [];
+      const persistenceWarnings: string[] = [];
       const buildImage = (
         data: any,
         request: NormalizedImageGenerationRequest,
@@ -1690,7 +1697,18 @@ export function AIDesignAssistantSidebar({
             .trim() || rawTitle;
         return {
           id: `gen-${Date.now()}-${optionIndex}-${Math.random().toString(36).slice(2, 6)}`,
-          imageDataUrl: data.image,
+          projectAssetId:
+            typeof data.projectAsset?.id === "string"
+              ? data.projectAsset.id
+              : undefined,
+          imageDataUrl:
+            typeof data.image === "string" ? data.image : data.imageUrl,
+          imageUrl:
+            typeof data.imageUrl === "string" ? data.imageUrl : undefined,
+          imageStoragePath:
+            typeof data.imageStoragePath === "string"
+              ? data.imageStoragePath
+              : undefined,
           title: /option\s*\d/i.test(baseTitle)
             ? baseTitle
             : request.count > 1
@@ -1715,9 +1733,19 @@ export function AIDesignAssistantSidebar({
       };
       const showImage = (genImg: GeneratedChatImage) => {
         appendChatTurn("assistant", `${genImg.title}`, { id: genImg.id, generatedImage: genImg });
+        if (
+          !genImg.projectAssetId ||
+          !genImg.imageUrl ||
+          !genImg.imageStoragePath
+        ) {
+          persistenceWarnings.push(genImg.title);
+          return;
+        }
         void saveProjectGeneratedPreview(proj.id, {
           id: genImg.id,
-          imageDataUrl: genImg.imageDataUrl,
+          imageDataUrl: genImg.imageUrl || genImg.imageDataUrl,
+          imageUrl: genImg.imageUrl,
+          imageStoragePath: genImg.imageStoragePath,
           viewMode: "chat",
           notes: `${genImg.title}: ${genImg.prompt}`,
           itemTypes: [genImg.itemType],
@@ -1736,7 +1764,12 @@ export function AIDesignAssistantSidebar({
           archSpecNote: genImg.archSpecNote,
           applianceSpec: genImg.applianceSpec,
           applianceSpecNote: genImg.applianceSpecNote,
-        }).catch(() => {});
+        }).catch((error: unknown) => {
+          console.error("Could not save the generated Firebase image reference:", error);
+          toast.error(
+            "The image was uploaded, but its preview could not be saved to this project's history.",
+          );
+        });
       };
       const tasks = requests.flatMap((request, requestIndex) =>
         Array.from({ length: request.count }, (_, optionIndex) => ({
@@ -1759,6 +1792,7 @@ export function AIDesignAssistantSidebar({
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                   prompt: optionPrompt,
+                  projectId: proj.id,
                   itemType: request.itemType,
                   theme: projectThemeSummary(proj.materials),
                   title: request.title
@@ -1775,13 +1809,39 @@ export function AIDesignAssistantSidebar({
                 }),
               });
               const data = await res.json().catch(() => ({}));
-              if (!res.ok || typeof data.image !== "string") {
+              const imageSource =
+                typeof data.image === "string"
+                  ? data.image
+                  : typeof data.imageUrl === "string"
+                    ? data.imageUrl
+                    : null;
+              if (
+                !res.ok ||
+                !imageSource
+              ) {
                 errors.push(
                   `${request.title || request.itemType || "Design"} option ${optionIndex + 1}: ${typeof data.error === "string" ? data.error : `HTTP ${res.status}`}`,
                 );
                 return;
               }
-              byOption[taskIndex] = buildImage(data, request, optionIndex);
+              if (
+                typeof data.projectAsset?.id === "string" &&
+                typeof data.imageUrl === "string" &&
+                typeof data.imageStoragePath === "string"
+              ) {
+                notifyProjectAssetsUpdated(proj.id);
+              }
+              const generatedImage = buildImage(data, request, optionIndex);
+              byOption[taskIndex] = generatedImage;
+              showImage(generatedImage);
+              if (galleryJobIdRef.current === jobId) {
+                const currentSet = byOption.filter(
+                  (image): image is GeneratedChatImage => image !== null,
+                );
+                setGalleryImageIds(currentSet.map((image) => image.id));
+                lastImageSetRef.current = currentSet;
+                activeGeneratedImageRef.current = currentSet[0] || null;
+              }
             } catch (err) {
               errors.push(
                 `${request.title || request.itemType || "Design"} option ${optionIndex + 1}: ${err instanceof Error ? err.message : String(err)}`,
@@ -1796,7 +1856,6 @@ export function AIDesignAssistantSidebar({
         lastImageGenAtRef.current = Date.now();
       }
       const made = byOption.filter((g): g is GeneratedChatImage => g !== null);
-      made.forEach(showImage);
 
       const groupSummary = requests
         .map((request, requestIndex) => {
@@ -1826,6 +1885,18 @@ export function AIDesignAssistantSidebar({
         const msg = `Could not generate the requested designs. ${errors.join("; ")}`;
         toast.error(msg);
         return { success: false, message: msg };
+      }
+      toast.success(
+        made.length === total
+          ? made.length === 1
+            ? "Image generated successfully"
+            : `${made.length} images generated successfully`
+          : `${made.length} of ${total} images generated`,
+      );
+      if (persistenceWarnings.length > 0) {
+        toast.error(
+          `${persistenceWarnings.length} generated image(s) could not be saved to this project's assets. Update or restart the backend and try again.`,
+        );
       }
 
       if (galleryJobIdRef.current === jobId) {
@@ -1947,6 +2018,7 @@ export function AIDesignAssistantSidebar({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           prompt: cleanPrompt,
+          projectId: proj.id,
           // The server decides the item type from the prompt first and only
           // falls back to the source image's type, so a door request made
           // while another image is active becomes a new door.
@@ -1955,7 +2027,10 @@ export function AIDesignAssistantSidebar({
           theme: projectThemeSummary(proj.materials),
           title: args.title,
           roomType: proj.roomType || "kitchen",
-          sourceImageDataUrl: sourceImage?.imageDataUrl,
+          sourceImageDataUrl: sourceImage?.imageStoragePath
+            ? undefined
+            : sourceImage?.imageDataUrl,
+          sourceImageStoragePath: sourceImage?.imageStoragePath,
           previousObjectSpec: sourceImage?.objectSpec,
           previousCeilingSpec: sourceImage?.ceilingSpec,
           previousDoorSpec: sourceImage?.doorSpec,
@@ -1977,7 +2052,13 @@ export function AIDesignAssistantSidebar({
       }
       endImageJob(jobId);
       lastImageGenAtRef.current = Date.now();
-      if (!res.ok || typeof data.image !== "string") {
+      const imageSource =
+        typeof data.image === "string"
+          ? data.image
+          : typeof data.imageUrl === "string"
+            ? data.imageUrl
+            : null;
+      if (!res.ok || !imageSource) {
         const errMsg =
           typeof data.error === "string"
             ? data.error
@@ -1988,7 +2069,17 @@ export function AIDesignAssistantSidebar({
 
       const genImg: GeneratedChatImage = {
         id: `gen-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        imageDataUrl: data.image,
+        projectAssetId:
+          typeof data.projectAsset?.id === "string"
+            ? data.projectAsset.id
+            : undefined,
+        imageDataUrl: imageSource,
+        imageUrl:
+          typeof data.imageUrl === "string" ? data.imageUrl : undefined,
+        imageStoragePath:
+          typeof data.imageStoragePath === "string"
+            ? data.imageStoragePath
+            : undefined,
         title:
           typeof data.title === "string"
             ? data.title
@@ -2030,6 +2121,17 @@ export function AIDesignAssistantSidebar({
         applianceSpecNote:
           typeof data.applianceSpecNote === "string" ? data.applianceSpecNote : undefined,
       };
+      const hasProjectAsset =
+        Boolean(genImg.projectAssetId) &&
+        Boolean(genImg.imageUrl) &&
+        Boolean(genImg.imageStoragePath);
+      if (hasProjectAsset) {
+        notifyProjectAssetsUpdated(proj.id);
+      } else {
+        toast.error(
+          "Image generated, but it could not be saved to this project's assets. Update or restart the backend to enable project image saving.",
+        );
+      }
 
       if (galleryJobIdRef.current === jobId) {
         setGalleryImageIds([genImg.id]);
@@ -2070,10 +2172,13 @@ export function AIDesignAssistantSidebar({
         id: genImg.id,
         generatedImage: genImg,
       });
+      toast.success("Image generated successfully");
 
-      void saveProjectGeneratedPreview(proj.id, {
+      if (hasProjectAsset) void saveProjectGeneratedPreview(proj.id, {
         id: genImg.id,
-        imageDataUrl: genImg.imageDataUrl,
+        imageDataUrl: genImg.imageUrl || genImg.imageDataUrl,
+        imageUrl: genImg.imageUrl,
+        imageStoragePath: genImg.imageStoragePath,
         viewMode: "chat",
         notes: `${genImg.title}: ${cleanPrompt}`,
         itemTypes: [genImg.itemType],
@@ -2092,7 +2197,12 @@ export function AIDesignAssistantSidebar({
         archSpecNote: genImg.archSpecNote,
         applianceSpec: genImg.applianceSpec,
         applianceSpecNote: genImg.applianceSpecNote,
-      }).catch(() => {});
+      }).catch((error: unknown) => {
+        console.error("Could not save the generated Firebase image reference:", error);
+        toast.error(
+          "The image was uploaded, but its preview could not be saved to this project's history.",
+        );
+      });
 
       // "...and apply it to our door" / "for the window": build it straight
       // away instead of leaving it as a picture in chat.
@@ -2875,11 +2985,11 @@ export function AIDesignAssistantSidebar({
             } as any;
           }
           if (isPureQuestion && !READ_ONLY_TOOLS.has(name)) {
-            return {
+            return sanitizeToolResultForModel({
               success: false,
               skipped: true,
               message: "NOT EXECUTED: the user asked a question, so the room must not change. Answer the question from the room state and Recent Executed Actions.",
-            } as any;
+            }) as any;
           }
           const authorizationRefusal = voiceToolNotAuthorized(
             name,
@@ -2887,11 +2997,19 @@ export function AIDesignAssistantSidebar({
             args,
           );
           if (authorizationRefusal) {
-            return { success: false, skipped: true, message: authorizationRefusal } as any;
+            return sanitizeToolResultForModel({
+              success: false,
+              skipped: true,
+              message: authorizationRefusal,
+            }) as any;
           }
           const removalRefusal = removalNotRequested(name, args, rawTranscript);
           if (removalRefusal) {
-            return { success: false, skipped: true, message: removalRefusal } as any;
+            return sanitizeToolResultForModel({
+              success: false,
+              skipped: true,
+              message: removalRefusal,
+            }) as any;
           }
           if (name === "undo_redo" || (name === "set_viewport_mode" && (args?.action === "undo" || args?.action === "redo"))) {
             const want = Math.max(1, Math.round(Number(args?.steps) || 1));
@@ -2929,8 +3047,7 @@ export function AIDesignAssistantSidebar({
             return {
               success: true,
               pending: true,
-              message:
-                "Design image generation is running in the background. Do not claim it is complete.",
+              message: "Image generation is still in progress.",
             };
           }
           return execution;
@@ -2938,12 +3055,12 @@ export function AIDesignAssistantSidebar({
         const recordResult = (
           toolCallId: string | undefined,
           tool: string,
-          r: { success: boolean; message?: string; skipped?: boolean; requiresConfirmation?: boolean },
+          r: { success: boolean; message?: string; skipped?: boolean; pending?: boolean; requiresConfirmation?: boolean },
           bucket: Array<{ tool_call_id: string; content: string }>,
         ) => {
-          const line = `${r.success ? (r.skipped ? "SKIPPED" : "SUCCESS") : "FAILED"} (${tool}): ${r.message || ""}`;
+          const line = `${r.pending ? "PENDING" : r.success ? (r.skipped ? "SKIPPED" : "SUCCESS") : "FAILED"} (${tool}): ${r.message || ""}`;
           allResultLines.push(line);
-          const item = toReceiptItem(tool, r);
+          const item = r.pending ? null : toReceiptItem(tool, r);
           if (item) receipt.push(item);
           if (toolCallId) bucket.push({ tool_call_id: toolCallId, content: line });
         };
@@ -3045,6 +3162,8 @@ export function AIDesignAssistantSidebar({
                 if (
                   resAct.success &&
                   !resAct.skipped &&
+                  !resAct.pending &&
+                  actionName !== "generate_design_image" &&
                   resAct.message &&
                   resAct.message !== "OK"
                 ) {
@@ -3420,6 +3539,8 @@ export function AIDesignAssistantSidebar({
                 if (
                   r.success &&
                   !r.skipped &&
+                  !(r as { pending?: boolean }).pending &&
+                  act.action !== "generate_design_image" &&
                   r.message &&
                   r.message !== "OK"
                 ) {
@@ -3458,7 +3579,11 @@ export function AIDesignAssistantSidebar({
         const resultsSummary = (() => {
           if (allResultLines.length === 0) return "";
           const failed = allResultLines.filter((l) => l.startsWith("FAILED"));
-          if (failed.length === 0) return "Done.";
+          if (failed.length === 0) {
+            return allResultLines.some((line) => line.startsWith("PENDING"))
+              ? ""
+              : "Done.";
+          }
           return `Some changes didn't go through: ${failed
             .map((l) => l.replace(/^FAILED \([^)]*\):\s*/, ""))
             .join(" ")}`;
@@ -3877,7 +4002,11 @@ export function AIDesignAssistantSidebar({
             effectiveToolArgs,
           );
           if (authorizationRefusal) {
-            return { success: false, skipped: true, message: authorizationRefusal };
+            return sanitizeToolResultForModel({
+              success: false,
+              skipped: true,
+              message: authorizationRefusal,
+            });
           }
           // The local regex intent may correct ONE tool call of a simple
           // (single-step) utterance. It never touches later calls of the same
@@ -4033,11 +4162,11 @@ export function AIDesignAssistantSidebar({
             effectiveToolArgs,
           );
           if (rewrittenAuthorizationRefusal) {
-            return {
+            return sanitizeToolResultForModel({
               success: false,
               skipped: true,
               message: rewrittenAuthorizationRefusal,
-            };
+            });
           }
           // All authorized tool calls of one spoken request form ONE undo step.
           openVoiceHistoryBatch();
@@ -4179,7 +4308,12 @@ export function AIDesignAssistantSidebar({
               : `The requested design image could not be generated. ${result.message || "Briefly explain that generation failed."}`;
             realtimeClientRef.current?.sendContextNote(completionNote);
           }
-          if (result.success && !result.skipped && result.message !== "OK") {
+          if (
+            result.success &&
+            !result.skipped &&
+            effectiveToolName !== "generate_design_image" &&
+            result.message !== "OK"
+          ) {
             toast.success((result as { userMessage?: string }).userMessage ?? result.message);
           } else if (!result.success && result.message) {
             if (!((result as any).requiresConfirmation)) toast.error(result.message);
@@ -5051,15 +5185,24 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
     handledEditUploadRef.current = pendingEditUpload;
     const targetPayload = pendingEditUpload;
 
-    fileToImageDataUrl(targetPayload.file)
+    (targetPayload.file
+      ? fileToImageDataUrl(targetPayload.file)
+      : Promise.resolve(targetPayload.imageUrl || ""))
       .then((imageDataUrl) => {
         if (!isSidebarMountedRef.current) return;
+        if (!imageDataUrl) {
+          toast.error("Could not load uploaded image into AI Chat.");
+          onConsumePendingEditUpload?.();
+          return;
+        }
         const editId = `upload-edit-${targetPayload.uploadId || "pending"}-${Date.now()}`;
         const title =
           targetPayload.title || targetPayload.itemType || "Uploaded Design";
         const editTarget: GeneratedChatImage = {
           id: editId,
           imageDataUrl,
+          imageUrl: targetPayload.imageUrl,
+          imageStoragePath: targetPayload.imageStoragePath,
           title,
           itemType: targetPayload.itemType || "Decor",
           prompt: targetPayload.notes || "",
@@ -5081,7 +5224,9 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
         if (projectRef.current?.id) {
           void saveProjectGeneratedPreview(projectRef.current.id, {
             id: editId,
-            imageDataUrl,
+            imageDataUrl: targetPayload.imageUrl || imageDataUrl,
+            imageUrl: targetPayload.imageUrl,
+            imageStoragePath: targetPayload.imageStoragePath,
             viewMode: "chat",
             notes: targetPayload.notes
               ? `${title}: ${targetPayload.notes}`

@@ -14,9 +14,16 @@ const GENERATION_VERBS = /^(?:generate|create|render|design|make)\b/i;
 const IMAGE_EDIT_VERBS =
   /^(?:change|modify|edit|refine|darken|lighten|warm|cool|make)\b/i;
 const REQUEST_PREFIX =
-  /^(?:(?:please|hey|okay|now|then|also|and|just|go ahead and)\s+)*/i;
+  /^(?:(?:please|hey|hi|okay|ok|now|then|also|and|just|so|well|like|go ahead and)\s+)*/i;
+/** Words that often sit between "I want" and the verb in spoken / ESL English. */
+const INTENT_BRIDGE =
+  /(?:\s+(?:you\s+to|to|that(?:\s+you(?:\s+to)?)?|for\s+(?:you|me)\s+to|me\s+to|please|just|like|wanna))*\s*/i;
 const AMBIGUOUS_TRANSCRIPT =
   /\b(?:for boys|world designs?|run design|close (?:the\s+)?room)\b/i;
+const PLACEABLE_OBJECT =
+  /\b(?:refrigerators?|fridges?|cabinets?|cupboards?|doors?|windows?|sinks?|islands?|microwaves?|dishwashers?|ovens?|ranges?|stoves?|hoods?|chimneys?|vanit(?:y|ies)|toilets?|tubs?|bathtubs?|showers?|tables?|chairs?|stools?|plants?|paintings?|mirrors?|rugs?|faucets?|countertops?|hoods?)\b/i;
+const WANT_PHRASE =
+  /\b(?:i want|i need|i would like|i'd like|i wanna|id like)\b/i;
 
 const MUTATION_VERBS_BY_TOOL: Record<string, RegExp> = {
   add_catalog_object: /^(?:add|place|put|insert|create|build)\b/i,
@@ -110,11 +117,46 @@ function hasDirectRequest(
     if (askedDirectly.test(clause)) return true;
 
     const statedIntent = new RegExp(
-      `\\b(?:i want|i need|i would like|i'd like)(?:\\s+(?:you\\s+to|to))?\\s+${verbPattern.source.slice(1, -2)}`,
+      `\\b(?:i want|i need|i would like|i'd like|i wanna|id like)${INTENT_BRIDGE.source}${verbPattern.source.slice(1, -2)}`,
       "i",
     );
-    return statedIntent.test(clause);
+    if (statedIntent.test(clause)) return true;
+
+    const verbAnywhere = new RegExp(`\\b${verbPattern.source.slice(1, -2)}\\b`, "i");
+    if (WANT_PHRASE.test(clause) && verbAnywhere.test(clause)) return true;
+
+    return false;
   });
+}
+
+function hasWantedPlacement(text: string): boolean {
+  if (!WANT_PHRASE.test(text) || !PLACEABLE_OBJECT.test(text)) return false;
+  if (/^(?:what|why|how|which|where|who|when|do you think|should (?:i|we)|i(?:'m| am) thinking)\b/i.test(text.trim())) {
+    return false;
+  }
+  return true;
+}
+
+/** True when a tool result is an internal gate, not a user-facing error. */
+export function isInternalAgentRefusal(message: string | null | undefined): boolean {
+  return /^NOT EXECUTED\b/i.test(String(message || "").trim());
+}
+
+/**
+ * Voice/chat must never speak or display the internal "NOT EXECUTED" text.
+ * The model still gets a clear instruction to ask a short question instead.
+ */
+export function sanitizeToolResultForModel(
+  output: Record<string, unknown>,
+): Record<string, unknown> {
+  if (!isInternalAgentRefusal(String(output?.message || ""))) return output;
+  return {
+    ...output,
+    success: false,
+    skipped: true,
+    message:
+      "This action did not run. Ask one short friendly clarifying question about what they want. Never mention internal refusals or policies, and do not claim the room changed.",
+  };
 }
 
 /**
@@ -181,7 +223,14 @@ export function voiceToolNotAuthorized(
   }
 
   const mutationVerbPattern = MUTATION_VERBS_BY_TOOL[toolName];
-  if (!mutationVerbPattern || !hasDirectRequest(text, mutationVerbPattern)) {
+  const placementTool =
+    toolName === "add_catalog_object" ||
+    toolName === "add_suite_preset" ||
+    toolName === "add_wall_opening";
+  const authorized =
+    (mutationVerbPattern && hasDirectRequest(text, mutationVerbPattern)) ||
+    (placementTool && hasWantedPlacement(text));
+  if (!authorized) {
     const quoted = JSON.stringify(text.length > 120 ? `${text.slice(0, 117)}...` : text);
     return `NOT EXECUTED: the user's words ${quoted} do not explicitly request this room change. Answer the question or ask for clear instructions before acting.`;
   }

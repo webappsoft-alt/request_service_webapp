@@ -66,7 +66,7 @@ describe("assistant prompt rules", () => {
     expect(COMMAND_ACCURACY_RULES).toMatch(/LISTENING & UNDERSTANDING/);
     expect(COMMAND_ACCURACY_RULES).toMatch(/CONVERSATIONAL INTENT & LISTENING/);
     expect(COMMAND_ACCURACY_RULES).toMatch(/Never execute just because a design word was mentioned/);
-    expect(COMMAND_ACCURACY_RULES).toMatch(/Wait for the user's complete turn/);
+    expect(COMMAND_ACCURACY_RULES).toMatch(/Once the user's turn is finalized, respond immediately/);
   });
 
   it("backend and web copies of the checker and rules stay identical", () => {

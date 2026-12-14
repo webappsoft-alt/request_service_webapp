@@ -1,4 +1,45 @@
 import { kitchenApiUrl } from "@/modules/kitchen-rooms/lib/kitchen-paths";
+import type { ParametricObjectSpec } from "@/modules/kitchen-rooms/lib/3d/parametric/spec";
+import type { CeilingSpec, DoorSpec } from "@/modules/kitchen-rooms/lib/3d/parametric/architectural-spec";
+import type { CabinetSpec } from "@/modules/kitchen-rooms/lib/3d/parametric/cabinet-spec";
+import type { ApplianceSpec } from "@/modules/kitchen-rooms/lib/3d/parametric/appliance-spec";
+import type { WindowSpec } from "@/modules/kitchen-rooms/lib/3d/parametric/window-spec";
+
+export const PROJECT_ASSETS_UPDATED_EVENT =
+  "kitchen-rooms:project-assets-updated";
+
+export interface ProjectGeneratedAssetDto {
+  id: string;
+  projectId: string;
+  imageUrl: string;
+  imageStoragePath: string;
+  storagePath?: string;
+  itemType: string;
+  title: string;
+  prompt: string;
+  roomType: string;
+  isEdit: boolean;
+  createdAt: string;
+  objectSpec?: ParametricObjectSpec | null;
+  objectSpecNote?: string | null;
+  ceilingSpec?: CeilingSpec | null;
+  doorSpec?: DoorSpec | null;
+  windowSpec?: WindowSpec | null;
+  cabinetSpec?: CabinetSpec | null;
+  archSpecNote?: string | null;
+  applianceSpec?: ApplianceSpec | null;
+  applianceSpecNote?: string | null;
+}
+
+export function notifyProjectAssetsUpdated(projectId: string): void {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(
+      new CustomEvent(PROJECT_ASSETS_UPDATED_EVENT, {
+        detail: { projectId },
+      }),
+    );
+  }
+}
 export interface ProjectDto {
   id: string;
   title: string;
@@ -200,6 +241,46 @@ export const ProjectApi = {
   async getProjectById(projectId: string) {
     const res = await fetch(kitchenApiUrl(`/projects/${projectId}`));
     return res.json();
+  },
+
+  async getProjectAssets(projectId: string): Promise<ProjectGeneratedAssetDto[]> {
+    const res = await fetch(kitchenApiUrl(`/projects/${projectId}/assets`));
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !Array.isArray(data?.data?.assets)) {
+      throw new Error(
+        typeof data?.message === "string"
+          ? data.message
+          : `Could not load project assets (HTTP ${res.status}).`,
+      );
+    }
+    return data.data.assets.map((asset: Record<string, unknown>) => {
+      const storagePath =
+        typeof asset.storagePath === "string" ? asset.storagePath : "";
+      return {
+        ...asset,
+        imageStoragePath:
+          typeof asset.imageStoragePath === "string"
+            ? asset.imageStoragePath
+            : storagePath,
+      };
+    }) as ProjectGeneratedAssetDto[];
+  },
+
+  async deleteProjectAsset(projectId: string, assetId: string) {
+    const res = await fetch(
+      kitchenApiUrl(`/projects/${projectId}/assets/${assetId}`),
+      { method: "DELETE" },
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(
+        typeof data?.message === "string"
+          ? data.message
+          : `Could not remove project asset (HTTP ${res.status}).`,
+      );
+    }
+    notifyProjectAssetsUpdated(projectId);
+    return data;
   },
 
   // Update project metadata (title, client info, status, notes)

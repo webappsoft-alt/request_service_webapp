@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { voiceToolNotAuthorized } from "@/modules/kitchen-rooms/lib/ai/turn-guards";
+import {
+  sanitizeToolResultForModel,
+  voiceToolNotAuthorized,
+} from "@/modules/kitchen-rooms/lib/ai/turn-guards";
 
 describe("voice tool authorization", () => {
   it("allows explicit commands and polite direct requests", () => {
@@ -10,6 +13,18 @@ describe("voice tool authorization", () => {
     ).toBeNull();
     expect(voiceToolNotAuthorized("move_object", "Could you move the island north?")).toBeNull();
     expect(voiceToolNotAuthorized("add_catalog_object", "I want to add a microwave.")).toBeNull();
+    expect(
+      voiceToolNotAuthorized(
+        "add_catalog_object",
+        'Now I want that place a refrigerator in the south wall.',
+      ),
+    ).toBeNull();
+    expect(
+      voiceToolNotAuthorized("add_catalog_object", "I want a refrigerator on the south wall."),
+    ).toBeNull();
+    expect(
+      voiceToolNotAuthorized("add_wall_opening", "Add cabinets and a door as well as a window."),
+    ).toBeNull();
     expect(voiceToolNotAuthorized("generate_design_image", "Please generate a wall design.")).toBeNull();
   });
 
@@ -86,5 +101,16 @@ describe("voice tool authorization", () => {
   it("rejects missing and unrelated current-turn transcripts", () => {
     expect(voiceToolNotAuthorized("move_object", null)).toMatch(/current request is unavailable/);
     expect(voiceToolNotAuthorized("move_object", "What is your name?")).not.toBeNull();
+  });
+
+  it("rewrites internal refusals so the user never hears NOT EXECUTED", () => {
+    const sanitized = sanitizeToolResultForModel({
+      success: false,
+      skipped: true,
+      message:
+        'NOT EXECUTED: the user\'s words "Now I want that place a refrigerator" do not explicitly request this room change.',
+    });
+    expect(String(sanitized.message)).not.toMatch(/NOT EXECUTED/i);
+    expect(String(sanitized.message)).toMatch(/clarifying question/i);
   });
 });

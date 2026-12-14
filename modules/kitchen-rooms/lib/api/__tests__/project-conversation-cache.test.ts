@@ -24,6 +24,45 @@ afterEach(() => {
 });
 
 describe("Project conversation preload cache", () => {
+  it("loads project assets from the backend and exposes their Firebase storage path", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      apiResponse({
+        success: true,
+        data: {
+          projectId: "asset-project",
+          assets: [
+            {
+              id: "asset-1",
+              projectId: "asset-project",
+              imageUrl: "https://storage.googleapis.com/bucket/kitchen/a.png",
+              storagePath: "kitchen/ai-generated/a.png",
+              itemType: "Furniture",
+              title: "Oak chair",
+              prompt: "Oak chair",
+              roomType: "kitchen",
+              isEdit: false,
+              createdAt: "2026-12-14T10:00:00.000Z",
+            },
+          ],
+        },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const assets = await ProjectApi.getProjectAssets("asset-project");
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toContain(
+      "/projects/asset-project/assets",
+    );
+    expect(assets[0]).toEqual(
+      expect.objectContaining({
+        id: "asset-1",
+        imageStoragePath: "kitchen/ai-generated/a.png",
+      }),
+    );
+  });
+
   it("deduplicates page preload and assistant-open requests", async () => {
     const projectId = "conversation-cache-preload-test";
     const messages = [

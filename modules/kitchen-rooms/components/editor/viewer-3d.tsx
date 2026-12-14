@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import {
   addCeilingBounce,
   addDownlightPools,
@@ -26,6 +27,7 @@ export interface CapturedRoomView {
   /** JPEG data URL of the 3D view of this wall. */
   dataUrl: string;
 }
+
 import {
   WALK_AMBIENT_SCALE,
   WALK_EYE_HEIGHT,
@@ -49,7 +51,9 @@ import type { Camera3DCommand } from "@/modules/kitchen-rooms/lib/ai/action-regi
 import {
   loadProjectMaterials,
   PROJECT_MATERIALS_UPDATED_EVENT,
+  type StoredProjectMaterial,
 } from "@/modules/kitchen-rooms/lib/projects/project-material-storage";
+import { kitchenApiUrl } from "@/modules/kitchen-rooms/lib/kitchen-paths";
 import { deriveCabinetConfig } from "@/modules/kitchen-rooms/lib/parametric/cabinet-rules";
 import {
   MousePointer,
@@ -98,6 +102,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/modules/kitchen-rooms/components/ui/button";
 import {
+  createBrushedMetalTextures,
   createWoodFloorTexture,
   createSubwayTileTexture,
   createMarbleTexture,
@@ -160,6 +165,11 @@ import {
   isChimneyItem,
   snapChimneyToWallOrRange,
 } from "@/modules/kitchen-rooms/lib/object-stacking";
+
+type SurfaceImageSource = Pick<
+  StoredProjectMaterial,
+  "file" | "imageUrl" | "imageStoragePath"
+>;
 
 export interface Viewer3DProps {
   projectId?: string;
@@ -359,11 +369,11 @@ export function Viewer3D({
   const [uploadedCountertopFile, setUploadedCountertopFile] =
     useState<File | null>(null);
   const [uploadedSurfaceFiles, setUploadedSurfaceFiles] = useState<{
-    ceiling?: File;
+    ceiling?: SurfaceImageSource;
     ceilingModelSpec?: CustomCeilingBlueprint;
-    floor?: File;
-    wall?: File;
-    backsplash?: File;
+    floor?: SurfaceImageSource;
+    wall?: SurfaceImageSource;
+    backsplash?: SurfaceImageSource;
   }>({});
   useEffect(() => {
     setIsMounted(true);
@@ -422,26 +432,26 @@ export function Viewer3D({
           (t) => t.includes("ceiling"),
         );
         setUploadedSurfaceFiles({
-          ceiling: ceilEntry?.file,
+          ceiling: ceilEntry,
           ceilingModelSpec: ceilEntry?.modelSpec,
           floor: resolveSurfaceUpload(
             materials?.flooring?.customUploadId,
             materials?.flooring?.id,
             "custom-floor-",
             (t) => t === "flooring" || t === "tile",
-          )?.file,
+          ),
           wall: resolveSurfaceUpload(
             materials?.wallPaint?.customUploadId,
             materials?.wallPaint?.id,
             "custom-wall-",
             (t) => t === "wall finish" || t === "wall",
-          )?.file,
+          ),
           backsplash: resolveSurfaceUpload(
             materials?.backsplash?.customUploadId,
             materials?.backsplash?.id,
             "custom-bs-",
             (t) => t === "backsplash",
-          )?.file,
+          ),
         });
       } catch (error) {
         if (!cancelled) {
@@ -949,9 +959,21 @@ export function Viewer3D({
     let anyCleared = false;
 
     for (const key of surfaceKeys) {
-      const file = uploadedSurfaceFiles[key];
+      const source = uploadedSurfaceFiles[key];
       const texProp = texturePropMap[key];
-      if (!file) {
+      let textureUrl =
+        projectId && source?.imageStoragePath
+          ? kitchenApiUrl(
+              `/projects/${encodeURIComponent(projectId)}/assets/texture?${new URLSearchParams({
+                storagePath: source.imageStoragePath,
+              })}`,
+            )
+          : source?.imageUrl;
+      if (!textureUrl && source?.file) {
+        textureUrl = URL.createObjectURL(source.file);
+        objectUrls.push(textureUrl);
+      }
+      if (!textureUrl) {
         if (texturesRef.current[texProp]) {
           texturesRef.current[texProp]?.dispose();
           texturesRef.current[texProp] = undefined;
@@ -973,10 +995,8 @@ export function Viewer3D({
         continue;
       }
 
-      const objectUrl = URL.createObjectURL(file);
-      objectUrls.push(objectUrl);
       loader.load(
-        objectUrl,
+        textureUrl,
         (texture) => {
           if (cancelled) {
             texture.dispose();
@@ -1030,7 +1050,7 @@ export function Viewer3D({
       cancelled = true;
       objectUrls.forEach((url) => URL.revokeObjectURL(url));
     };
-  }, [uploadedSurfaceFiles]);
+  }, [projectId, uploadedSurfaceFiles]);
 
   const isActiveRef = useRef(isActive);
   useEffect(() => {
@@ -2543,17 +2563,18 @@ export function Viewer3D({
     }
     mount.appendChild(renderer.domElement);
 
-    // Walkthrough realism: an image-based environment so stone, metal, glass
-    // and lacquer pick up soft reflections, and daylight sky beyond windows.
-    let walkEnvTexture: THREE.Texture | null = null;
+    // Image-based studio reflections give metal, glass, stone, and lacquer
+    // material cues in both the editor and the walkthrough.
+    let roomEnvTexture: THREE.Texture | null = null;
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envScene = new RoomEnvironment();
+    roomEnvTexture = pmrem.fromScene(envScene, 0.04).texture;
+    envScene.dispose();
+    pmrem.dispose();
+    scene.environment = roomEnvTexture;
+    scene.environmentIntensity = walkthrough ? 0.35 : 0.22;
+
     if (walkthrough) {
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      const envScene = new RoomEnvironment();
-      walkEnvTexture = pmrem.fromScene(envScene, 0.04).texture;
-      envScene.dispose();
-      pmrem.dispose();
-      scene.environment = walkEnvTexture;
-      scene.environmentIntensity = 0.35;
       const sky = new THREE.Color(0xcfdbe6);
       scene.background = sky;
       renderer.setClearColor(sky, 1);
@@ -2717,6 +2738,7 @@ export function Viewer3D({
       createCountertopTexture(initTopDesign, initTopColor);
 
     const hwProps = getHardwareMaterialProps(latestHardwareRef.current);
+    const brushedMetal = createBrushedMetalTextures();
 
     // Shared materials
     sharedMatsRef.current = {
@@ -2740,6 +2762,9 @@ export function Viewer3D({
         color: 0xdae2ed,
         metalness: 0.35,
         roughness: 0.38,
+        roughnessMap: brushedMetal.roughnessMap,
+        bumpMap: brushedMetal.bumpMap,
+        bumpScale: 0.025,
       }),
       toeMat: new THREE.MeshStandardMaterial({
         color: 0x1e293b,
@@ -3493,7 +3518,7 @@ export function Viewer3D({
         mount.removeChild(renderer.domElement);
       }
       if (walkthrough) onRoomViewCaptureRef.current?.(null);
-      walkEnvTexture?.dispose();
+      roomEnvTexture?.dispose();
       walkComposer?.dispose();
       renderer.dispose();
     };
@@ -12192,6 +12217,13 @@ function buildObjectMesh(
             : obj.applianceFinish === "matte_black"
               ? 0.78
               : 0.3,
+        ...(obj.applianceFinish === "stainless_steel" || obj.applianceFinish === "black_stainless"
+          ? {
+              roughnessMap: createBrushedMetalTextures().roughnessMap,
+              bumpMap: createBrushedMetalTextures().bumpMap,
+              bumpScale: 0.025,
+            }
+          : {}),
       })
     : mats.stainlessMat;
 
@@ -18507,7 +18539,10 @@ function buildFridge(
     bodyMat = cabinetMat;
   }
 
-  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bodyMat);
+  const body = new THREE.Mesh(
+    new RoundedBoxGeometry(w, h, d, 4, Math.min(0.65, d / 12)),
+    bodyMat,
+  );
   body.castShadow = true;
   body.receiveShadow = true;
   group.add(body);
@@ -18637,6 +18672,27 @@ function buildFridge(
     return;
   }
 
+  const upperDoorHeight = h * 0.55;
+  for (const side of [-1, 1]) {
+    const door = new THREE.Mesh(
+      new RoundedBoxGeometry(w / 2 - 0.2, upperDoorHeight, 0.24, 3, 0.16),
+      bodyMat,
+    );
+    door.position.set(side * w / 4, h * 0.12, d / 2 + 0.14);
+    door.castShadow = true;
+    door.receiveShadow = true;
+    group.add(door);
+  }
+
+  const freezerDrawer = new THREE.Mesh(
+    new RoundedBoxGeometry(w - 0.5, h * 0.29, 0.24, 3, 0.16),
+    bodyMat,
+  );
+  freezerDrawer.position.set(0, -h * 0.3, d / 2 + 0.14);
+  freezerDrawer.castShadow = true;
+  freezerDrawer.receiveShadow = true;
+  group.add(freezerDrawer);
+
   // French door & Matte Black standard layout
   const splitLine = new THREE.Mesh(
     new THREE.BoxGeometry(0.3, h * 0.55, 0.3),
@@ -18730,14 +18786,14 @@ function buildFridge(
     hMat,
   );
   fHandle.rotation.z = Math.PI / 2;
-  fHandle.position.set(0, -h * 0.32, d / 2 + 1.2);
+  fHandle.position.set(0, -h * 0.3, d / 2 + 1.2);
   [-fBarW * 0.42, fBarW * 0.42].forEach((offsetX) => {
     const standoff = new THREE.Mesh(
       new THREE.CylinderGeometry(0.22, 0.22, 0.9, 12),
       hMat,
     );
     standoff.rotation.x = Math.PI / 2;
-    standoff.position.set(offsetX, -h * 0.32, d / 2 + 0.65);
+    standoff.position.set(offsetX, -h * 0.3, d / 2 + 0.65);
     group.add(standoff);
   });
   group.add(fHandle);
@@ -19452,11 +19508,7 @@ function buildDishwasher(
   const doorH = h - 4.5;
   const doorPanel = new THREE.Mesh(
     new THREE.BoxGeometry(w - 0.4, doorH, 0.6),
-    new THREE.MeshStandardMaterial({
-      color: 0xf8fafc,
-      metalness: 0.32,
-      roughness: 0.22,
-    }),
+    stainlessMat,
   );
   doorPanel.position.set(0, 2.0, d / 2 + 0.3);
   group.add(doorPanel);

@@ -30,12 +30,16 @@ export function selectGeneratedDesigns(
   turns: CaptionTurn[],
   imageIds: string[],
 ): GeneratedChatImage[] {
-  const wanted = new Set(imageIds);
-  return turns.flatMap((turn) =>
-    turn.generatedImage && wanted.has(turn.generatedImage.id)
-      ? [turn.generatedImage]
-      : [],
-  );
+  const imagesById = new Map<string, GeneratedChatImage>();
+  for (const turn of turns) {
+    if (turn.generatedImage) {
+      imagesById.set(turn.generatedImage.id, turn.generatedImage);
+    }
+  }
+  return imageIds.flatMap((id) => {
+    const image = imagesById.get(id);
+    return image ? [image] : [];
+  });
 }
 
 /**

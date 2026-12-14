@@ -49,9 +49,11 @@ import { CatalogItemVisualPreview } from "./catalog-item-preview";
 import { TemplateBlueprint } from "@/modules/kitchen-rooms/components/studio/template-preview-blueprint";
 import { CustomMaterialUploads } from "@/modules/kitchen-rooms/components/studio/custom-material-uploads";
 import {
+  createProjectMaterialPreviewUrl,
   loadAllProjectDesignBundles,
   loadProjectDesignBundle,
   PROJECT_MATERIALS_UPDATED_EVENT,
+  revokeProjectMaterialPreviewUrl,
   type ProjectDesignBundle,
   type UploadChatEditPayload,
 } from "@/modules/kitchen-rooms/lib/projects/project-material-storage";
@@ -802,10 +804,10 @@ export function Toolbox2D({
         const nextThumbs = currentBundle.uploads.filter(isAiGeneratedAsset).slice(0, 4).map((u) => ({
           id: u.id,
           itemType: u.itemType,
-          url: URL.createObjectURL(u.file),
+          url: createProjectMaterialPreviewUrl(u),
         }));
         setUploadThumbUrls((prev) => {
-          prev.forEach((p) => URL.revokeObjectURL(p.url));
+          prev.forEach((p) => revokeProjectMaterialPreviewUrl(p.url));
           return nextThumbs;
         });
 
@@ -862,7 +864,7 @@ export function Toolbox2D({
 
   useEffect(() => {
     return () => {
-      uploadThumbUrls.forEach((t) => URL.revokeObjectURL(t.url));
+      uploadThumbUrls.forEach((t) => revokeProjectMaterialPreviewUrl(t.url));
     };
   }, [uploadThumbUrls]);
 
@@ -1572,7 +1574,9 @@ export function Toolbox2D({
     itemType: string;
     typeKey: string;
     notes: string;
-    file: File;
+    file?: File;
+    imageUrl?: string;
+    imageStoragePath?: string;
     objectSpec?: ParametricObjectSpec;
   }): boolean | void | Promise<boolean> => {
     if (upload.objectSpec) {
@@ -1582,7 +1586,7 @@ export function Toolbox2D({
         return false;
       }
       // Paintings show the saved picture itself, not a stand-in pattern.
-      return withArtImage(objectSpec, upload.file).then((spec) => {
+      return withArtImage(objectSpec, upload.file || upload.imageUrl).then((spec) => {
         const live = getLatestProject?.();
         if (!live) return false;
         const placed = createPlacedSpecObject(spec, {

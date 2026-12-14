@@ -7,7 +7,10 @@ import type { WindowSpec } from "@/modules/kitchen-rooms/lib/3d/parametric/windo
 
 export interface StoredProjectMaterial {
   id: string;
-  file: File;
+  /** User uploads retain a File; AI-generated assets reference Firebase instead. */
+  file?: File;
+  imageUrl?: string;
+  imageStoragePath?: string;
   itemType: string;
   typeKey: string;
   notes: string;
@@ -31,7 +34,10 @@ export interface StoredProjectMaterial {
 
 export interface StoredGeneratedPreview {
   id: string;
+  /** Temporary data URL while generating; persisted Firebase URL after save. */
   imageDataUrl: string;
+  imageUrl?: string;
+  imageStoragePath?: string;
   viewMode: string;
   notes: string;
   itemTypes: string[];
@@ -180,6 +186,11 @@ export async function saveProjectMaterials(
   projectId: string,
   uploads: StoredProjectMaterial[],
 ): Promise<void> {
+  const storedUploads = uploads.map((upload) =>
+    upload.source === "ai_generated" && upload.imageUrl
+      ? { ...upload, file: undefined }
+      : upload,
+  );
   const existing = await loadProjectDesignBundle(projectId).catch(() => ({
     projectId,
     uploads: [],
@@ -191,7 +202,7 @@ export async function saveProjectMaterials(
     const transaction = database.transaction(STORE_NAME, "readwrite");
     const payload: ProjectDesignBundle = {
       projectId,
-      uploads,
+      uploads: storedUploads,
       generatedPreviews: existing.generatedPreviews || [],
       updatedAt: new Date().toISOString(),
     };
@@ -240,11 +251,14 @@ export async function saveProjectGeneratedPreview(
   projectId: string,
   preview: StoredGeneratedPreview,
 ): Promise<StoredGeneratedPreview[]> {
+  const storedPreview = preview.imageUrl
+    ? { ...preview, imageDataUrl: preview.imageUrl }
+    : preview;
   if (preview.viewMode === "chat") {
     const cached = inMemoryChatPreviews.get(projectId) || [];
     inMemoryChatPreviews.set(
       projectId,
-      mergePreviewLists([preview], cached, 50),
+      mergePreviewLists([storedPreview], cached, 50),
     );
   }
 
@@ -255,8 +269,8 @@ export async function saveProjectGeneratedPreview(
   }));
 
   const nextPreviews = [
-    preview,
-    ...(existing.generatedPreviews || []).filter((p) => p.id !== preview.id),
+    storedPreview,
+    ...(existing.generatedPreviews || []).filter((p) => p.id !== storedPreview.id),
   ].slice(0, 50);
 
   if (typeof indexedDB === "undefined") {
@@ -387,10 +401,24 @@ export async function deleteProjectGeneratedPreview(
 
 export interface UploadChatEditPayload {
   uploadId?: string;
-  file: File;
+  file?: File;
+  imageUrl?: string;
+  imageStoragePath?: string;
   itemType: string;
   title: string;
   notes?: string;
+}
+
+export function createProjectMaterialPreviewUrl(
+  material: Pick<StoredProjectMaterial, "file" | "imageUrl">,
+): string {
+  if (material.imageUrl) return material.imageUrl;
+  if (material.file) return URL.createObjectURL(material.file);
+  throw new Error("Project asset has no file or Firebase image URL.");
+}
+
+export function revokeProjectMaterialPreviewUrl(url: string): void {
+  if (url.startsWith("blob:")) URL.revokeObjectURL(url);
 }
 
 const SUPPORTED_CHAT_IMAGE_DATA_URL_RE = /^data:image\/(?:png|jpeg|jpg|webp);base64,/i;

@@ -3,6 +3,62 @@ import * as THREE from "three";
 // Global texture cache to prevent repeated CPU canvas rasterization and GPU re-uploads
 const textureCache = new Map<string, any>();
 
+let brushedMetalTextures: {
+  bumpMap: THREE.DataTexture;
+  roughnessMap: THREE.DataTexture;
+} | null = null;
+
+/** Fine, directional grain for brushed stainless surfaces. */
+export function createBrushedMetalTextures(): {
+  bumpMap: THREE.DataTexture;
+  roughnessMap: THREE.DataTexture;
+} {
+  if (brushedMetalTextures) return brushedMetalTextures;
+
+  const size = 128;
+  const bumpData = new Uint8Array(size * size * 4);
+  const roughnessData = new Uint8Array(size * size * 4);
+  let seed = 0x5eed1234;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 0x100000000;
+  };
+  const writePixel = (data: Uint8Array, offset: number, value: number) => {
+    const channel = Math.max(0, Math.min(255, Math.round(value)));
+    data[offset] = channel;
+    data[offset + 1] = channel;
+    data[offset + 2] = channel;
+    data[offset + 3] = 255;
+  };
+
+  for (let y = 0; y < size; y++) {
+    const streak = (random() - 0.5) * 24;
+    for (let x = 0; x < size; x++) {
+      const offset = (y * size + x) * 4;
+      writePixel(bumpData, offset, 128 + streak + (random() - 0.5) * 8);
+      writePixel(roughnessData, offset, 232 + streak * 0.7 + (random() - 0.5) * 10);
+    }
+  }
+
+  const makeTexture = (data: Uint8Array) => {
+    const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(6, 6);
+    texture.magFilter = THREE.LinearFilter;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.generateMipmaps = true;
+    texture.needsUpdate = true;
+    return texture;
+  };
+
+  brushedMetalTextures = {
+    bumpMap: makeTexture(bumpData),
+    roughnessMap: makeTexture(roughnessData),
+  };
+  return brushedMetalTextures;
+}
+
 /**
  * Procedurally generates a photorealistic wood plank flooring texture using HTML5 Canvas.
  */

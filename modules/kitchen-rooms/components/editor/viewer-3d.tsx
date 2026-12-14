@@ -156,6 +156,7 @@ import {
 import {
   calculateStackedElevation,
   isWallObject,
+  isSupportingSurface,
   isFloorItem,
   isCountertopItem,
   isWallDecorItem,
@@ -6940,10 +6941,10 @@ function buildRoom(
       ? 0xffffff
       : new THREE.Color(mats?.flooring?.color || "#D8C2A7"),
     map: activeFloorMap,
-    roughnessMap:
-      mats?.flooring?.customUploadId && textures?.customFloorTex
-        ? undefined
-        : textures.floorRough,
+    ...(textures.floorRough &&
+    !(mats?.flooring?.customUploadId && textures?.customFloorTex)
+      ? { roughnessMap: textures.floorRough }
+      : {}),
     roughness: 0.28,
     metalness: 0.04,
     side: THREE.FrontSide,
@@ -11726,6 +11727,10 @@ function syncObjects(
   const offsetZ = -roomL / 2;
 
   const activeIds = new Set(objects.map((o) => o.id));
+  const supportingObjects = objects.filter(isSupportingSurface);
+  const hasWalls = dims.activeWalls
+    ? Object.values(dims.activeWalls).some(Boolean)
+    : false;
 
   for (const [id, entry] of meshMap.entries()) {
     if (!activeIds.has(id)) {
@@ -11766,9 +11771,6 @@ function syncObjects(
     const effW = isRot ? objD : objW;
     const effD = isRot ? objW : objD;
 
-    const hasWalls = dims.activeWalls
-      ? Object.values(dims.activeWalls).some(Boolean)
-      : false;
     const maxObjX = Math.max(0, roomW - effW);
     const maxObjZ = Math.max(0, roomL - effD);
     const finalX = obj.position.x;
@@ -11854,12 +11856,11 @@ function syncObjects(
       (obj as any).renderType === "appliance_microwave" ||
       (Boolean(obj.name) && obj.name.toLowerCase().includes("microwave"))
     ) {
-      const otherObjects = objects.filter((o) => o.id !== obj.id);
       const autoStackY = calculateStackedElevation(
         obj,
         finalX,
         finalZ,
-        otherObjects,
+        supportingObjects,
       );
       if (autoStackY > 0) {
         bottomY = autoStackY;
@@ -11874,12 +11875,12 @@ function syncObjects(
       }
     } else {
       // Floor items (base cabinets, vanities, appliances, ovens, ranges, islands, tables, etc.)
-      const otherObjects = objects.filter((o) => o.id !== obj.id);
       const autoStackY = calculateStackedElevation(
-        { ...obj, rotation: objRotation },
+        obj,
         finalX,
         finalZ,
-        otherObjects,
+        supportingObjects,
+        { currentRotation: objRotation },
       );
       if (autoStackY > 0) {
         bottomY = autoStackY;

@@ -401,8 +401,10 @@ export function planDiningGroupOnSide(input: DiningGroupInput): DiningGroupPlan 
  */
 export function carryRestingItems<T extends PlacedLike>(prev: T[], next: T[]): T[] {
   if (prev === next || prev.length === 0) return next;
-  const prevById = new Map(prev.map((o) => [o.id, o]));
   const nextById = new Map(next.map((o) => [o.id, o]));
+  if (prev.every((item) => !item.id || nextById.get(item.id) === item)) {
+    return next;
+  }
   const patches = new Map<string, T>();
 
   const poseChanged = (a: PlacedLike, b: PlacedLike) =>

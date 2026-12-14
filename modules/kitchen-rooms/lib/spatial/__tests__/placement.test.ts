@@ -145,6 +145,22 @@ describe("Surface placement (fruit bowl flush on table)", () => {
 });
 
 describe("Resting items follow their support", () => {
+  it("does not re-check existing support when only adding a new object", () => {
+    const t = table();
+    const b = bowl();
+    const added = {
+      id: "new-item",
+      catalogId: "decor-plant",
+      name: "Plant",
+      category: "decor",
+      position: { x: 10, y: 0, z: 10 },
+      dimensions: { width: 10, height: 20, depth: 10 },
+    };
+    const next = [t, b, added];
+
+    expect(carryRestingItems([t, b], next)).toBe(next);
+  });
+
   it("moves with the table", () => {
     const t = table();
     const b = bowl();

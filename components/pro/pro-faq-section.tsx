@@ -1,11 +1,14 @@
 "use client";
 
 import { useEffect } from "react";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { Container, Section } from "@/components/layout/container";
 import { FaqList } from "@/components/shared/faq-list";
 import { FaqCardsSkeleton } from "@/components/shared/loading-skeletons";
 import { JsonLd } from "@/components/seo/json-ld";
 import { faqJsonLd } from "@/lib/json-ld";
+import { proPaths } from "@/lib/pro-paths";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
   fetchProviderFaqs,
@@ -37,6 +40,13 @@ export function ProFaqSection() {
             Short answers on accounts, subscriptions, and how work reaches your
             portal.
           </p>
+          <Link
+            href={proPaths.faq}
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
+          >
+            See all Pro FAQs by topic
+            <ArrowRight aria-hidden="true" className="size-4" />
+          </Link>
         </div>
         {loading && items.length === 0 ? (
           <FaqCardsSkeleton count={6} />

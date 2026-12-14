@@ -8,7 +8,7 @@ import { Mail, MapPin, MessageCircle } from "lucide-react";
 import { Logo } from "@/components/layout/logo";
 import { blogPaths } from "@/lib/data/blog-audience";
 import { footerNav } from "@/lib/data/navigation";
-import { isProMarketingPath } from "@/lib/pro-paths";
+import { isProMarketingPath, proPaths } from "@/lib/pro-paths";
 import { serviceCategories } from "@/lib/data/services";
 import { siteConfig } from "@/lib/site";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -54,10 +54,15 @@ export function SiteFooter() {
   const dispatch = useAppDispatch();
   const branding = useAppSelector(selectSiteBranding);
   const pathname = usePathname() || "/";
-  // On Pro pages (/pros…) the Company "Blog" link opens the Pro blog, not the customer one.
+  // On Pro pages (/pros…) the Company "Blog" and "FAQ" links open the Pro blog and Pro FAQ,
+  // not the customer ones.
   const companyLinks = isProMarketingPath(pathname)
     ? footerNav.company.map((item) =>
-        item.href === blogPaths.index("customer") ? { ...item, href: blogPaths.index("pro") } : item,
+        item.href === blogPaths.index("customer")
+          ? { ...item, href: blogPaths.index("pro") }
+          : item.href === "/faq"
+            ? { ...item, href: proPaths.faq }
+            : item,
       )
     : footerNav.company;
 

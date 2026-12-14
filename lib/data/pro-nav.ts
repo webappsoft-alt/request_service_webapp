@@ -100,7 +100,7 @@ export const proResourceGroups = [
       { href: `${proPaths.home}#how-it-works`, label: "The portal", hint: "Inbox through payment" },
       { href: `${proPaths.home}#product`, label: "What’s included", hint: "Booking, jobs, the desk" },
       { href: `${proPaths.home}#plans`, label: "Pricing", hint: "Monthly, cancel anytime" },
-      { href: `${proPaths.home}#faq`, label: "FAQ", hint: "Commission, booking, cancel" },
+      { href: proPaths.faq, label: "FAQ", hint: "Commission, booking, cancel" },
     ],
   },
   {

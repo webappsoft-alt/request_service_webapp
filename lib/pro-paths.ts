@@ -4,11 +4,13 @@ export const proPaths = {
   /**
    * Public Pro acquisition pages (marketing). Moved /for-pros → /pros (old URLs 308 in next.config).
    * /pros/<slug> stays the public Pro profile, so the Pro site uses fixed sections only:
-   * /pros, /pros/pricing, /pros/join, /pros/blog, /pros/locations/…, /pros/trades/<trade>.
+   * /pros, /pros/pricing, /pros/join, /pros/blog, /pros/faq, /pros/locations/…, /pros/trades/<trade>.
    */
   home: "/pros",
   pricing: "/pros/pricing",
   blog: "/pros/blog",
+  /** Pro FAQ (provider-audience FAQs from the admin), by category. */
+  faq: "/pros/faq",
   /** Pro registration flow. `register` is kept as an alias so older call sites keep working. */
   join: "/pros/join",
   register: "/pros/join",
@@ -27,7 +29,7 @@ export const proPaths = {
  * /pros is a public Pro profile (/pros/<slug>), so these words are reserved as profile slugs
  * (backend: Provider generateUniqueSlug — keep in sync).
  */
-export const PRO_SITE_SECTIONS = ["pricing", "join", "blog", "locations", "trades"] as const;
+export const PRO_SITE_SECTIONS = ["pricing", "join", "blog", "faq", "locations", "trades"] as const;
 
 /** Public Pro marketing pages: /pros and its fixed sections (not /pros/<profile-slug>). */
 export function isProMarketingPath(pathname: string) {

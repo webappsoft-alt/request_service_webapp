@@ -1,20 +1,29 @@
 import { publicApi } from "@/components/api/ApiRoutesFile";
+import type { CategorizedFaq, PublicFaqAudience } from "@/lib/faq-categories";
 import type { FaqItem } from "@/lib/types";
 
 /** Admin FAQ "Domain / Category" value for the Kitchen & Bath Design page. */
 export const KITCHEN_BATH_FAQ_DOMAIN = "kitchen-bath-design";
 
 /**
- * Active customer FAQs for one admin domain, for server rendering (in the HTML for SEO and the
- * FAQPage JSON-LD). Same public endpoint as the FAQ page (`GET public/faqs?audience=&domain=`),
- * ordered by the admin's sort order. Never throws: empty on failure. Revalidates every 5 minutes,
- * so admin edits show up without a deploy.
+ * Active FAQs from the same public endpoint the admin's FAQ list feeds
+ * (`GET public/faqs?audience=&domain=`), ordered by the admin's sort order, with each FAQ's
+ * category (`domain`). For server rendering (in the HTML for SEO and the FAQPage JSON-LD).
+ * Never throws: empty on failure. Revalidates every 5 minutes, so admin edits show up without a
+ * deploy.
  */
-export async function fetchFaqsForDomain(domain: string): Promise<FaqItem[]> {
+export async function fetchPublicFaqs({
+  audience,
+  domain,
+}: {
+  audience: PublicFaqAudience;
+  domain?: string;
+}): Promise<CategorizedFaq[]> {
   const base = String(process.env.NEXT_PUBLIC_API_BASE_URL || "").replace(/\/+$/, "");
   if (!base) return [];
   try {
-    const params = new URLSearchParams({ audience: "customer", domain });
+    const params = new URLSearchParams({ audience });
+    if (domain) params.set("domain", domain);
     const response = await fetch(`${base}/${publicApi.faqs}?${params}`, {
       headers: { Accept: "application/json" },
       next: { revalidate: 300 },
@@ -29,9 +38,16 @@ export async function fetchFaqsForDomain(domain: string): Promise<FaqItem[]> {
       const id = String(item.id || item._id || "");
       const question = typeof item.question === "string" ? item.question.trim() : "";
       const answer = typeof item.answer === "string" ? item.answer.trim() : "";
-      return id && question && answer ? [{ id, question, answer }] : [];
+      const itemDomain = typeof item.domain === "string" ? item.domain : undefined;
+      return id && question && answer ? [{ id, question, answer, domain: itemDomain }] : [];
     });
   } catch {
     return [];
   }
+}
+
+/** Active customer FAQs for one admin domain (Kitchen & Bath Design page). */
+export async function fetchFaqsForDomain(domain: string): Promise<FaqItem[]> {
+  const items = await fetchPublicFaqs({ audience: "customer", domain });
+  return items.map(({ id, question, answer }) => ({ id, question, answer }));
 }

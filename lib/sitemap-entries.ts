@@ -101,6 +101,7 @@ function proLandingPaths(): Entry[] {
   return [
     entry(proPaths.home, 0.8),
     entry(proPaths.pricing, 0.8),
+    entry(proPaths.faq, 0.7),
     entry(proPaths.join, 0.7),
     ...proTrades.map((trade) => entry(proPaths.trade(trade.slug), 0.7)),
     ...listLocationCities().map((city) => entry(proPaths.location(city.state.slug, city.slug), 0.5, "monthly")),

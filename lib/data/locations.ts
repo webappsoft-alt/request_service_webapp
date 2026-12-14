@@ -1,10 +1,12 @@
 /**
  * City / state directory behind /locations/* and /pros/locations/*.
- * Built from the Pro Service Areas city list plus the explore markets, so every
- * city a Pro can cover has a landing page.
+ * Built from the Pro Service Areas city list, the explore markets, and the directory-only
+ * city list (`location-directory-cities.ts`). All static data in the repo: adding a city
+ * means adding it to one of these lists (no database table, no admin screen).
  */
 
 import { CITY_SERVICE_AREAS } from "@/lib/data/city-service-areas";
+import { DIRECTORY_CITIES } from "@/lib/data/location-directory-cities";
 import { COLORADO_CITIES, FEATURED_MARKETS } from "@/lib/data/markets";
 import { normalizeUsStateCode, usStateName } from "@/lib/data/us-states";
 import { slugifyPlace } from "@/lib/public-paths";
@@ -46,6 +48,7 @@ const CITIES: LocationCity[] = (() => {
   };
   for (const market of [...COLORADO_CITIES, ...FEATURED_MARKETS]) add(market.city, market.state, market.zip);
   for (const entry of CITY_SERVICE_AREAS) add(entry.city, entry.state, entry.areas.find((area) => area.zip)?.zip);
+  for (const entry of DIRECTORY_CITIES) add(entry.city, entry.state);
   return [...byKey.values()].sort(
     (a, b) => a.state.name.localeCompare(b.state.name) || a.city.localeCompare(b.city),
   );

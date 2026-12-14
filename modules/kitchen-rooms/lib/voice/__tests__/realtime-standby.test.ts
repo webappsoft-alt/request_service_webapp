@@ -103,10 +103,10 @@ describe("background voice connection", () => {
     expect(peers[0].attached).toEqual([micTrack]); // mic attached without renegotiation
     expect(RealtimeStandby.isReady("p1")).toBe(false); // handed over, not shared
 
-    // The current room is applied before Luma speaks.
+    // The current room is applied before the first user turn; connection alone stays silent.
     expect(peers[0].dc.sent[0].type).toBe("session.update");
     expect(peers[0].dc.sent[0].session.instructions).toContain("BASE");
-    expect(client.triggerInitialGreeting()).toBe(true);
+    expect(peers[0].dc.sent.some((event) => event.type === "response.create")).toBe(false);
   });
 
   it("is not used for a different project", async () => {

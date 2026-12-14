@@ -1,4 +1,4 @@
-import { Dimensions3D, ObjectCategory } from "./design";
+import { ApplianceFinishMaterial, Dimensions3D, ObjectCategory } from "./design";
 
 export type CatalogRenderType =
   | "cabinet_base"
@@ -83,6 +83,9 @@ export interface CatalogItem {
   iconName: string;
   renderType: CatalogRenderType;
   applianceStyle?: string;
+  hasWaterDispenser?: boolean;
+  waterDispenserRequested?: boolean;
+  applianceFinish?: ApplianceFinishMaterial;
   doorStyle?: string;
   finishColor?: string;
   secondaryColor?: string;
@@ -839,6 +842,8 @@ export const CATALOG_ITEMS: CatalogItem[] = [
     subcategory: "appliance",
     description: "Stainless steel counter-depth french door refrigerator with filtered water dispenser.",
     defaultDimensions: { width: 36, height: 70, depth: 30 },
+    hasWaterDispenser: true,
+    waterDispenserRequested: true,
     price: 2200,
     laborHours: 2.0,
     iconName: "Smartphone",

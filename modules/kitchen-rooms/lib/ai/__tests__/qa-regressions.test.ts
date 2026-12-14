@@ -265,12 +265,14 @@ describe("QA regressions: transcript normalizer precision (QA-VOICE-002..006)", 
     ["add flowers on the table", "add flowers on the table"],
     ["make it a warm design", "make it a warm design"],
     ["show designs for walls", "show designs for walls"],
+    ["add for boys", "add for boys"],
+    ["show me the world designs", "show me the world designs"],
+    ["do not add floor designs", "do not add floor designs"],
   ])("leaves correct speech unchanged: %s", (input, expected) => {
     expect(normalizeArchitecturalTranscript(input)).toBe(expected);
   });
 
   it.each([
-    ["add for boys", /four walls/],
     ["add thirty six base cabnit", /36 base cabinet/],
     ["resize it to 24 in", /24 inches/],
     ["add upper cabinets", /upper cabinets/],
@@ -434,6 +436,11 @@ describe("QA regressions: verified change receipt (QA-UX-002)", () => {
 
   it("omits silent navigation, skipped calls and pending confirmations", () => {
     expect(toReceiptItem("set_viewport_mode", { success: true, message: "OK" })).toBeNull();
+    expect(toReceiptItem("undo_redo", { success: true, message: "Undid 1 change." })).toBeNull();
+    expect(toReceiptItem("undo_redo", { success: false, message: "Nothing to undo." })).toEqual({
+      ok: false,
+      text: "Nothing to undo.",
+    });
     expect(toReceiptItem("add_catalog_object", { success: true, skipped: true, message: "Skipped" })).toBeNull();
     expect(toReceiptItem("clear_room", { success: false, requiresConfirmation: true, message: "NOT CLEARED YET" })).toBeNull();
   });

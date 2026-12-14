@@ -8,7 +8,7 @@ export interface ReceiptItem {
   text: string;
 }
 
-const SILENT_TOOLS = new Set(["show_catalog_shelf", "set_viewport_mode", "set_3d_camera", "navigate_studio_tab", "select_object", "validate_design"]);
+const SILENT_TOOLS = new Set(["show_catalog_shelf", "set_viewport_mode", "set_3d_camera", "navigate_studio_tab", "select_object", "validate_design", "undo_redo"]);
 
 export function toReceiptItem(
   tool: string,

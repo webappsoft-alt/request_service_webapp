@@ -6,6 +6,7 @@ import {
   getApplyButtonLabel,
   type GeneratedChatImage,
   type PendingImageJob,
+  type CaptionTurn,
 } from "./luma-captions-drawer";
 
 interface GeneratedDesignsPageProps {
@@ -24,6 +25,18 @@ interface GeneratedDesignsPageProps {
 }
 
 const titleCase = (s: string) => s.replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+
+export function selectGeneratedDesigns(
+  turns: CaptionTurn[],
+  imageIds: string[],
+): GeneratedChatImage[] {
+  const wanted = new Set(imageIds);
+  return turns.flatMap((turn) =>
+    turn.generatedImage && wanted.has(turn.generatedImage.id)
+      ? [turn.generatedImage]
+      : [],
+  );
+}
 
 /**
  * Generated designs on their own page of the assistant panel (like the

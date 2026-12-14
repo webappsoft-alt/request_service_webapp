@@ -9,6 +9,185 @@ const QUESTION_START =
   /^(?:what|why|how|which|where|who|when|is|are|was|were|did|does|do|has|have|can\s+you\s+tell|could\s+you\s+tell|tell\s+me)\b/i;
 const ACTION_VERB =
   /\b(?:add|place|put|insert|remove|delete|change|make|move|set|apply|resize|rotate|turn|undo|redo|clear|fill|replace|swap|paint|show|open|zoom|switch|enclose|build)\b/i;
+const CATALOG_VERBS = /^(?:show|display|view|browse|list|open)\b/i;
+const GENERATION_VERBS = /^(?:generate|create|render|design|make)\b/i;
+const IMAGE_EDIT_VERBS =
+  /^(?:change|modify|edit|refine|darken|lighten|warm|cool|make)\b/i;
+const REQUEST_PREFIX =
+  /^(?:(?:please|hey|okay|now|then|also|and|just|go ahead and)\s+)*/i;
+const AMBIGUOUS_TRANSCRIPT =
+  /\b(?:for boys|world designs?|run design|close (?:the\s+)?room)\b/i;
+
+const MUTATION_VERBS_BY_TOOL: Record<string, RegExp> = {
+  add_catalog_object: /^(?:add|place|put|insert|create|build)\b/i,
+  add_suite_preset: /^(?:add|place|put|insert|create|build)\b/i,
+  add_wall_opening: /^(?:add|place|put|insert|create|build)\b/i,
+  apply_generated_image: /^(?:apply|use|place|put|save)\b/i,
+  apply_kitchen_layout: /^(?:apply|use|switch|change|replace|create|build|make)\b/i,
+  apply_materials_palette: /^(?:apply|change|make|set|paint|replace|restyle)\b/i,
+  apply_template: /^(?:apply|use|load|replace|create|build|start)\b/i,
+  arrange_table_seating: /^(?:arrange|place|add|move|put|set)\b/i,
+  clear_room: /^(?:clear|reset|empty|wipe)\b/i,
+  create_or_resize_room: /^(?:create|resize|change|make|set|enclose|build)\b/i,
+  customize_object: /^(?:adjust|change|make|set|apply|paint|restyle|keep|leave|move|shift|reposition|customize)\b/i,
+  delete_object: /^(?:remove|delete|erase|clear|take|replace)\b/i,
+  duplicate_object: /^(?:duplicate|copy|add)\b/i,
+  manage_opening: /^(?:add|update|change|resize|move|delete|remove|open|close|set)\b/i,
+  move_object: /^(?:move|put|place|adjust|shift|relocate|reposition)\b/i,
+  toggle_wall: /^(?:open|close|toggle|remove|add|hide|show|make|turn)\b/i,
+  undo_redo: /^(?:undo|redo|revert|go back)\b/i,
+  update_object: /^(?:change|make|set|resize|rotate|turn|increase|decrease|update|keep|leave)\b/i,
+};
+const UI_ACTION_VERBS: Record<string, RegExp> = {
+  navigate_studio_tab: /^(?:open|navigate|switch|go)\b/i,
+  select_object: /^select\b/i,
+  set_3d_camera: /^(?:show|set|change|move|rotate|zoom|switch)\b/i,
+  set_viewport_mode: /^(?:show|set|switch|change|open|zoom|toggle|fit|turn)\b/i,
+};
+const CATALOG_CATEGORY_TERMS: Record<string, RegExp> = {
+  templates: /\b(?:room|kitchen|bathroom)\s+(?:design|template|layout)|\btemplates?\b/i,
+  kitchen_templates: /\bkitchen\b/i,
+  bathroom_templates: /\bbathroom\b/i,
+  layouts: /\blayouts?\b/i,
+  walls: /\bwalls?\b/i,
+  wall_designs: /\bwalls?\b.*\b(?:design|texture|finish|pattern|tile)s?\b|\b(?:design|texture|finish|pattern|tile)s?\b.*\bwalls?\b/i,
+  wall_colors: /\bwalls?\b.*\b(?:color|paint|swatch)s?\b|\b(?:color|paint|swatch)s?\b.*\bwalls?\b/i,
+  wall_suites: /\bwalls?\b/i,
+  flooring: /\b(?:floor|flooring)\b.*\b(?:design|finish|color|material|option)s?\b|\b(?:design|finish|color|material|option)s?\b.*\b(?:floor|flooring)\b|\bshow\b.*\bflooring\b/i,
+  ceiling: /\bceiling\b/i,
+  chimneys: /\b(?:chimney|hood)\b/i,
+  wall_cabinets: /\b(?:upper|wall|overhead)\s+cabinets?\b/i,
+  base_cabinets: /\b(?:(?:base|lower)\s+)?cabinets?\b/i,
+  cabinet_finishes: /\b(?:cabinet|door)\b.*\b(?:finish|color|theme|style|swatch)s?\b|\b(?:finish|color|theme|style|swatch)s?\b.*\b(?:cabinet|door)\b/i,
+  cabinet_colors: /\bcabinet\b.*\b(?:color|swatch)s?\b|\b(?:color|swatch)s?\b.*\bcabinet\b/i,
+  cabinet_themes: /\b(?:cabinet|door)\b.*\b(?:theme|style|design)s?\b|\b(?:theme|style|design)s?\b.*\b(?:cabinet|door)\b/i,
+  countertops: /\bcounter\s*tops?\b/i,
+  hardware: /\b(?:hardware|handles?|pulls?)\b/i,
+  appliances: /\b(?:appliance|refrigerator|fridge|microwave|range|oven|stove|dishwasher)\b/i,
+  sinks: /\b(?:sink|faucet)\b/i,
+  bathroom: /\b(?:bathroom|vanit(?:y|ies)|toilet|tub|shower)\b/i,
+  chairs: /\b(?:chair|stool|seating)\b/i,
+  tables: /\btable\b/i,
+  dining_sets: /\b(?:dining|table|chair|set)\b/i,
+  furniture: /\bfurniture\b/i,
+  decor: /\b(?:decor(?:ation)?s?|plant|tree|bonsai|herb|greenery|vase|flower|urn|painting|picture|canvas|wall\s*art|print|artwork|fruit\s*bowl|centerpiece|candle|serving\s*board|cutting\s*board|cookware|pot\s*rack|spice|canister|utensil|mirror|shelf|shelves|rug|runner)\b/i,
+  decor_wall_art: /\b(?:painting|picture|canvas|wall\s*art|print|artwork)\b/i,
+  decor_plants: /\b(?:plant|tree|bonsai|herb|greenery)\b/i,
+  decor_vases: /\b(?:vase|flower|urn)\b/i,
+  decor_tabletop: /\b(?:fruit\s*bowl|centerpiece|candle|serving\s*board|cutting\s*board)\b/i,
+  decor_kitchen: /\b(?:cookware|pot\s*rack|spice|canister|utensil)\b/i,
+  decor_mirrors: /\bmirror\b/i,
+  decor_shelves: /\b(?:wall|display)\s+shel(?:f|ves)\b/i,
+  decor_rugs: /\b(?:rug|runner)\b/i,
+  doors: /\bdoor\b/i,
+  windows: /\bwindow\b/i,
+  doors_windows: /\b(?:door|window)\b/i,
+  item_customizer: /\b(?:customiz|options?\s+for|selected\s+item)\b/i,
+};
+
+function hasDirectRequest(
+  text: string,
+  verbPattern: RegExp,
+): boolean {
+  const clauses = text
+    .split(/(?<=[.!?])\s+|\s+(?:and then|then)\s+/i)
+    .map((clause) => clause.trim())
+    .filter(Boolean);
+
+  return clauses.some((clause) => {
+    if (/^(?:what if|suppose|imagine|do you think|should (?:i|we)|i(?:'m| am) thinking|i(?:'m| am) considering|i wonder)\b/i.test(clause)) {
+      return false;
+    }
+
+    const request = clause.replace(REQUEST_PREFIX, "");
+    if (/^(?:don't|do not|never|not)\b/i.test(request)) return false;
+    if (verbPattern.test(request)) return true;
+
+    const askedDirectly = new RegExp(
+      `\\b(?:can|could|would|will)\\s+you(?:\\s+please)?\\s+${verbPattern.source.slice(1, -2)}`,
+      "i",
+    );
+    if (askedDirectly.test(clause)) return true;
+
+    const statedIntent = new RegExp(
+      `\\b(?:i want|i need|i would like|i'd like)(?:\\s+(?:you\\s+to|to))?\\s+${verbPattern.source.slice(1, -2)}`,
+      "i",
+    );
+    return statedIntent.test(clause);
+  });
+}
+
+/**
+ * Refuse voice tool calls unless the current user turn directly asks for the
+ * corresponding operation. Questions and hypothetical discussion are not
+ * authorization to mutate the room.
+ */
+export function voiceToolNotAuthorized(
+  toolName: string,
+  userText: string | null | undefined,
+  args?: Record<string, unknown>,
+): string | null {
+  const text = String(userText || "").trim();
+  if (!text) {
+    return "NOT EXECUTED: the user's current request is unavailable. Ask what action they want before changing the room.";
+  }
+  if (AMBIGUOUS_TRANSCRIPT.test(text)) {
+    return "NOT EXECUTED: the transcript is ambiguous. Ask the user to repeat or clarify the object or action before proceeding.";
+  }
+
+  if (toolName === "show_catalog_shelf") {
+    const category = String(args?.category || "");
+    const categoryTerms = CATALOG_CATEGORY_TERMS[category];
+    const asksUpperCabinets = /\b(?:upper|wall|overhead)\s+cabinets?\b/i.test(text);
+    const asksBaseCabinets = /\b(?:base|lower)\s+cabinets?\b/i.test(text);
+    const cabinetTypeMismatch =
+      (category === "wall_cabinets" && asksBaseCabinets && !asksUpperCabinets) ||
+      (category === "base_cabinets" && asksUpperCabinets && !asksBaseCabinets);
+    if (!categoryTerms || !categoryTerms.test(text) || cabinetTypeMismatch) {
+      return "NOT EXECUTED: the requested catalog category does not match the user's words. Ask which category they meant instead of showing a different one.";
+    }
+    const browseRequest =
+      hasDirectRequest(text, CATALOG_VERBS) ||
+      /^(?:what|which)\b.*\b(?:available|do you have|options?|designs?|styles?)\b/i.test(
+        text,
+      );
+    return browseRequest
+      ? null
+      : "NOT EXECUTED: the user did not ask to browse a catalog. Answer their question or clarify what they want to see.";
+  }
+
+  if (toolName === "generate_design_image") {
+    const requestedGeneration =
+      hasDirectRequest(text, GENERATION_VERBS) ||
+      (args?.editPrevious === true && hasDirectRequest(text, IMAGE_EDIT_VERBS));
+    return requestedGeneration
+      ? null
+      : "NOT EXECUTED: the user did not explicitly ask to generate an image. Ask what design they want generated.";
+  }
+
+  const uiVerbPattern = UI_ACTION_VERBS[toolName];
+  if (uiVerbPattern) {
+    return hasDirectRequest(text, uiVerbPattern)
+      ? null
+      : "NOT EXECUTED: the user did not request this interface action.";
+  }
+
+  if (toolName === "validate_design") {
+    return /\b(?:check|validate|review|inspect|is there|are there|how much|how many|how wide|how large|what is the)\b/i.test(
+      text,
+    )
+      ? null
+      : "NOT EXECUTED: the user did not ask for a design check.";
+  }
+
+  const mutationVerbPattern = MUTATION_VERBS_BY_TOOL[toolName];
+  if (!mutationVerbPattern || !hasDirectRequest(text, mutationVerbPattern)) {
+    const quoted = JSON.stringify(text.length > 120 ? `${text.slice(0, 117)}...` : text);
+    return `NOT EXECUTED: the user's words ${quoted} do not explicitly request this room change. Answer the question or ask for clear instructions before acting.`;
+  }
+
+  return null;
+}
 
 /** "What did you just change?" — a question with no requested action. */
 export function isPureQuestion(text: string): boolean {
@@ -45,7 +224,7 @@ const TEMPLATE_INTENT =
  */
 export function removalNotRequested(
   toolName: string,
-  args: Record<string, any> | undefined,
+  args: Record<string, unknown> | undefined,
   userText: string | null | undefined,
 ): string | null {
   const text = String(userText || "").trim();

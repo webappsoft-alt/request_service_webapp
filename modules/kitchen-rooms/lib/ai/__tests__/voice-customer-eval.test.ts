@@ -4,6 +4,7 @@ import {
   normalizeArchitecturalTranscript,
 } from "@/modules/kitchen-rooms/lib/voice/transcript-normalizer";
 import { recognizeIntent } from "@/modules/kitchen-rooms/lib/ai/intent/recognizer";
+import { voiceToolNotAuthorized } from "@/modules/kitchen-rooms/lib/ai/turn-guards";
 import { parsePlan } from "@/modules/kitchen-rooms/lib/ai/orchestration/planner";
 import { executeToolCall, clearExecutionCache } from "@/modules/kitchen-rooms/lib/ai/execution/engine";
 import { createAgentContextManager } from "@/modules/kitchen-rooms/lib/ai/context/agent-context";
@@ -81,6 +82,8 @@ describe("Customer Voice Mode End-to-End Evaluation", () => {
         expect(isWhisperHallucination(sample)).toBe(true);
         expect(normalizeArchitecturalTranscript(sample)).toBe("");
       }
+      expect(isWhisperHallucination("Thank you")).toBe(false);
+      expect(isWhisperHallucination("Thanks")).toBe(false);
     });
 
     it("preserves real customer design commands", () => {
@@ -427,11 +430,23 @@ describe("Customer Voice Mode End-to-End Evaluation", () => {
 
   describe("2. Real Customer Phonetic / Accent STT Corrections", () => {
     it("normalizes noisy architectural phrases accurately", () => {
-      expect(normalizeArchitecturalTranscript("add for boys").toLowerCase()).toContain("add four walls");
       expect(normalizeArchitecturalTranscript("show me slave wood").toLowerCase()).toContain("vertical slat wood");
       expect(normalizeArchitecturalTranscript("show me celling design").toLowerCase()).toContain("ceiling");
-      expect(normalizeArchitecturalTranscript("show me run design").toLowerCase()).toContain("room design");
+      expect(normalizeArchitecturalTranscript("show me run design")).toBe("show me run design");
+      expect(normalizeArchitecturalTranscript("show me the world designs")).toBe("show me the world designs");
       expect(normalizeArchitecturalTranscript("add thirty six base cabnit").toLowerCase()).toContain("36 base cabinet");
+    });
+
+    it("does not choose a catalog category for an ambiguous 'world designs' transcript", () => {
+      const transcript = normalizeArchitecturalTranscript("show me the world designs");
+      const intent = recognizeIntent(transcript, createAgentContextManager(), []);
+
+      expect(intent.steps).toHaveLength(0);
+      expect(
+        voiceToolNotAuthorized("show_catalog_shelf", transcript, {
+          category: "wall_designs",
+        }),
+      ).toMatch(/transcript is ambiguous/);
     });
 
     it("does not rewrite the preposition 'in' as an inch measurement", () => {
@@ -830,6 +845,13 @@ describe("Customer Voice Mode End-to-End Evaluation", () => {
         const realtimeTools = getLumaRealtimeTools().map((tool) => tool.name);
         const chatTools = getLumaChatTools().map((tool) => tool.function.name);
 
+        expect(getLumaChatTools().map((tool) => tool.function)).toEqual(
+          getLumaRealtimeTools().map(({ name, description, parameters }) => ({
+            name,
+            description,
+            parameters,
+          })),
+        );
         expect(realtimeTools).not.toContain("generate_more_designs");
         expect(chatTools).not.toContain("generate_more_designs");
         expect(realtimeTools).toContain("show_catalog_shelf");

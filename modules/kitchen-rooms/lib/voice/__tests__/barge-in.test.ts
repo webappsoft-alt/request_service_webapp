@@ -1,10 +1,16 @@
 /**
  * "Luma is badly interrupted by background noise / another voice."
- * Speech heard while she talks only ducks her; she is cut off only for words
- * addressed to her. Noise, filler, TV chatter and her own echo never stop her.
+ * Speech temporarily lowers playback; only addressed words interrupt or enter
+ * the conversation. Noise, filler and TV chatter are discarded.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { shouldInterruptFor, hasRealWords, isEchoOfAssistant, DUCK_VOLUME } from "@/modules/kitchen-rooms/lib/voice/barge-in";
+import {
+  DUCK_VOLUME,
+  shouldInterruptFor,
+  hasRealWords,
+  isEchoOfAssistant,
+  TRANSCRIPT_WAIT_MS,
+} from "@/modules/kitchen-rooms/lib/voice/barge-in";
 import { OpenAIRealtimeWebRTCClient } from "@/modules/kitchen-rooms/lib/voice/realtime-webrtc-client";
 import { VoiceCoordinator } from "@/modules/kitchen-rooms/lib/voice/voice-coordinator";
 import { RealtimeStandby } from "@/modules/kitchen-rooms/lib/voice/realtime-standby";
@@ -19,6 +25,8 @@ describe("barge-in policy", () => {
     "Move the fridge to the corner",
     "Luma, hold on",
     "What does that cost?",
+    "I am good and fine.",
+    "Singa, what is your name?",
   ])("interrupts for %j", (t) => expect(shouldInterruptFor(t)).toBe(true));
 
   it.each([
@@ -42,6 +50,8 @@ describe("barge-in policy", () => {
     expect(hasRealWords("yes")).toBe(true);
     expect(hasRealWords("ok")).toBe(false); // lone "ok" is a known transcription hallucination
     expect(hasRealWords("um")).toBe(false);
+    expect(hasRealWords("Thank you")).toBe(true);
+    expect(hasRealWords("Thanks")).toBe(true);
   });
 });
 
@@ -130,7 +140,7 @@ afterEach(() => {
 
 async function speakingLuma() {
   const heard: string[] = [];
-  const client = new OpenAIRealtimeWebRTCClient({ onUserInputTranscript: (t) => heard.push(t) });
+  const client = new OpenAIRealtimeWebRTCClient({ onUserInputTranscript: (t) => { heard.push(t); } });
   await client.connect({}, { value: "ek" });
   const dc: FakeDataChannel = peers[0].dc;
   dc.open();
@@ -144,7 +154,7 @@ async function speakingLuma() {
 const sentTypes = (dc: FakeDataChannel) => dc.sent.map((m) => m.type);
 
 describe("Luma while background voices / noise are heard", () => {
-  it("a TV voice only ducks her; she continues at full volume and the words are dropped", async () => {
+  it("only ducks for unrelated TV speech, then restores playback and drops the words", async () => {
     const { dc, audio, heard } = await speakingLuma();
     dc.server({ type: "input_audio_buffer.speech_started", item_id: "tv1", audio_start_ms: 1000 });
     expect(audio.volume).toBe(DUCK_VOLUME);
@@ -160,6 +170,14 @@ describe("Luma while background voices / noise are heard", () => {
     expect(heard).toEqual([]);
   });
 
+  it("lowers playback at local speech onset while waiting for the transcript", async () => {
+    const { client, dc, audio } = await speakingLuma();
+    (client as any).localSpeechStarted();
+
+    expect(sentTypes(dc)).toEqual([]);
+    expect(audio.volume).toBe(DUCK_VOLUME);
+  });
+
   it("a noise blip that transcribes to nothing never interrupts", async () => {
     const { dc, audio } = await speakingLuma();
     dc.server({ type: "input_audio_buffer.speech_started", item_id: "n1", audio_start_ms: 0 });
@@ -167,15 +185,18 @@ describe("Luma while background voices / noise are heard", () => {
     dc.server({ type: "conversation.item.input_audio_transcription.completed", item_id: "n1", transcript: "" });
     expect(audio.volume).toBe(1);
     expect(sentTypes(dc)).not.toContain("response.cancel");
+    expect(sentTypes(dc)).not.toContain("response.create");
   });
 
-  it("if the words never arrive she is not cut off on a guess", async () => {
+  it("if the words never arrive the assistant continues without replying on a guess", async () => {
     const { dc, audio } = await speakingLuma();
     dc.server({ type: "input_audio_buffer.speech_started", item_id: "x", audio_start_ms: 0 });
     dc.server({ type: "input_audio_buffer.speech_stopped", item_id: "x", audio_end_ms: 900 });
     vi.advanceTimersByTime(3000);
     expect(audio.volume).toBe(1);
-    expect(sentTypes(dc)).toEqual([]);
+    expect(sentTypes(dc)).toContain("conversation.item.delete");
+    expect(sentTypes(dc)).not.toContain("response.cancel");
+    expect(sentTypes(dc)).not.toContain("response.create");
   });
 
   it("the user saying 'stop, make the island bigger' interrupts her and is answered", async () => {
@@ -189,16 +210,43 @@ describe("Luma while background voices / noise are heard", () => {
     });
     expect(sentTypes(dc)).toEqual(["response.cancel", "output_audio_buffer.clear"]);
     expect(heard).toEqual(["Stop, make the island bigger."]);
-    // The new answer starts as soon as the cancelled one is closed.
-    dc.server({ type: "response.done" });
+    // Wait for both generation cancellation and the server's buffer-clear acknowledgement.
+    dc.server({ type: "response.cancelled" });
+    expect(sentTypes(dc)).not.toContain("response.create");
+    dc.server({ type: "output_audio_buffer.cleared" });
     expect(sentTypes(dc)).toContain("response.create");
+  });
+
+  it("answers a conversational interruption briefly after the user finishes", async () => {
+    const { client, dc, audio, heard } = await speakingLuma();
+    (client as any).localSpeechStarted();
+    expect(sentTypes(dc)).toEqual([]);
+    expect(audio.volume).toBe(DUCK_VOLUME);
+    (client as any).localSpeechEnded(1500);
+    dc.server({ type: "input_audio_buffer.committed", item_id: "name-question" });
+    dc.server({
+      type: "conversation.item.input_audio_transcription.completed",
+      item_id: "name-question",
+      transcript: "Singa, what is your name?",
+    });
+
+    expect(heard).toEqual(["Singa, what is your name?"]);
+    expect(sentTypes(dc).filter((type) => type === "response.cancel")).toHaveLength(1);
+    dc.server({ type: "response.cancelled" });
+    expect(sentTypes(dc)).not.toContain("response.create");
+    dc.server({ type: "output_audio_buffer.cleared" });
+    const responseCreate = dc.sent.find((event) => event.type === "response.create");
+    expect(responseCreate.response.max_output_tokens).toBe(120);
+    dc.server({ type: "response.created" });
+    expect(audio.muted).toBe(false);
+    expect(audio.volume).toBe(1);
   });
 });
 
 describe("Luma idle", () => {
   async function idle() {
     const heard: string[] = [];
-    const client = new OpenAIRealtimeWebRTCClient({ onUserInputTranscript: (t) => heard.push(t) });
+    const client = new OpenAIRealtimeWebRTCClient({ onUserInputTranscript: (t) => { heard.push(t); } });
     await client.connect({}, { value: "ek" });
     const dc: FakeDataChannel = peers[0].dc;
     dc.open();
@@ -206,12 +254,17 @@ describe("Luma idle", () => {
     return { dc, heard };
   }
 
-  it("a normal-length request is answered the moment the user stops (no transcript wait)", async () => {
+  it("waits for the final transcript before answering a long request", async () => {
     const { dc } = await idle();
     dc.server({ type: "input_audio_buffer.speech_started", item_id: "a", audio_start_ms: 0 });
-    dc.server({ type: "input_audio_buffer.speech_stopped", item_id: "a", audio_end_ms: 2700 });
-    // Answer first, then server VAD goes off because Luma is about to talk.
-    expect(sentTypes(dc)).toEqual(["response.create", "session.update", "input_audio_buffer.clear"]);
+    dc.server({ type: "input_audio_buffer.speech_stopped", item_id: "a", audio_end_ms: 4200 });
+    expect(sentTypes(dc)).toEqual([]);
+    dc.server({
+      type: "conversation.item.input_audio_transcription.completed",
+      item_id: "a",
+      transcript: "Please place the wall cabinets on the north wall.",
+    });
+    expect(sentTypes(dc)).toEqual(["response.create"]);
   });
 
   it("a short word is answered once its transcript confirms real words", async () => {
@@ -229,6 +282,14 @@ describe("Luma idle", () => {
     dc.server({ type: "input_audio_buffer.speech_started", item_id: "c", audio_start_ms: 0 });
     dc.server({ type: "input_audio_buffer.speech_stopped", item_id: "c", audio_end_ms: 900 });
     dc.server({ type: "conversation.item.input_audio_transcription.completed", item_id: "c", transcript: "Hmm." });
+    expect(sentTypes(dc)).toEqual(["conversation.item.delete"]);
+  });
+
+  it("an unrecognized turn times out silently instead of prompting a response to noise", async () => {
+    const { dc } = await idle();
+    dc.server({ type: "input_audio_buffer.speech_started", item_id: "noise", audio_start_ms: 0 });
+    dc.server({ type: "input_audio_buffer.speech_stopped", item_id: "noise", audio_end_ms: 5000 });
+    vi.advanceTimersByTime(TRANSCRIPT_WAIT_MS + 1);
     expect(sentTypes(dc)).toEqual(["conversation.item.delete"]);
   });
 });
@@ -249,7 +310,7 @@ describe("live findings", () => {
     for (let i = 0; i < 100; i++) expect(d.feed(-62, 30)).toBeNull(); // room tone
     const evs: any[] = [];
     for (let i = 0; i < 40; i++) evs.push(d.feed(-30, 30)); // 1.2s of speech
-    for (let i = 0; i < 25; i++) evs.push(d.feed(-62, 30)); // pause
+    for (let i = 0; i < 45; i++) evs.push(d.feed(-62, 30)); // 1.35s thinking pause
     const got = evs.filter(Boolean);
     expect(got[0]).toEqual({ type: "start" });
     expect(got[1].type).toBe("end");
@@ -260,6 +321,16 @@ describe("live findings", () => {
     const d = new LocalSpeechDetector();
     for (let i = 0; i < 50; i++) d.feed(-62, 30);
     expect([d.feed(-20, 30), d.feed(-20, 30)].filter(Boolean)).toEqual([]);
+  });
+
+  it("a brief mid-sentence pause does not split a user's spoken turn", () => {
+    const d = new LocalSpeechDetector();
+    for (let i = 0; i < 50; i++) d.feed(-62, 30);
+    let started = false;
+    for (let i = 0; i < 20; i++) started = d.feed(-30, 30)?.type === "start" || started;
+    expect(started).toBe(true);
+    for (let i = 0; i < 25; i++) expect(d.feed(-62, 30)).toBeNull(); // 750ms pause
+    expect(d.isActive).toBe(true);
   });
 
   it("Luma counts as speaking until playback ends, not when generation ends", async () => {
@@ -274,7 +345,7 @@ describe("live findings", () => {
 
   it("server VAD is switched off while Luma talks and back on when she is silent", async () => {
     const heard: string[] = [];
-    const client = new OpenAIRealtimeWebRTCClient({ onUserInputTranscript: (t) => heard.push(t) });
+    const client = new OpenAIRealtimeWebRTCClient({ onUserInputTranscript: (t) => { heard.push(t); } });
     await client.connect({}, { value: "ek" });
     const dc: FakeDataChannel = peers[0].dc;
     dc.open();
@@ -289,10 +360,11 @@ describe("live findings", () => {
     expect(last.session.audio.input.turn_detection.type).toBe("server_vad");
   });
 
-  it("manual mode: background voice snippet is checked and dropped, Luma keeps talking", async () => {
+  it("manual mode: unrelated speech is checked and dropped while playback recovers", async () => {
     const { client, dc, audio, heard } = await speakingLuma();
     (client as any).localSpeechStarted();
     expect(audio.volume).toBe(DUCK_VOLUME);
+    expect(sentTypes(dc)).not.toContain("response.cancel");
     (client as any).localSpeechEnded(2500);
     expect(sentTypes(dc)).toContain("input_audio_buffer.commit");
     dc.server({ type: "input_audio_buffer.committed", item_id: "m1" });
@@ -303,7 +375,6 @@ describe("live findings", () => {
     });
     expect(audio.volume).toBe(1);
     expect(sentTypes(dc)).toContain("conversation.item.delete");
-    expect(sentTypes(dc)).not.toContain("output_audio_buffer.clear");
     expect(heard).toEqual([]);
   });
 

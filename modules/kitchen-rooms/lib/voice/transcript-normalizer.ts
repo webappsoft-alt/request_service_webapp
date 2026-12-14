@@ -1,17 +1,12 @@
 /**
- * Domain-Specific Phonetic & Vocabulary Normalizer for Architectural Design
- * Corrects browser Web Speech API phoneme distortions and accent misinterpretations
- * (e.g. "for boys" -> "four walls", "slave wood" -> "slat wood", etc.)
+ * Conservative spelling normalizer for architectural speech transcripts.
+ * It avoids changing ambiguous words into new design actions or categories.
  */
 
 const PHONETIC_REPLACEMENTS: [RegExp, string][] = [
-  // Four walls / perimeter walls distortions
-  [/\b(?:for|four|4|floor|fall)\s+(?:boys|balls|calls|dolls|bows|box)\b/gi, "four walls"],
+  // Clearly spoken architectural phrases
   [/\b(?:four|4)\s+walls?\b/gi, "four walls"],
-  [/\b(?:add|create|make|put|build)\s+(?:for|four|4)\s+(?:boys|balls|calls|walls?)\b/gi, "add four walls"],
-  [/\badd\s+for\s+boys\b/gi, "add four walls"],
   [/\bperimeter\s+(?:ball|fall|call|wall)s?\b/gi, "perimeter walls"],
-  [/\b(?:in\s+close|en\s+close|close)\s+(?:the\s+)?room\b/gi, "enclose room"],
 
   // Bathroom & Plumbing Fixtures
   [/\b(?:bvathroom|bad\s*room|bath\s*rooms?|wash\s*room|rest\s*room)\b/gi, "bathroom"],
@@ -87,7 +82,6 @@ const PHONETIC_REPLACEMENTS: [RegExp, string][] = [
   [/\b(?:base\s*cupboard|lower\s*cabinet|base\s*cabinet)(s?)\b/gi, "base cabinet$1"],
 
   // Architectural Wall Finishes & Textures
-  [/\b(?:well|while)\s+(design|finish|texture|color)\b/gi, "wall $1"],
   [/\b(?:slave\s*wood|slot\s*wood|flat\s*wood|wood\s*slat|slatt\s*wood|vertical\s*wood|slat\s*wood|slats|vertical\s*slate\s*wood|vertical\s*slate|slate\s*wood|wood\s*slate)\b/gi, "vertical slat wood"],
   [/\b(?:subway\s*style|subway\s*tales|subway\s*tails|subway\s*tiles?|sub\s*way)\b/gi, "subway tile"],
   [/\b(?:sheep\s*lap|ship\s*lap|shiplapp?)\b/gi, "shiplap"],
@@ -104,7 +98,6 @@ const PHONETIC_REPLACEMENTS: [RegExp, string][] = [
   [/\b(?:tiems?|items?)\s+(?:deisgns?|designs?)\b/gi, "items design"],
   [/\b(?:deisgn|desing|desings)\b/gi, "design"],
   [/\b(?:shwo|sho)\b/gi, "show"],
-  [/\b(?:run|rome|broom|whom)\s+design\b/gi, "room design"],
 
   // Conversational pleasantries & identity slips
   [/\bhow\s+r\s+u\b/gi, "how are you"],
@@ -121,13 +114,6 @@ const PHONETIC_REPLACEMENTS: [RegExp, string][] = [
   [/\bremain\s+same\b/gi, "remain same"],
 
   // Flooring & Floor design speech slips
-  [/\b(?:share|show|give|view|see)\s+(?:me\s+)?(?:the\s+)?(?:floor\s*designs?|floorings?)\b/gi, "show floor design"],
-  [/\b(?:add|apply|put|change|set|insert)\s+(?:the\s+)?(?:floor\s*designs?|floorings?|floors)\b/gi, "add floor design"],
-  [/\b(?:did\s*not|didnt|didnot)\s+add\s+(?:the\s+)?(?:floor\s*designs?|floorings?|floors)\b/gi, "add floor design"],
-  [/\b(?:add|apply|put|give|set|make|use|insert)\s+(?:that|this|the)\s+design\s+(?:for|to|on)?\s*(?:the\s+)?floors?\b/gi, "add floor design"],
-  [/\b(?:add|apply|put|give|set|make|use|insert)\s+(?:that|this|the)\s+(?:floor\s*designs?|floorings?|floors?)\b/gi, "add floor design"],
-  [/\b(?:that|this)\s+design\s+(?:for|to|on)?\s*(?:the\s+)?floors?\b/gi, "add floor design"],
-  [/\b(?:that|this)\s+(?:floor\s*design|flooring)\b/gi, "add floor design"],
   [/\b(?:flor|floring|floorin|floar)\b/gi, "flooring"],
 
   // Flooring phonetic slips & mispronunciations
@@ -135,8 +121,8 @@ const PHONETIC_REPLACEMENTS: [RegExp, string][] = [
   [/\b(?:par\s*quette?|parque|parket|parqueted)\b/gi, "parquet"],
   [/\b(?:chev\s*ron|shevron)\b/gi, "chevron"],
   [/\b(?:kala\s*katta|cala\s*catta|cal\s*cutta|cala\s*cata|kalakatta)\b/gi, "calacatta"],
-  [/\b(?:white\s*marble|marble\s*tiles?)\b/gi, "marble"],
-  [/\b(?:slate\s*hexagon|slate\s*hexagonal|hex\s*slate|slate\s*hecks?|dark\s*slate)\b/gi, "slate hex"],
+  [/\b(?:marble\s*tiles?)\b/gi, "marble"],
+  [/\b(?:slate\s*hexagon|slate\s*hexagonal|hex\s*slate|slate\s*hecks?)\b/gi, "slate hex"],
   [/\b(?:hex\s*tiles?|hexagon\s*tiles?)\b/gi, "slate hex"],
   [/\b(?:terra\s*zo|terazzo|terrazo|tirazo|tarrazo|venetian\s*stone)\b/gi, "terrazzo"],
   [/\b(?:chekered|checkerd|chekerboard|chequered|chess\s*board|chess\s*pattern)\b/gi, "checkerboard"],
@@ -194,12 +180,6 @@ const WHISPER_HALLUCINATION_EXACT = new Set([
   "to be continued",
   "tell me you're not",
   "tell me you are not",
-  "thank you",
-  "thanks",
-  "thank you so much",
-  "thank you for watching",
-  "thanks for watching",
-  "thanks for listening",
   "please subscribe",
   "like and subscribe",
   "subscribe",

@@ -64,6 +64,9 @@ describe("assistant prompt rules", () => {
     expect(COMMAND_ACCURACY_RULES).toMatch(/LANGUAGE \(ABSOLUTE/);
     expect(COMMAND_ACCURACY_RULES).toContain(ENGLISH_ONLY_REPLY);
     expect(COMMAND_ACCURACY_RULES).toMatch(/LISTENING & UNDERSTANDING/);
+    expect(COMMAND_ACCURACY_RULES).toMatch(/CONVERSATIONAL INTENT & LISTENING/);
+    expect(COMMAND_ACCURACY_RULES).toMatch(/Never execute just because a design word was mentioned/);
+    expect(COMMAND_ACCURACY_RULES).toMatch(/Wait for the user's complete turn/);
   });
 
   it("backend and web copies of the checker and rules stay identical", () => {

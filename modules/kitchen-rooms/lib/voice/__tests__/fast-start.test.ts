@@ -5,7 +5,7 @@
  * so the same sentence is never heard twice.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { OpenAIRealtimeWebRTCClient, DEFAULT_LUMA_GREETING } from "@/modules/kitchen-rooms/lib/voice/realtime-webrtc-client";
+import { OpenAIRealtimeWebRTCClient } from "@/modules/kitchen-rooms/lib/voice/realtime-webrtc-client";
 import { VoiceCoordinator } from "@/modules/kitchen-rooms/lib/voice/voice-coordinator";
 
 class FakeDataChannel {
@@ -111,7 +111,7 @@ describe("fast voice start", () => {
 
   it("words spoken while connecting are answered directly, with no intro on top", async () => {
     const heard: string[] = [];
-    const a = new OpenAIRealtimeWebRTCClient({ onUserInputTranscript: (t) => heard.push(t) });
+    const a = new OpenAIRealtimeWebRTCClient({ onUserInputTranscript: (t) => { heard.push(t); } });
     await a.connect({}, session);
     const dc = peers[0].dc;
     dc.open();
@@ -121,18 +121,14 @@ describe("fast voice start", () => {
     expect(dc.sent[0].item.content[0].text).toBe("add a sink on the north wall");
     expect(heard).toEqual(["add a sink on the north wall"]); // goes through the normal voice pipeline once
 
-    expect(a.triggerInitialGreeting()).toBe(false); // no intro after the user already spoke
     expect(types(dc).filter((t) => t === "response.create").length).toBe(1);
   });
 
-  it("with no early words the short intro plays once", async () => {
+  it("does not speak until the user sends the first turn", async () => {
     const a = new OpenAIRealtimeWebRTCClient();
     await a.connect({}, session);
     const dc = peers[0].dc;
     dc.open();
-    expect(a.triggerInitialGreeting()).toBe(true);
-    expect(a.triggerInitialGreeting()).toBe(false);
-    expect(dc.sent[0].response.instructions).toContain(DEFAULT_LUMA_GREETING);
-    expect(DEFAULT_LUMA_GREETING.split(" ").length).toBeLessThanOrEqual(10);
+    expect(types(dc)).not.toContain("response.create");
   });
 });

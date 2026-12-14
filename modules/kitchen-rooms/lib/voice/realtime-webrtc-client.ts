@@ -6,7 +6,6 @@ import { kitchenApiUrl } from "@/modules/kitchen-rooms/lib/kitchen-paths";
 
 import {
   DUCK_VOLUME,
-  IMMEDIATE_REPLY_MIN_MS,
   LocalSpeechDetector,
   SERVER_TURN_DETECTION,
   TRANSCRIPT_WAIT_MS,
@@ -22,6 +21,15 @@ export interface RealtimeToolCall {
   callId: string;
   name: string;
   arguments: Record<string, any>;
+  turnId: number;
+}
+
+interface ActiveToolExecution {
+  name: string;
+  turnId: number;
+  preserveInBackground: boolean;
+  blocksResponse: boolean;
+  outputSent: boolean;
 }
 
 export interface RealtimeClientCallbacks {
@@ -30,7 +38,8 @@ export interface RealtimeClientCallbacks {
   onSpeakingChange?: (isSpeaking: boolean) => void;
   onTranscriptDelta?: (delta: string) => void;
   onTranscriptComplete?: (transcript: string) => void;
-  onUserInputTranscript?: (transcript: string) => void;
+  /** Return true when another assistant pipeline will answer this user turn. */
+  onUserInputTranscript?: (transcript: string, turnId: number) => boolean | void;
   onToolCall?: (toolCall: RealtimeToolCall) => Promise<Record<string, any> | void>;
   onSessionReady?: (sessionData: { dbSessionId?: string }) => void;
   /** The data channel is open: the model can now hear, speak and call tools. */
@@ -54,8 +63,13 @@ export function realtimeCallsUrl(model?: string): string {
 /** How long a pre-warmed ephemeral key is reused (the server mints it for 30 min). */
 export const PREWARM_TTL_MS = 25 * 60 * 1000;
 
-/** Short so the user is never kept waiting for the intro (about 1.5s of speech). */
-export const DEFAULT_LUMA_GREETING = "Hi, I'm RS Remodeling AI. What shall we design?";
+const SILENT_UI_TOOLS = new Set([
+  "show_catalog_shelf",
+  "select_object",
+  "set_viewport_mode",
+  "set_3d_camera",
+  "navigate_studio_tab",
+]);
 
 export class OpenAIRealtimeWebRTCClient {
   /** While true the mic track is attached but muted (speech heard while connecting is being handed over). */
@@ -69,28 +83,36 @@ export class OpenAIRealtimeWebRTCClient {
   private isSpeakerMuted: boolean = false;
   private currentTranscript: string = "";
   private callbacks: RealtimeClientCallbacks;
-  private pendingToolCalls: Map<string, { name: string; callId: string }> = new Map();
+  private pendingToolCalls: Map<string, { name: string; callId: string; turnId: number }> = new Map();
   private executedToolCalls: Set<string> = new Set();
-  private hasGreeted: boolean = false;
-  private isInitialGreetingActive: boolean = false;
-  private greetingSafetyTimer: ReturnType<typeof setTimeout> | null = null;
+  private activeToolExecutions: Map<string, ActiveToolExecution> = new Map();
   private isInterrupted: boolean = false;
   private hasActiveResponse: boolean = false;
+  private activeResponseId: string | null = null;
+  private activeResponseTurnId: number = 0;
+  private responseTurnIds: Map<string, number> = new Map();
   private queuedResponseCreate: boolean = false;
+  /** Bumped whenever the current user turn cancels stale replies/tool follow-ups. */
+  private responseGeneration: number = 0;
+  private userTurnGeneration: number = 0;
+  private suppressToolResponseSpeech: boolean = false;
   private isIntentionalDisconnect: boolean = false;
   private baseInstructions: string = "";
   private iceGraceTimer: ReturnType<typeof setTimeout> | null = null;
   private memoryUpdateTimer: ReturnType<typeof setTimeout> | null = null;
   private lastMemorySignature: string = "";
   private lastCompletedTranscript: string = "";
-  private lastInputTranscript: string = "";
   /** Bumped on every connect()/disconnect(); a connect attempt whose generation is stale aborts. */
   private connectGeneration: number = 0;
   /**
-   * Luma's audio is still playing (WebRTC output buffer). Generation
-   * (response.done) usually finishes seconds before playback does.
+   * Audio is still playing in the WebRTC output buffer. This is separate from
+   * generation and can remain true after response.done.
    */
   private outputBufferActive: boolean = false;
+  private responseAudioPending: boolean = false;
+  private outputBufferClearPending: boolean = false;
+  private audioBufferFinishedForResponse: boolean = false;
+  private pendingCompletedTranscript: { responseId: string | null; transcript: string } | null = null;
   /** "server": OpenAI VAD (Luma silent). "manual": VAD off, local detector + transcript (Luma talking). */
   private vadMode: "server" | "manual" = "server";
   private vadSyncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -108,8 +130,6 @@ export class OpenAIRealtimeWebRTCClient {
     string,
     {
       bargeIn: boolean;
-      startMs: number | null;
-      responded: boolean;
       timer: ReturnType<typeof setTimeout> | null;
     }
   > = new Map();
@@ -142,8 +162,17 @@ export class OpenAIRealtimeWebRTCClient {
     try {
       this.isIntentionalDisconnect = false;
       this.hasActiveResponse = false;
+      this.activeResponseId = null;
+      this.activeResponseTurnId = 0;
+      this.responseTurnIds.clear();
+      this.responseAudioPending = false;
+      this.outputBufferClearPending = false;
+      this.audioBufferFinishedForResponse = false;
+      this.pendingCompletedTranscript = null;
       this.queuedResponseCreate = false;
       this.inFlightToolCalls = 0;
+      this.activeToolExecutions.clear();
+      this.userTurnGeneration = 0;
       this.callbacks.onStatusChange?.("connecting");
 
       // Synchronously unlock and prepare audio element during user gesture to avoid autoplay block
@@ -435,6 +464,14 @@ export class OpenAIRealtimeWebRTCClient {
   private releaseTransport(): void {
     this.stopMicMeter();
     this.outputBufferActive = false;
+    this.responseAudioPending = false;
+    this.outputBufferClearPending = false;
+    this.audioBufferFinishedForResponse = false;
+    this.activeResponseId = null;
+    this.activeResponseTurnId = 0;
+    this.responseTurnIds.clear();
+    this.pendingCompletedTranscript = null;
+    this.pendingToolCalls.clear();
     this.vadMode = "server";
     this.pendingManualCommits = 0;
     if (this.vadSyncTimer) {
@@ -487,11 +524,26 @@ export class OpenAIRealtimeWebRTCClient {
 
   /** Stop the current answer and silence what was already sent. */
   private cancelActiveResponse(): void {
+    this.responseGeneration += 1;
+    this.queuedResponseCreate = false;
+    this.queuedResponseBody = null;
+    this.pendingCompletedTranscript = null;
     if (!this.dc || this.dc.readyState !== "open") return;
-    try {
-      this.dc.send(JSON.stringify({ type: "response.cancel" }));
-      this.dc.send(JSON.stringify({ type: "output_audio_buffer.clear" }));
-    } catch {}
+    if (this.hasActiveResponse) {
+      try {
+        this.dc.send(JSON.stringify({ type: "response.cancel" }));
+      } catch (error) {
+        console.warn("Could not cancel the active Realtime response:", error);
+      }
+    }
+    if (this.outputBufferActive || this.responseAudioPending) {
+      this.outputBufferClearPending = true;
+      try {
+        this.dc.send(JSON.stringify({ type: "output_audio_buffer.clear" }));
+      } catch (error) {
+        console.warn("Could not clear Realtime output audio:", error);
+      }
+    }
   }
 
   /** Say the fixed English-only line (used for non-English turns or replies). */
@@ -504,9 +556,15 @@ export class OpenAIRealtimeWebRTCClient {
     });
   }
 
-  private requestResponse(response: Record<string, any> = { max_output_tokens: 380 }): void {
+  private requestResponse(response: Record<string, any> = { max_output_tokens: 120 }): void {
     if (!this.dc || this.dc.readyState !== "open") return;
-    if (this.hasActiveResponse || this.inFlightToolCalls > 0) {
+    if (
+      this.hasActiveResponse ||
+      this.outputBufferActive ||
+      this.responseAudioPending ||
+      this.outputBufferClearPending ||
+      this.inFlightToolCalls > 0
+    ) {
       this.queuedResponseCreate = true;
       // A scripted line (e.g. the English-only reply) keeps its instructions.
       if (response.instructions) this.queuedResponseBody = response;
@@ -577,37 +635,6 @@ export class OpenAIRealtimeWebRTCClient {
     };
   }
 
-  /**
-   * Triggers an initial natural American-style greeting from Luma AI upon connection
-   */
-  public triggerInitialGreeting(greeting = DEFAULT_LUMA_GREETING): boolean {
-    if (this.hasGreeted || !this.dc || this.dc.readyState !== "open") return false;
-    try {
-      this.dc.send(
-        JSON.stringify({
-          type: "response.create",
-          response: {
-            max_output_tokens: 80,
-            instructions: `Natural American English only. Briskly and warmly say exactly: ${JSON.stringify(greeting)}`,
-          },
-        })
-      );
-      this.hasActiveResponse = true;
-      this.hasGreeted = true;
-      this.isInitialGreetingActive = true;
-      if (this.greetingSafetyTimer) clearTimeout(this.greetingSafetyTimer);
-      this.greetingSafetyTimer = setTimeout(() => {
-        this.isInitialGreetingActive = false;
-        this.greetingSafetyTimer = null;
-      }, 4500);
-      return true;
-    } catch (err) {
-      this.isInitialGreetingActive = false;
-      console.warn("Could not trigger initial greeting:", err);
-      return false;
-    }
-  }
-
   /** Mute/unmute the outgoing mic without renegotiating (used while connecting-time speech is handed over). */
   public holdMic(held: boolean): void {
     this.micHeld = held;
@@ -624,14 +651,7 @@ export class OpenAIRealtimeWebRTCClient {
   public sendEarlyUtterance(text: string): boolean {
     const clean = text.trim();
     if (!clean) return false;
-    this.hasGreeted = true;
-    this.isInitialGreetingActive = false;
-    const sent = this.sendTextMessage(clean);
-    if (sent && clean !== this.lastInputTranscript) {
-      this.lastInputTranscript = clean;
-      this.callbacks.onUserInputTranscript?.(clean);
-    }
-    return sent;
+    return this.sendTextMessage(clean);
   }
 
   /**
@@ -652,10 +672,46 @@ export class OpenAIRealtimeWebRTCClient {
           },
         })
       );
-      this.requestResponse({ max_output_tokens: 200 });
+      this.requestResponse({
+        max_output_tokens: 200,
+        tool_choice: "none",
+        instructions:
+          "Respond only to the supplied system update in one brief sentence. Do not call tools or initiate any action.",
+      });
       return true;
     } catch (err) {
       console.warn("Could not send Realtime context note:", err);
+      return false;
+    }
+  }
+
+  /** Speak a reply prepared by the chat assistant without letting Realtime reinterpret it. */
+  public speakAssistantReply(text: string): boolean {
+    const clean = text.trim();
+    if (!clean || !this.dc || this.dc.readyState !== "open") return false;
+    try {
+      this.dc.send(
+        JSON.stringify({
+          type: "conversation.item.create",
+          item: {
+            type: "message",
+            role: "system",
+            content: [{
+              type: "input_text",
+              text: `Speak this assistant reply verbatim, without adding or removing words:\n<<<\n${clean}\n>>>`,
+            }],
+          },
+        })
+      );
+      this.requestResponse({
+        max_output_tokens: 200,
+        tool_choice: "none",
+        instructions:
+          "Speak the supplied assistant reply exactly as written in a natural, calm voice. Do not call tools or add any words.",
+      });
+      return true;
+    } catch (err) {
+      console.warn("Could not speak assistant reply through Realtime:", err);
       return false;
     }
   }
@@ -667,11 +723,9 @@ export class OpenAIRealtimeWebRTCClient {
     const clean = text.trim();
     if (!clean || !this.dc || this.dc.readyState !== "open") return false;
     try {
-      if (this.hasActiveResponse) {
+      if (this.hasActiveResponse || this.outputBufferActive || this.responseAudioPending) {
         this.interrupt();
       }
-      this.isInterrupted = false;
-      this.restoreIncomingAudio();
       this.dc.send(
         JSON.stringify({
           type: "conversation.item.create",
@@ -682,14 +736,11 @@ export class OpenAIRealtimeWebRTCClient {
           },
         })
       );
-      this.dc.send(
-        JSON.stringify({
-          type: "response.create",
-          response: { max_output_tokens: 380 },
-        })
-      );
-      this.hasActiveResponse = true;
-      this.queuedResponseCreate = false;
+      this.userTurnGeneration += 1;
+      const handledExternally =
+        this.callbacks.onUserInputTranscript?.(clean, this.userTurnGeneration) === true;
+      this.supersedeInFlightToolCalls(this.userTurnGeneration);
+      if (!handledExternally) this.requestResponse({ max_output_tokens: 380 });
       return true;
     } catch (err) {
       console.warn("Could not send Realtime text message:", err);
@@ -703,7 +754,7 @@ export class OpenAIRealtimeWebRTCClient {
   public setSpeakerMuted(muted: boolean): void {
     this.isSpeakerMuted = muted;
     if (this.audioEl) {
-      this.audioEl.muted = muted;
+      this.audioEl.muted = muted || this.suppressToolResponseSpeech;
     }
   }
 
@@ -714,7 +765,12 @@ export class OpenAIRealtimeWebRTCClient {
    */
   private syncVadMode(): void {
     const want: "server" | "manual" =
-      this.outputBufferActive || this.hasActiveResponse ? "manual" : "server";
+      this.outputBufferActive ||
+      this.responseAudioPending ||
+      this.outputBufferClearPending ||
+      this.hasActiveResponse
+        ? "manual"
+        : "server";
     if (want === this.vadMode) {
       if (this.vadSyncTimer) {
         clearTimeout(this.vadSyncTimer);
@@ -722,12 +778,17 @@ export class OpenAIRealtimeWebRTCClient {
       }
       return;
     }
-    // Never cut a server-detected user turn in half.
-    if (want === "manual" && this.isListening) return;
+    // Keep the current mic turn intact while changing VAD modes.
+    if (this.isListening) return;
     const apply = () => {
       this.vadSyncTimer = null;
       const now: "server" | "manual" =
-        this.outputBufferActive || this.hasActiveResponse ? "manual" : "server";
+        this.outputBufferActive ||
+        this.responseAudioPending ||
+        this.outputBufferClearPending ||
+        this.hasActiveResponse
+          ? "manual"
+          : "server";
       if (now === this.vadMode || !this.dc || this.dc.readyState !== "open") return;
       if (now === "server" && this.micMeter?.detector.isActive) {
         // The user is mid-sentence: send what we have for checking first.
@@ -827,25 +888,27 @@ export class OpenAIRealtimeWebRTCClient {
     }
   }
 
-  /** Possible speech while Luma talks: duck her, never cut her yet. */
+  /** Lower playback while possible user speech is checked by transcription. */
   private localSpeechStarted(): void {
     this.isListening = true;
     this.callbacks.onListeningChange?.(true);
     this.duck(true);
   }
 
-  /** The snippet ended: commit it so its transcript decides (see decideTurn). */
+  /** The snippet ended: commit it so its transcript can be handled as a user turn. */
   private localSpeechEnded(speechMs: number): void {
     this.isListening = false;
     this.callbacks.onListeningChange?.(false);
     if (speechMs < 200 || !this.dc || this.dc.readyState !== "open") {
       this.duck(false);
+      this.syncVadMode();
       return;
     }
     try {
       this.dc.send(JSON.stringify({ type: "input_audio_buffer.commit" }));
     } catch {
       this.duck(false);
+      this.syncVadMode();
       return;
     }
     this.pendingManualCommits += 1;
@@ -854,12 +917,11 @@ export class OpenAIRealtimeWebRTCClient {
       this.manualCommitTimer = null;
       if (this.pendingManualCommits > 0) {
         this.pendingManualCommits = 0;
-        this.duck(false);
       }
     }, 2000);
+    this.syncVadMode();
   }
 
-  /** Lower (or restore) Luma's volume while a possible interruption is checked. */
   private duck(on: boolean): void {
     if (this.audioEl) this.audioEl.volume = on ? DUCK_VOLUME : 1;
   }
@@ -881,23 +943,17 @@ export class OpenAIRealtimeWebRTCClient {
     if (turn?.timer) clearTimeout(turn.timer);
     this.turns.delete(itemId);
     const bargeIn = turn?.bargeIn ?? false;
-    const responded = turn?.responded ?? false;
 
     if (text === null) {
-      // Words unknown: never cut Luma off on a guess; when idle, answer the audio.
+      // Unknown audio is never permission to answer or execute a tool.
+      this.dropItem(itemId);
       if (bargeIn) this.duck(false);
-      else if (turn && !responded) this.requestResponse({});
       return;
     }
 
     const clean = text.trim();
     if (!hasRealWords(clean)) {
       // Noise, filler or a transcription hallucination.
-      if (responded && this.hasActiveResponse && this.dc?.readyState === "open") {
-        try {
-          this.dc.send(JSON.stringify({ type: "response.cancel" }));
-        } catch {}
-      }
       this.dropItem(itemId);
       if (bargeIn) this.duck(false);
       return;
@@ -906,34 +962,37 @@ export class OpenAIRealtimeWebRTCClient {
     // English only: a turn in another language is never acted on; the
     // assistant answers with the fixed English line instead.
     if (isNonEnglish(clean) && !(bargeIn && isEchoOfAssistant(clean, this.currentTranscript))) {
-      if (responded && this.hasActiveResponse) this.cancelActiveResponse();
       this.dropItem(itemId);
       if (bargeIn) this.interrupt();
       this.speakEnglishOnly();
       return;
     }
 
-    // Luma may have finished by the time the words are known: then this is a
-    // normal turn and only her own echo is filtered out.
-    const lumaStillTalking = this.outputBufferActive || this.hasActiveResponse;
+    const lumaStillTalking =
+      this.outputBufferActive || this.responseAudioPending || this.hasActiveResponse;
     if (
       bargeIn &&
       (lumaStillTalking
         ? !shouldInterruptFor(clean, this.currentTranscript)
         : isEchoOfAssistant(clean, this.currentTranscript))
     ) {
-      // Background voice or Luma's own echo: she carries on at full volume.
+      // Background speech or Luma's own echo is not added as a user turn.
+      this.dropItem(itemId);
+      this.duck(false);
+      return;
+    }
+    if (!bargeIn && isEchoOfAssistant(clean, this.currentTranscript)) {
       this.dropItem(itemId);
       this.duck(false);
       return;
     }
 
-    if (clean !== this.lastInputTranscript) {
-      this.lastInputTranscript = clean;
-      this.callbacks.onUserInputTranscript?.(clean);
-    }
+    this.userTurnGeneration += 1;
+    const handledExternally =
+      this.callbacks.onUserInputTranscript?.(clean, this.userTurnGeneration) === true;
     if (bargeIn) this.interrupt();
-    if (!responded) this.requestResponse({});
+    this.supersedeInFlightToolCalls(this.userTurnGeneration);
+    if (!handledExternally) this.requestResponse();
   }
 
   private restoreIncomingAudio(): void {
@@ -948,7 +1007,7 @@ export class OpenAIRealtimeWebRTCClient {
     }
     if (this.audioEl) {
       this.audioEl.volume = 1;
-      this.audioEl.muted = this.isSpeakerMuted;
+      this.audioEl.muted = this.isSpeakerMuted || this.suppressToolResponseSpeech;
       this.audioEl.play().catch(() => {});
     }
   }
@@ -957,6 +1016,9 @@ export class OpenAIRealtimeWebRTCClient {
     if (
       this.queuedResponseCreate &&
       !this.hasActiveResponse &&
+      !this.outputBufferActive &&
+      !this.responseAudioPending &&
+      !this.outputBufferClearPending &&
       this.inFlightToolCalls === 0 &&
       this.dc &&
       this.dc.readyState === "open"
@@ -964,18 +1026,118 @@ export class OpenAIRealtimeWebRTCClient {
       this.queuedResponseCreate = false;
       const body = this.queuedResponseBody;
       this.queuedResponseBody = null;
-      // Cap post-tool spoken confirmation safely (~12-14s max speech) without truncating explanations
-      this.requestResponse(body ?? { max_output_tokens: 380 });
+      this.requestResponse(body ?? { max_output_tokens: 120 });
+    }
+  }
+
+  private getEventResponseId(msg: any): string | null {
+    if (typeof msg.response_id === "string") return msg.response_id;
+    if (typeof msg.response?.id === "string") return msg.response.id;
+    return null;
+  }
+
+  private getEventTurnId(msg: any): number {
+    const responseId = this.getEventResponseId(msg);
+    if (!responseId) return this.activeResponseTurnId;
+    const turnId = this.responseTurnIds.get(responseId);
+    if (turnId !== undefined) return turnId;
+    return responseId === this.activeResponseId ? this.activeResponseTurnId : -1;
+  }
+
+  private isStaleResponseEvent(msg: any): boolean {
+    const responseId = this.getEventResponseId(msg);
+    return Boolean(responseId && this.activeResponseId && responseId !== this.activeResponseId);
+  }
+
+  private responseContainsAudio(response: any): boolean {
+    return Array.isArray(response?.output) && response.output.some(
+      (item: any) =>
+        item?.type === "message" &&
+        Array.isArray(item.content) &&
+        item.content.some((part: any) => part?.type === "output_audio"),
+    );
+  }
+
+  private suppressToolSpeech(): void {
+    this.suppressToolResponseSpeech = true;
+    this.pendingCompletedTranscript = null;
+    this.currentTranscript = "";
+    this.callbacks.onTranscriptDelta?.("");
+    if (this.audioEl) this.audioEl.muted = true;
+    if (
+      (this.outputBufferActive || this.responseAudioPending) &&
+      !this.outputBufferClearPending &&
+      this.dc?.readyState === "open"
+    ) {
+      this.outputBufferClearPending = true;
+      this.dc.send(JSON.stringify({ type: "output_audio_buffer.clear" }));
+    }
+  }
+
+  private completeTranscriptIfDelivered(): void {
+    const pending = this.pendingCompletedTranscript;
+    if (
+      !pending ||
+      this.hasActiveResponse ||
+      this.outputBufferActive ||
+      this.responseAudioPending ||
+      this.outputBufferClearPending
+    ) {
+      return;
+    }
+    if (this.suppressToolResponseSpeech || this.isInterrupted) {
+      this.pendingCompletedTranscript = null;
+      return;
+    }
+    if (
+      pending.responseId &&
+      this.activeResponseId &&
+      pending.responseId !== this.activeResponseId
+    ) {
+      this.pendingCompletedTranscript = null;
+      return;
+    }
+    this.pendingCompletedTranscript = null;
+    if (pending.transcript !== this.lastCompletedTranscript) {
+      this.lastCompletedTranscript = pending.transcript;
+      this.currentTranscript = pending.transcript;
+      this.callbacks.onTranscriptComplete?.(pending.transcript);
     }
   }
 
   private async handleServerEvent(msg: any) {
+    if (msg.type === "response.created") {
+      const responseId = this.getEventResponseId(msg);
+      if (responseId && this.responseTurnIds.has(responseId)) return;
+    }
+    if (
+      (msg.type?.startsWith("response.") || msg.type?.startsWith("output_audio_buffer.")) &&
+      msg.type !== "response.created" &&
+      this.isStaleResponseEvent(msg)
+    ) {
+      return;
+    }
+
     switch (msg.type) {
       case "response.created":
+        this.activeResponseId = this.getEventResponseId(msg);
+        this.activeResponseTurnId = this.userTurnGeneration;
+        if (this.activeResponseId) {
+          this.responseTurnIds.set(this.activeResponseId, this.activeResponseTurnId);
+          if (this.responseTurnIds.size > 32) {
+            const oldestResponseId = this.responseTurnIds.keys().next().value;
+            if (oldestResponseId !== undefined) this.responseTurnIds.delete(oldestResponseId);
+          }
+        }
         this.hasActiveResponse = true;
+        this.responseAudioPending = false;
+        this.audioBufferFinishedForResponse = false;
+        this.pendingCompletedTranscript = null;
         this.englishGuardFired = false;
         this.isInterrupted = false;
+        this.suppressToolResponseSpeech = false;
         this.currentTranscript = "";
+        this.callbacks.onTranscriptDelta?.("");
         this.restoreIncomingAudio();
         this.syncVadMode();
         break;
@@ -991,25 +1153,23 @@ export class OpenAIRealtimeWebRTCClient {
           const itemId = msg.item_id;
           this.turns.set(itemId, {
             bargeIn: true,
-            startMs: null,
-            responded: false,
             timer: setTimeout(() => this.decideTurn(itemId, null), TRANSCRIPT_WAIT_MS),
           });
         }
         break;
 
-      // Acoustic Speech Onset (User speaking / VAD). The server neither answers
-      // nor interrupts on its own (create_response/interrupt_response=false):
-      // speech during Luma's turn only ducks her until the words are checked
-      // (see lib/voice/barge-in.ts), so background voices cannot cut her off.
+      // Acoustic speech onset lowers playback; the transcript decides whether
+      // to cancel the current answer.
       case "input_audio_buffer.speech_started": {
         this.isListening = true;
         this.callbacks.onListeningChange?.(true);
-        const bargeIn = this.isSpeaking || this.outputBufferActive || this.hasActiveResponse;
+        const bargeIn =
+          this.isSpeaking ||
+          this.outputBufferActive ||
+          this.responseAudioPending ||
+          this.hasActiveResponse;
         this.turns.set(msg.item_id || "__turn", {
           bargeIn,
-          startMs: typeof msg.audio_start_ms === "number" ? msg.audio_start_ms : null,
-          responded: false,
           timer: null,
         });
         if (bargeIn) this.duck(true);
@@ -1022,23 +1182,8 @@ export class OpenAIRealtimeWebRTCClient {
         const itemId = msg.item_id || "__turn";
         let turn = this.turns.get(itemId);
         if (!turn) {
-          turn = { bargeIn: false, startMs: null, responded: false, timer: null };
+          turn = { bargeIn: false, timer: null };
           this.turns.set(itemId, turn);
-        }
-        const durMs =
-          typeof msg.audio_end_ms === "number" && turn.startMs !== null
-            ? msg.audio_end_ms - turn.startMs
-            : 0;
-        // Luma idle and a real-length utterance: answer now (no transcript wait).
-        if (
-          !turn.bargeIn &&
-          !this.isSpeaking &&
-          !this.outputBufferActive &&
-          !this.hasActiveResponse &&
-          durMs >= IMMEDIATE_REPLY_MIN_MS
-        ) {
-          turn.responded = true;
-          this.requestResponse({});
         }
         if (turn.timer) clearTimeout(turn.timer);
         turn.timer = setTimeout(() => this.decideTurn(itemId, null), TRANSCRIPT_WAIT_MS);
@@ -1052,8 +1197,14 @@ export class OpenAIRealtimeWebRTCClient {
       case "output_audio_buffer.started":
       case "response.audio.delta":
       case "response.output_audio.delta":
+        if (!this.isInterrupted) {
+          this.responseAudioPending = true;
+          this.audioBufferFinishedForResponse = false;
+        }
         if (msg.type === "output_audio_buffer.started" && !this.isInterrupted) {
           this.outputBufferActive = true;
+          this.responseAudioPending = true;
+          this.audioBufferFinishedForResponse = false;
           this.syncVadMode();
         }
         if (this.isInterrupted) {
@@ -1074,6 +1225,10 @@ export class OpenAIRealtimeWebRTCClient {
           }
           return;
         }
+        if (this.suppressToolResponseSpeech) {
+          if (this.audioEl) this.audioEl.muted = true;
+          break;
+        }
         if (this.pc) {
           try {
             this.pc.getReceivers().forEach((r) => {
@@ -1084,7 +1239,7 @@ export class OpenAIRealtimeWebRTCClient {
           } catch {}
         }
         if (this.audioEl) {
-          this.audioEl.muted = this.isSpeakerMuted;
+          this.audioEl.muted = this.isSpeakerMuted || this.suppressToolResponseSpeech;
           this.audioEl.play().catch(() => {});
         }
         this.isSpeaking = true;
@@ -1096,43 +1251,43 @@ export class OpenAIRealtimeWebRTCClient {
       case "output_audio_buffer.stopped":
       case "output_audio_buffer.cleared":
         this.outputBufferActive = false;
+        this.responseAudioPending = false;
+        this.outputBufferClearPending = false;
+        this.audioBufferFinishedForResponse = true;
         this.isSpeaking = false;
         this.callbacks.onSpeakingChange?.(false);
         this.syncVadMode();
+        this.completeTranscriptIfDelivered();
+        this.flushQueuedResponse();
         break;
 
       // Generation of audio finished (playback may continue for seconds).
       case "response.audio.done":
       case "response.output_audio.done":
-        if (!this.outputBufferActive) {
-          this.isSpeaking = false;
-          this.callbacks.onSpeakingChange?.(false);
-        }
         break;
 
       case "response.done":
         this.hasActiveResponse = false;
-        this.isInitialGreetingActive = false;
-        if (this.greetingSafetyTimer) {
-          clearTimeout(this.greetingSafetyTimer);
-          this.greetingSafetyTimer = null;
+        if (
+          this.responseContainsAudio(msg.response) &&
+          !this.audioBufferFinishedForResponse &&
+          !this.isInterrupted
+        ) {
+          this.responseAudioPending = true;
         }
-        if (this.isSpeaking && !this.outputBufferActive) {
+        if (this.isSpeaking && !this.outputBufferActive && !this.responseAudioPending) {
           this.isSpeaking = false;
           this.callbacks.onSpeakingChange?.(false);
         }
+        this.completeTranscriptIfDelivered();
         this.flushQueuedResponse();
         this.syncVadMode();
         break;
 
       case "response.cancelled":
         this.hasActiveResponse = false;
-        this.isInitialGreetingActive = false;
-        if (this.greetingSafetyTimer) {
-          clearTimeout(this.greetingSafetyTimer);
-          this.greetingSafetyTimer = null;
-        }
-        if (!this.outputBufferActive) {
+        this.pendingCompletedTranscript = null;
+        if (!this.outputBufferActive && !this.responseAudioPending) {
           this.isSpeaking = false;
           this.callbacks.onSpeakingChange?.(false);
         }
@@ -1145,6 +1300,7 @@ export class OpenAIRealtimeWebRTCClient {
       case "response.output_audio_transcript.delta":
       case "response.text.delta":
       case "response.output_text.delta":
+        if (this.isInterrupted || this.suppressToolResponseSpeech) break;
         if (msg.delta) {
           this.currentTranscript += msg.delta;
           // Hard stop if the model starts speaking another language.
@@ -1167,13 +1323,17 @@ export class OpenAIRealtimeWebRTCClient {
       case "response.output_audio_transcript.done":
       case "response.text.done":
       case "response.output_text.done": {
+        if (this.isInterrupted || this.suppressToolResponseSpeech) break;
         const textOut = typeof msg.transcript === "string" ? msg.transcript : typeof msg.text === "string" ? msg.text : "";
         if (textOut) {
           const cleanAssistant = textOut.trim();
-          if (cleanAssistant && cleanAssistant !== this.lastCompletedTranscript) {
-            this.lastCompletedTranscript = cleanAssistant;
+          if (cleanAssistant) {
             this.currentTranscript = cleanAssistant;
-            this.callbacks.onTranscriptComplete?.(cleanAssistant);
+            this.pendingCompletedTranscript = {
+              responseId: this.getEventResponseId(msg),
+              transcript: cleanAssistant,
+            };
+            this.completeTranscriptIfDelivered();
           }
         }
         break;
@@ -1193,10 +1353,11 @@ export class OpenAIRealtimeWebRTCClient {
       // Function Calling / Tool Execution (Track names from output_item events)
       case "response.output_item.added":
         if (msg.item?.type === "function_call") {
+          this.suppressToolSpeech();
           const callId = msg.item.call_id || msg.item.id;
           const name = msg.item.name;
           if (callId && name) {
-            this.pendingToolCalls.set(callId, { name, callId });
+            this.pendingToolCalls.set(callId, { name, callId, turnId: this.getEventTurnId(msg) });
           }
         }
         break;
@@ -1205,15 +1366,30 @@ export class OpenAIRealtimeWebRTCClient {
         const callId = msg.call_id;
         const pending = this.pendingToolCalls.get(callId);
         const name = msg.name || pending?.name;
-        await this.executeToolFromEvent(callId, name, msg.arguments, "arguments.done");
+        this.suppressToolSpeech();
+        await this.executeToolFromEvent(
+          callId,
+          name,
+          msg.arguments,
+          "arguments.done",
+          pending?.turnId ?? this.getEventTurnId(msg),
+        );
         break;
       }
 
       case "response.output_item.done":
         if (msg.item?.type === "function_call") {
           const callId = msg.item.call_id || msg.item.id;
-          const name = msg.item.name || this.pendingToolCalls.get(callId)?.name;
-          await this.executeToolFromEvent(callId, name, msg.item.arguments, "output_item.done");
+          const pending = this.pendingToolCalls.get(callId);
+          const name = msg.item.name || pending?.name;
+          this.suppressToolSpeech();
+          await this.executeToolFromEvent(
+            callId,
+            name,
+            msg.item.arguments,
+            "output_item.done",
+            pending?.turnId ?? this.getEventTurnId(msg),
+          );
         }
         break;
 
@@ -1222,7 +1398,7 @@ export class OpenAIRealtimeWebRTCClient {
           this.pendingManualCommits > 0 &&
           /commit|buffer too small|empty/i.test(`${msg.error?.code} ${msg.error?.message}`)
         ) {
-          // Our snippet was too short to commit: nothing to check, Luma carries on.
+          // Our snippet was too short to commit: nothing to transcribe.
           this.pendingManualCommits -= 1;
           if (this.pendingManualCommits === 0) this.duck(false);
           break;
@@ -1336,9 +1512,26 @@ export class OpenAIRealtimeWebRTCClient {
     callId: string | undefined,
     name: string | undefined,
     rawArgs: unknown,
-    sourceLabel: string
+    sourceLabel: string,
+    turnId: number = this.userTurnGeneration,
   ): Promise<void> {
     if (!callId || !name || this.executedToolCalls.has(callId)) return;
+
+    if (turnId < this.userTurnGeneration) {
+      this.executedToolCalls.add(callId);
+      this.sendFunctionOutput(
+        callId,
+        {
+          success: false,
+          skipped: true,
+          message: "This older action was superseded by the user's latest request. Do not execute it.",
+        },
+        name,
+        false,
+      );
+      this.pendingToolCalls.delete(callId);
+      return;
+    }
 
     const args = this.safeParseToolArguments(rawArgs);
     if (!args) {
@@ -1357,35 +1550,153 @@ export class OpenAIRealtimeWebRTCClient {
     console.log(`[Luma AI] Executing Realtime Tool (${sourceLabel}):`, name, args);
 
     const gen = this.connectGeneration;
+    const responseGen = this.responseGeneration;
+    const execution: ActiveToolExecution = {
+      name,
+      turnId,
+      preserveInBackground: name === "generate_design_image",
+      blocksResponse: true,
+      outputSent: false,
+    };
+    this.activeToolExecutions.set(callId, execution);
     this.inFlightToolCalls += 1;
     try {
       if (this.callbacks.onToolCall) {
-        const result = await this.callbacks.onToolCall({ callId, name, arguments: args });
-        if (gen === this.connectGeneration) this.sendFunctionOutput(callId, result || { success: true });
+        const result = await this.callbacks.onToolCall({
+          callId,
+          name,
+          arguments: args,
+          turnId: execution.turnId,
+        });
+        if (
+          gen === this.connectGeneration &&
+          responseGen === this.responseGeneration &&
+          !this.isInterrupted &&
+          !execution.outputSent
+        ) {
+          execution.outputSent = this.sendFunctionOutput(
+            callId,
+            result || { success: true },
+            name,
+          );
+        }
       }
     } catch (toolErr) {
       console.warn(`Error executing realtime tool call from ${sourceLabel}:`, toolErr);
-      if (!this.isInterrupted && gen === this.connectGeneration) {
-        this.sendFunctionOutput(callId, {
-          success: false,
-          message: toolErr instanceof Error ? toolErr.message : "Tool execution failed.",
-        });
+      if (
+        !this.isInterrupted &&
+        gen === this.connectGeneration &&
+        !execution.outputSent
+      ) {
+        execution.outputSent = this.sendFunctionOutput(
+          callId,
+          {
+            success: false,
+            message: toolErr instanceof Error ? toolErr.message : "Tool execution failed.",
+          },
+          name,
+        );
       }
     } finally {
       if (gen === this.connectGeneration) {
-        this.inFlightToolCalls = Math.max(0, this.inFlightToolCalls - 1);
+        if (execution.blocksResponse) {
+          execution.blocksResponse = false;
+          this.inFlightToolCalls = Math.max(0, this.inFlightToolCalls - 1);
+        }
+        this.activeToolExecutions.delete(callId);
+        this.pendingToolCalls.delete(callId);
         // All parallel tool calls of this turn are done: speak ONE confirmation.
         this.flushQueuedResponse();
+        if (
+          this.inFlightToolCalls === 0 &&
+          !this.hasActiveResponse &&
+          !this.queuedResponseCreate &&
+          !this.outputBufferActive &&
+          !this.responseAudioPending &&
+          !this.outputBufferClearPending &&
+          this.suppressToolResponseSpeech
+        ) {
+          this.suppressToolResponseSpeech = false;
+          this.restoreIncomingAudio();
+        }
       }
     }
+  }
+
+  public preserveToolCallInBackground(callId: string): void {
+    const execution = this.activeToolExecutions.get(callId);
+    if (!execution) return;
+    execution.preserveInBackground = true;
+    if (execution.outputSent) return;
+
+    if (
+      !this.sendFunctionOutput(
+        callId,
+        {
+          success: true,
+          pending: true,
+          message:
+            "This image generation continues in the background. Process the user's next request without waiting for it, and do not start this generation again.",
+        },
+        execution.name,
+        false,
+      )
+    ) {
+      return;
+    }
+
+    execution.outputSent = true;
+    if (execution.blocksResponse) {
+      execution.blocksResponse = false;
+      this.inFlightToolCalls = Math.max(0, this.inFlightToolCalls - 1);
+    }
+    this.pendingToolCalls.delete(callId);
+    this.flushQueuedResponse();
+  }
+
+  private supersedeInFlightToolCalls(turnId: number): void {
+    this.queuedResponseCreate = false;
+    this.queuedResponseBody = null;
+    const staleExecutions = Array.from(this.activeToolExecutions.entries()).filter(
+      ([, execution]) => execution.turnId < turnId && execution.blocksResponse,
+    );
+    if (staleExecutions.length === 0) return;
+
+    this.responseGeneration += 1;
+    for (const [callId, execution] of staleExecutions) {
+      const output = execution.preserveInBackground
+        ? {
+            success: true,
+            pending: true,
+            message:
+              "This image generation continues in the background and will be delivered when ready. Do not start it again.",
+          }
+        : {
+            success: false,
+            skipped: true,
+            message:
+              "This older action was superseded by the user's latest request. Do not repeat it or report its result.",
+          };
+      if (!this.sendFunctionOutput(callId, output, execution.name, false)) continue;
+      execution.outputSent = true;
+      execution.blocksResponse = false;
+      this.inFlightToolCalls = Math.max(0, this.inFlightToolCalls - 1);
+      this.pendingToolCalls.delete(callId);
+    }
+    this.flushQueuedResponse();
   }
 
   /**
    * Send tool execution output back into the conversation
    */
-  public sendFunctionOutput(callId: string, output: Record<string, any>): void {
-    this.isInterrupted = false;
-    if (this.dc && this.dc.readyState === "open") {
+  public sendFunctionOutput(
+    callId: string,
+    output: Record<string, any>,
+    toolName?: string,
+    requestFollowUp = true,
+  ): boolean {
+    if (!this.dc || this.dc.readyState !== "open") return false;
+    try {
       this.dc.send(
         JSON.stringify({
           type: "conversation.item.create",
@@ -1396,8 +1707,21 @@ export class OpenAIRealtimeWebRTCClient {
           },
         })
       );
-      // Cap post-tool spoken confirmation safely without truncating multi-sentence answers
-      this.requestResponse({ max_output_tokens: 380 });
+      if (
+        requestFollowUp &&
+        (!toolName || !SILENT_UI_TOOLS.has(toolName))
+      ) {
+        this.requestResponse({
+          max_output_tokens: 100,
+          tool_choice: "none",
+          instructions:
+            "The requested operation has finished. Use the tool result as the source of truth. If it succeeded, give one brief natural confirmation of what changed. If it failed, state the problem briefly and honestly. Do not say you can or will do it, do not repeat the request, and do not read technical details.",
+        });
+      }
+      return true;
+    } catch (error) {
+      console.warn("Could not send Realtime tool output:", error);
+      return false;
     }
   }
 
@@ -1510,7 +1834,11 @@ export class OpenAIRealtimeWebRTCClient {
    * and cancels server response turn in 0ms.
    */
   public interrupt(): void {
-    const wasSpeaking = this.isSpeaking || this.outputBufferActive;
+    this.responseGeneration += 1;
+    this.queuedResponseCreate = false;
+    this.queuedResponseBody = null;
+    const wasSpeaking =
+      this.isSpeaking || this.outputBufferActive || this.responseAudioPending;
     const hadResponse = this.hasActiveResponse;
     this.isInterrupted = true;
     if (this.audioEl) {
@@ -1533,14 +1861,29 @@ export class OpenAIRealtimeWebRTCClient {
 
     this.isSpeaking = false;
     this.callbacks.onSpeakingChange?.(false);
+    this.pendingCompletedTranscript = null;
+    this.currentTranscript = "";
+    this.callbacks.onTranscriptDelta?.("");
+    this.responseAudioPending = false;
 
     if (this.dc && this.dc.readyState === "open") {
-      try {
-        if (hadResponse) this.dc.send(JSON.stringify({ type: "response.cancel" }));
-        // WebRTC: drop audio already queued on the server and truncate what the
-        // model "said" to what the user actually heard.
-        if (wasSpeaking) this.dc.send(JSON.stringify({ type: "output_audio_buffer.clear" }));
-      } catch {}
+      if (hadResponse) {
+        try {
+          this.dc.send(JSON.stringify({ type: "response.cancel" }));
+        } catch (error) {
+          console.warn("Could not cancel the interrupted Realtime response:", error);
+        }
+      }
+      // WebRTC: drop audio already queued on the server and truncate what the
+      // model "said" to what the user actually heard.
+      if (wasSpeaking) {
+        this.outputBufferClearPending = true;
+        try {
+          this.dc.send(JSON.stringify({ type: "output_audio_buffer.clear" }));
+        } catch (error) {
+          console.warn("Could not clear interrupted Realtime audio:", error);
+        }
+      }
     }
     this.outputBufferActive = false;
     this.syncVadMode();
@@ -1570,14 +1913,9 @@ export class OpenAIRealtimeWebRTCClient {
     this.inFlightToolCalls = 0;
     VoiceCoordinator.releaseRealtime(this);
     this.isIntentionalDisconnect = true;
-    this.isInitialGreetingActive = false;
     this.hasActiveResponse = false;
     this.queuedResponseCreate = false;
     this.lastMemorySignature = "";
-    if (this.greetingSafetyTimer) {
-      clearTimeout(this.greetingSafetyTimer);
-      this.greetingSafetyTimer = null;
-    }
     if (this.iceGraceTimer) {
       clearTimeout(this.iceGraceTimer);
       this.iceGraceTimer = null;
@@ -1613,7 +1951,7 @@ export class OpenAIRealtimeWebRTCClient {
     this.callbacks.onSpeakingChange?.(false);
     this.pendingToolCalls.clear();
     this.executedToolCalls.clear();
-    this.hasGreeted = false;
+    this.activeToolExecutions.clear();
     this.micHeld = false;
     this.turns.forEach((t) => t.timer && clearTimeout(t.timer));
     this.turns.clear();

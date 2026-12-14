@@ -21,10 +21,12 @@ const VISION_PROMPT = `You read a product image of one kitchen appliance so it c
 Rules:
 - supported=false only when the image does not show a microwave, refrigerator, range/stove/oven with cooktop, cooktop, dishwasher or range hood. Then fill spec with any valid values.
 - appliance: the closest kind. A wall oven or speed oven is "microwave" only if it is a countertop/built-in microwave; a freestanding oven with burners is "range"; a hob without oven is "cooktop"; a chimney or extractor is "range_hood".
-- finishColor: #rrggbb of the main body or front panel as it appears lit in the picture (not shadows or highlights). Stainless steel is about #c0c4c8, black stainless #3a3b3d, matte black #1f2023, white #f1f1ef.
+- finishMaterial: stainless_steel for neutral brushed silver metal, black_stainless for dark metallic steel, matte_black for non-reflective black, or painted for coloured/enamel fronts. Do not classify a silver steel appliance as painted because of warm or coloured lighting.
+- finishColor: #rrggbb of the body/front. For stainless_steel always return #dae2ed; for black_stainless always return #3a3b3d; for matte_black always return #1f2023. For painted, return the actual body hue, excluding shadows and highlights.
 - hardwareFinish: the handle/knob finish (stainless, brass, matte_black, chrome, nickel).
 - style: one of the styles allowed for the kind, else "standard":
 ${STYLE_LINES}
+- hasWaterDispenser: true only when an external water/ice dispenser is clearly visible on the refrigerator front; otherwise false. Do not infer one from the refrigerator kind or style.
 - width: overall width in inches, estimated from standard sizes (microwave 24-30, refrigerator 30-36, range 30 or 36, dishwasher 24, hood 30-48).
 - name: short product name (2-5 words) describing this design, e.g. "Matte Black Microwave".`;
 
@@ -61,7 +63,7 @@ export async function generateApplianceSpec(
           role: "user",
           content: [
             { type: "text", text },
-            { type: "image_url", image_url: { url: input.imageDataUrl, detail: "low" } },
+            { type: "image_url", image_url: { url: input.imageDataUrl, detail: "high" } },
           ],
         },
       ],

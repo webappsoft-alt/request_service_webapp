@@ -79,6 +79,12 @@ export interface Dimensions3D {
   depth: number;  // in inches
 }
 
+export type ApplianceFinishMaterial =
+  | "stainless_steel"
+  | "black_stainless"
+  | "matte_black"
+  | "painted";
+
 export interface Vector3D {
   x: number; // in inches (0 at room center or top-left)
   y: number; // height off floor in inches
@@ -144,6 +150,9 @@ export interface DesignObject {
     | "drawer_micro"
     | "countertop_sleek"
     | string;
+  hasWaterDispenser?: boolean;
+  waterDispenserRequested?: boolean;
+  applianceFinish?: ApplianceFinishMaterial;
   decorStyle?: "abstract" | "landscape" | "minimalist" | "bauhaus" | "terracotta" | "ceramic_white" | string;
   sinkStyle?: "double_undermount" | "apron_front" | "single_basin" | "prep_sink" | string;
   faucetStyle?: "gooseneck" | "commercial_spring" | "bridge" | "minimalist_l" | string;

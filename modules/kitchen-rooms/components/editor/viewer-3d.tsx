@@ -37,6 +37,7 @@ import {
 import { buildParametricObject } from "@/modules/kitchen-rooms/lib/3d/parametric/build-object";
 import { placementForKind, sanitizeObjectSpec } from "@/modules/kitchen-rooms/lib/3d/parametric/spec";
 import { findSelectableObjectHit } from "@/modules/kitchen-rooms/lib/3d/selection";
+import { reconcileObjectMeshGroups } from "@/modules/kitchen-rooms/lib/3d/scene-object-groups";
 import {
   DesignObject,
   DesignValidationIssue,
@@ -11871,7 +11872,7 @@ function syncObjects(
 
     const posY = bottomY + effectiveH / 2;
 
-    const geomHash = `${obj.category}_${objW}_${effectiveH}_${objD}_${obj.catalogId}_${obj.finishColor || materials.cabinetFinish.color}_${obj.countertopDesign || "defaultTop"}_${obj.secondaryColor || materials.countertop.color}_${obj.countertopEdge || "square"}_${obj.applianceStyle || ""}_${obj.decorStyle || ""}_${obj.doorStyle || "shaker"}_${obj.hardwareStyle || "modern_bar"}_${obj.hardwareFinish || "brass"}_${obj.artStyle || "abstract"}_${JSON.stringify(obj.cabinetConfig || {})}_${objRotation}_${obj.parametricSpec ? JSON.stringify(obj.parametricSpec) : ""}_${obj.cabinetSpec ? JSON.stringify(obj.cabinetSpec) : ""}`;
+    const geomHash = `${obj.category}_${objW}_${effectiveH}_${objD}_${obj.catalogId}_${obj.finishColor || materials.cabinetFinish.color}_${obj.countertopDesign || "defaultTop"}_${obj.secondaryColor || materials.countertop.color}_${obj.countertopEdge || "square"}_${obj.applianceStyle || ""}_${obj.applianceFinish || ""}_${obj.waterDispenserRequested ? "dispenser" : "no-dispenser"}_${obj.decorStyle || ""}_${obj.doorStyle || "shaker"}_${obj.hardwareStyle || "modern_bar"}_${obj.hardwareFinish || "brass"}_${obj.artStyle || "abstract"}_${JSON.stringify(obj.cabinetConfig || {})}_${objRotation}_${obj.parametricSpec ? JSON.stringify(obj.parametricSpec) : ""}_${obj.cabinetSpec ? JSON.stringify(obj.cabinetSpec) : ""}`;
     const existing = meshMap.get(obj.id);
 
     if (existing && existing.hash === geomHash) {
@@ -11912,6 +11913,10 @@ function syncObjects(
       }
     }
   });
+
+  for (const orphan of reconcileObjectMeshGroups(objectsGroup, meshMap)) {
+    disposeGeometries(orphan);
+  }
 
   if (selectBoxRef.current) {
     scene.remove(selectBoxRef.current);
@@ -12175,8 +12180,18 @@ function buildObjectMesh(
   const stainlessMat = obj.finishColor
     ? new THREE.MeshStandardMaterial({
         color: new THREE.Color(obj.finishColor),
-        metalness: 0.35,
-        roughness: 0.3,
+        metalness:
+          obj.applianceFinish === "stainless_steel" || obj.applianceFinish === "black_stainless"
+            ? 0.65
+            : obj.applianceFinish === "painted" || obj.applianceFinish === "matte_black"
+              ? 0.03
+              : 0.35,
+        roughness:
+          obj.applianceFinish === "stainless_steel" || obj.applianceFinish === "black_stainless"
+            ? 0.26
+            : obj.applianceFinish === "matte_black"
+              ? 0.78
+              : 0.3,
       })
     : mats.stainlessMat;
 
@@ -18637,28 +18652,29 @@ function buildFridge(
   hSplit.position.set(0, -h * 0.15, d / 2 + 0.15);
   group.add(hSplit);
 
-  // Water/ice dispenser on left door
-  const dispenserMat = new THREE.MeshStandardMaterial({
-    color: 0x0f172a,
-    roughness: 0.2,
-  });
-  const dispenser = new THREE.Mesh(
-    new THREE.BoxGeometry(w * 0.28, h * 0.18, 0.25),
-    dispenserMat,
-  );
-  dispenser.position.set(-w * 0.24, h * 0.14, d / 2 + 0.15);
-  group.add(dispenser);
+  if (obj?.waterDispenserRequested === true) {
+    const dispenserMat = new THREE.MeshStandardMaterial({
+      color: 0x0f172a,
+      roughness: 0.2,
+    });
+    const dispenser = new THREE.Mesh(
+      new THREE.BoxGeometry(w * 0.28, h * 0.18, 0.25),
+      dispenserMat,
+    );
+    dispenser.position.set(-w * 0.24, h * 0.14, d / 2 + 0.15);
+    group.add(dispenser);
 
-  const dispLight = new THREE.Mesh(
-    new THREE.BoxGeometry(w * 0.18, 0.2, 0.3),
-    new THREE.MeshStandardMaterial({
-      color: 0x38bdf8,
-      emissive: 0x0284c7,
-      emissiveIntensity: 1.2,
-    }),
-  );
-  dispLight.position.set(-w * 0.24, h * 0.21, d / 2 + 0.2);
-  group.add(dispLight);
+    const dispLight = new THREE.Mesh(
+      new THREE.BoxGeometry(w * 0.18, 0.2, 0.3),
+      new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0284c7,
+        emissiveIntensity: 1.2,
+      }),
+    );
+    dispLight.position.set(-w * 0.24, h * 0.21, d / 2 + 0.2);
+    group.add(dispLight);
+  }
 
   const hMat =
     style === "matte_black"

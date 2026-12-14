@@ -1,7 +1,9 @@
-# Voice Engine Specification
+# Voice Engine Specification (Legacy Design Targets)
 ## STT, TTS, VAD, Barge-In, Audio Streaming, and Accuracy Standards
 
-**Document Status:** Production Engineering Specification  
+> **As-built reference:** This document contains historical design targets and settings that no longer match the implemented voice paths. For the current models, VAD timings, fallbacks, tools, and limitations, see [ai_agent_readme.md](./ai_agent_readme.md). Do not treat the values below as current production configuration or verified SLAs.
+
+**Document Status:** Legacy design specification  
 **Component:** Luma AI Voice Engine  
 **Module:** Kitchen, Bathroom & Home Remodeling Platform  
 **Performance goals (not yet production-verified):** First audio within 1.5s after the user finishes speaking; mute assistant audio within 250ms of speech onset. Results depend on network and model latency.

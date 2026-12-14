@@ -34,7 +34,10 @@ import {
   X,
 } from "lucide-react";
 import { LumaThreeOrb, type LumaOrbState } from "./luma-voice/luma-three-orb";
-import { GeneratedDesignsPage } from "./luma-voice/voice-design-gallery";
+import {
+  GeneratedDesignsPage,
+  selectGeneratedDesigns,
+} from "./luma-voice/voice-design-gallery";
 import {
   LumaVoiceHeader,
   type LumaAssistantMode,
@@ -59,14 +62,19 @@ import {
 } from "@/modules/kitchen-rooms/lib/3d/parametric/architectural-spec";
 import { sanitizeWindowSpec } from "@/modules/kitchen-rooms/lib/3d/parametric/window-spec";
 import { sanitizeCabinetSpec } from "@/modules/kitchen-rooms/lib/3d/parametric/cabinet-spec";
-import { applianceCatalogItem, isApplianceItemType, sanitizeApplianceSpec } from "@/modules/kitchen-rooms/lib/3d/parametric/appliance-spec";
+import {
+  applianceCatalogItem,
+  hasExplicitWaterDispenserRequest,
+  isApplianceItemType,
+  sanitizeApplianceSpec,
+} from "@/modules/kitchen-rooms/lib/3d/parametric/appliance-spec";
 import {
   ceilingMaterialFromSpec,
   planArchitecturalApply,
   type ArchitecturalApplyInput,
 } from "@/modules/kitchen-rooms/lib/3d/parametric/apply-architectural";
 import { resolveArchitecturalSpecForUpload } from "@/modules/kitchen-rooms/lib/3d/parametric/resolve-architectural-spec";
-import { asksToClearRoom, isPureQuestion as isPureQuestionText, removalNotRequested, requestedHistorySteps } from "@/modules/kitchen-rooms/lib/ai/turn-guards";
+import { asksToClearRoom, isPureQuestion as isPureQuestionText, removalNotRequested, requestedHistorySteps, voiceToolNotAuthorized } from "@/modules/kitchen-rooms/lib/ai/turn-guards";
 import { LumaControlDock } from "./luma-voice/luma-control-dock";
 import { WavVoiceRecorder } from "@/modules/kitchen-rooms/lib/voice/wav-recorder";
 import {
@@ -142,8 +150,6 @@ import {
   isDecorShelf,
   itemsForDecorShelf,
   parseDecorShelf,
-  encodeDecorShelf,
-  decorGroupsInText,
 } from "@/modules/kitchen-rooms/lib/catalog/decor-groups";
 import {
   executeValidatedAction,
@@ -330,25 +336,6 @@ export const COORDINATED_PALETTES = [
   },
 ];
 
-const INITIAL_LUMA_GREETING = "Hi, I'm RS Remodeling AI. What shall we design?";
-
-function getLumaGreeting(clientName?: string | null): string {
-  const cleanName = clientName?.trim().replace(/\s+/g, " ");
-  if (
-    !cleanName ||
-    ["client", "client project", "valued client", "new customer"].includes(
-      cleanName.toLowerCase(),
-    )
-  ) {
-    return INITIAL_LUMA_GREETING;
-  }
-
-  const firstName = cleanName.split(" ")[0].replace(/["\\\r\n]/g, "");
-  return firstName
-    ? `Hi ${firstName}, I'm RS Remodeling AI. What shall we design?`
-    : INITIAL_LUMA_GREETING;
-}
-
 function toCaptionTurns(
   messages: ProjectConversationMessage[] | undefined,
 ): CaptionTurn[] {
@@ -493,7 +480,6 @@ export function AIDesignAssistantSidebar({
   onConsumePendingEditUpload,
   designMode = "2d",
 }: AIDesignAssistantSidebarProps) {
-  const initialGreeting = getLumaGreeting(project.clientName);
   const cachedConversation = ProjectApi.getCachedProjectConversation(
     project.id,
     100,
@@ -507,13 +493,7 @@ export function AIDesignAssistantSidebar({
   const initialBaseTurns =
     initialConversationTurns.length > 0
       ? initialConversationTurns
-      : [
-          {
-            id: "init-greeting",
-            sender: "assistant" as const,
-            text: initialGreeting,
-          },
-        ];
+      : [];
   const initialChatMessages = mergeChatTurnsPreservingImages(
     initialBaseTurns,
     initialImageTurns,
@@ -577,8 +557,7 @@ export function AIDesignAssistantSidebar({
 
   // Synchronized Captions, Visible Chat & WhatsApp Recorder State
   const [synchronizedCaptions, setSynchronizedCaptions] = useState<string>("");
-  const [latestAssistantSpeech, setLatestAssistantSpeech] =
-    useState<string>(initialGreeting);
+  const [latestAssistantSpeech, setLatestAssistantSpeech] = useState<string>("");
   const [chatMessages, setChatMessages] =
     useState<CaptionTurn[]>(initialChatMessages);
   const [textInput, setTextInput] = useState<string>("");
@@ -608,16 +587,15 @@ export function AIDesignAssistantSidebar({
   // into one history batch that closes shortly after the last call.
   const voiceHistoryBatchOpenRef = useRef(false);
   const voiceHistoryBatchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // What the user said in the current voice turn (null until its transcript
-  // arrives). Removal tools are checked against these words.
-  const voiceUtteranceRef = useRef<{ text: string | null; ts: number }>({ text: null, ts: 0 });
-  const waitForVoiceUtterance = async (maxMs = 3000): Promise<string | null> => {
-    const start = Date.now();
-    while (!voiceUtteranceRef.current.text && Date.now() - start < maxMs) {
-      await new Promise((r) => setTimeout(r, 100));
-    }
-    return voiceUtteranceRef.current.text;
-  };
+  // Keep the raw transcript for authorization; normalized text is only for
+  // recognition/display and must not silently change the user's intent.
+  const voiceUtteranceRef = useRef<{
+    text: string | null;
+    rawText: string | null;
+    ts: number;
+    turnId: number;
+  }>({ text: null, rawText: null, ts: 0, turnId: 0 });
+  const latestConfirmedVoiceTurnRef = useRef(0);
   // Voice undo/redo budget, mirroring the chat path: "undo" moves history one
   // step per spoken request even if the model calls undo_redo again.
   const voiceHistoryStepsRef = useRef<{ requested: number | null; ts: number; used: number }>({
@@ -648,7 +626,16 @@ export function AIDesignAssistantSidebar({
   };
   // Messages sent while a command is still running are queued, never dropped.
   const queuedCommandsRef = useRef<
-    Array<{ query: string; options?: { silent?: boolean; forceApi?: boolean; skipUserAppend?: boolean; typed?: boolean } }>
+    Array<{
+      query: string;
+      options?: {
+        silent?: boolean;
+        forceApi?: boolean;
+        skipUserAppend?: boolean;
+        typed?: boolean;
+        rawTranscript?: string;
+      };
+    }>
   >([]);
 
   // Dev/QA-only: expose the visible conversation and busy state to browser automation.
@@ -674,10 +661,7 @@ export function AIDesignAssistantSidebar({
   // When design images were last requested/finished. Spoken replies about
   // them ("Here are three door designs") must not open a catalog shelf.
   const lastImageGenAtRef = useRef(0);
-  // Voice: when generate_design_image was last called by the model, and the
-  // safety-net timer for a spoken generation request it ignored.
-  const lastVoiceGenerateCallAtRef = useRef(0);
-  const voiceGenerateFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const voiceGenerationStartedTurnsRef = useRef(new Set<number>());
 
   // References
   const realtimeClientRef = useRef<OpenAIRealtimeWebRTCClient | null>(null);
@@ -692,11 +676,8 @@ export function AIDesignAssistantSidebar({
   isOpenRef.current = isOpen;
   const isListeningRef = useRef<boolean>(false);
   isListeningRef.current = isListening;
-  const hasGreetedRef = useRef<boolean>(false);
-  const greetingPendingRef = useRef<boolean>(false);
   const reconnectAttemptsRef = useRef<number>(0);
   const reconnectTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const lastToolOpenedShelfRef = useRef<number>(0);
   const lastMutationToolRef = useRef<number>(0);
   const hoveredTemplateIdRef = useRef<string | null>(null);
   const lastDeterministicIntentRef = useRef<{
@@ -711,7 +692,9 @@ export function AIDesignAssistantSidebar({
   /** A deterministic command already executed locally for the current utterance. */
   const localDetExecRef = useRef<{
     tool: string;
+    args: Record<string, any>;
     ts: number;
+    turnId: number;
     promise: Promise<any>;
   } | null>(null);
   const prefetchedSessionRef = useRef<
@@ -726,9 +709,7 @@ export function AIDesignAssistantSidebar({
 
   const isAssistantSpeakingRef = useRef<boolean>(false);
   const speechWatchdogRef = useRef<NodeJS.Timeout | null>(null);
-  const silenceTimerRef = useRef<NodeJS.Timeout | null>(null);
   const recognitionRestartTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const currentInterimRef = useRef<string>("");
   const lastExecutedCommandRef = useRef<{ query: string; timestamp: number }>({
     query: "",
     timestamp: 0,
@@ -759,7 +740,7 @@ export function AIDesignAssistantSidebar({
       ? initialConversationTurns
           .slice(-12)
           .map(({ sender, text }) => ({ sender, text }))
-      : [{ sender: "assistant", text: initialGreeting }],
+      : [],
   );
 
   const appendChatTurn = useCallback(
@@ -854,6 +835,7 @@ export function AIDesignAssistantSidebar({
         forceApi?: boolean;
         skipUserAppend?: boolean;
         typed?: boolean;
+        rawTranscript?: string;
       },
     ) => Promise<void>
   >(null as any);
@@ -869,7 +851,6 @@ export function AIDesignAssistantSidebar({
       commandAbortControllerRef.current = null;
     }
     isCommandExecutingRef.current = false;
-    currentInterimRef.current = "";
   }, []);
 
   // Stop assistant speech immediately (Zero-threshold acoustic barge-in)
@@ -965,7 +946,12 @@ export function AIDesignAssistantSidebar({
   const speakText = useCallback(
     async (
       text: string,
-      opts?: { targetTurnId?: string; skipChatAppend?: boolean; receipt?: ActionReceiptItem[] },
+      opts?: {
+        targetTurnId?: string;
+        skipChatAppend?: boolean;
+        receipt?: ActionReceiptItem[];
+        forceTts?: boolean;
+      },
     ) => {
       if (!isOpenRef.current) return;
       const clean = cleanConversationalText(text);
@@ -975,7 +961,7 @@ export function AIDesignAssistantSidebar({
       setSynchronizedCaptions(clean);
 
       const turnId = opts?.skipChatAppend
-        ? opts?.targetTurnId || "init-greeting"
+        ? opts?.targetTurnId || "assistant-voice"
         : appendChatTurn("assistant", clean, opts?.receipt ? { receipt: opts.receipt } : undefined);
 
       if (
@@ -997,10 +983,9 @@ export function AIDesignAssistantSidebar({
         return;
       }
 
-      // In live Voice mode when WebRTC is active, Realtime delivers audio directly over the stream.
-      // While it is still connecting, the Realtime greeting is about to play: never
-      // start a second (TTS) voice on top of it.
+      // In live Voice mode, Realtime delivers audio directly over the stream.
       if (
+        !opts?.forceTts &&
         assistantModeRef.current === "voice" &&
         (connectionStatusRef.current === "connected" ||
           connectionStatusRef.current === "connecting")
@@ -1326,7 +1311,15 @@ export function AIDesignAssistantSidebar({
         (img.applianceSpec || isApplianceItemType(img.itemType)) &&
         (!explicitTarget || explicitTarget === "room" || explicitTarget === "save_only" && false)
       ) {
-        const item = img.applianceSpec ? applianceCatalogItem(img.applianceSpec, CATALOG_ITEMS) : null;
+        const applianceSpec = img.applianceSpec
+          ? {
+              ...img.applianceSpec,
+              hasWaterDispenser: img.isEdit
+                ? img.applianceSpec.hasWaterDispenser
+                : hasExplicitWaterDispenserRequest(img.prompt),
+            }
+          : null;
+        const item = applianceSpec ? applianceCatalogItem(applianceSpec, CATALOG_ITEMS) : null;
         if (!item) {
           const msg = `"${img.title}" was not placed: ${img.applianceSpecNote || "the appliance in the image could not be matched to a 3D appliance model"}. Generate it again to retry.`;
           toast.error(msg);
@@ -1614,10 +1607,16 @@ export function AIDesignAssistantSidebar({
 
   // Images still being generated, shown in chat as placeholder cards.
   const [pendingImageJobs, setPendingImageJobs] = useState<PendingImageJob[]>([]);
+  const [galleryImageIds, setGalleryImageIds] = useState<string[] | null>(null);
+  const [galleryJobId, setGalleryJobId] = useState<string | null>(null);
+  const galleryJobIdRef = useRef<string | null>(null);
 
-  // The latest generated set (images since the user's last message before
-  // them), shown in voice mode so a call can compare and apply designs.
+  // Keep the hydrated latest set until a new generation starts; afterward the
+  // gallery is scoped to the image IDs produced by that generation only.
   const latestDesignSet = useMemo(() => {
+    if (galleryImageIds !== null) {
+      return selectGeneratedDesigns(chatMessages, galleryImageIds);
+    }
     const set: GeneratedChatImage[] = [];
     for (let i = chatMessages.length - 1; i >= 0; i--) {
       const turn = chatMessages[i];
@@ -1625,9 +1624,17 @@ export function AIDesignAssistantSidebar({
       else if (turn.sender === "user" && set.length > 0) break;
     }
     return set.slice(-MAX_DESIGN_IMAGES);
-  }, [chatMessages]);
+  }, [chatMessages, galleryImageIds]);
+  const activePendingImageJobs = pendingImageJobs.filter(
+    (job) => job.id === galleryJobId,
+  );
   const startImageJob = useCallback((label: string, total: number, isEdit = false) => {
     const id = `img-job-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    galleryJobIdRef.current = id;
+    setGalleryJobId(id);
+    setGalleryImageIds([]);
+    lastImageSetRef.current = [];
+    if (assistantModeRef.current === "voice") setViewMode("generated_designs");
     setPendingImageJobs((prev) => [...prev, { id, label, total, done: 0, isEdit }]);
     return id;
   }, []);
@@ -1649,7 +1656,7 @@ export function AIDesignAssistantSidebar({
       setEditingChatImage(null);
       // Chat shows the images in the conversation; voice opens the designs
       // page (skeletons first, then the options). Voice stays connected.
-      setViewMode(assistantModeRef.current === "voice" ? "generated_designs" : "voice_orb");
+      if (assistantModeRef.current !== "voice") setViewMode("voice_orb");
       const total = requests.reduce((sum, request) => sum + request.count, 0);
       const jobId = startImageJob(
         requests.map((request) => request.itemType || "design").join(", "),
@@ -1811,9 +1818,11 @@ export function AIDesignAssistantSidebar({
         return { success: false, message: msg };
       }
 
-      // The first option is the active one until the user picks another.
-      lastImageSetRef.current = made;
-      activeGeneratedImageRef.current = made[0];
+      if (galleryJobIdRef.current === jobId) {
+        setGalleryImageIds(made.map((image) => image.id));
+        lastImageSetRef.current = made;
+        activeGeneratedImageRef.current = made[0];
+      }
       generatedImageThisTurnRef.current = true;
 
       errors.sort();
@@ -1860,14 +1869,14 @@ export function AIDesignAssistantSidebar({
         };
       }
 
-      // Wait for this voice utterance before deciding whether it asks for a
-      // fresh design set or an edit of the currently displayed image.
       lastImageGenAtRef.current = Date.now();
       const countText =
         assistantModeRef.current === "voice"
-          ? await waitForVoiceUtterance(2500)
+          ? voiceUtteranceRef.current.text || cleanPrompt
           : lastUserTextRef.current;
-      const isNewDesignRequest = isDesignGenerationRequest(countText);
+      const isNewDesignRequest =
+        isDesignGenerationRequest(countText) ||
+        isDesignGenerationRequest(cleanPrompt);
 
       if (isNewDesignRequest && args.items?.length) {
         const normalized = normalizeImageGenerationRequests(args.items);
@@ -2012,8 +2021,11 @@ export function AIDesignAssistantSidebar({
           typeof data.applianceSpecNote === "string" ? data.applianceSpecNote : undefined,
       };
 
-      lastImageSetRef.current = [];
-      activeGeneratedImageRef.current = genImg;
+      if (galleryJobIdRef.current === jobId) {
+        setGalleryImageIds([genImg.id]);
+        lastImageSetRef.current = [];
+        activeGeneratedImageRef.current = genImg;
+      }
       generatedImageThisTurnRef.current = true;
       setEditingChatImage(null);
       // Voice: show it on the designs page (the call stays connected).
@@ -2436,13 +2448,17 @@ export function AIDesignAssistantSidebar({
       skipUserAppend?: boolean;
       /** Typed by the user: send verbatim (no speech-transcript rewriting). */
       typed?: boolean;
+      /** Original final speech transcript used for authorization and history. */
+      rawTranscript?: string;
     },
   ) => {
     // Concurrency: a command that arrives while another is executing is queued
     // and runs right after it (it used to be silently dropped).
     if (isCommandExecutingRef.current) {
       if (options?.forceApi && !options?.silent) {
-        const shown = options?.typed ? query.trim() : normalizeArchitecturalTranscript(query);
+        const shown =
+          options?.rawTranscript ||
+          (options?.typed ? query.trim() : normalizeArchitecturalTranscript(query));
         if (shown && !options?.skipUserAppend) appendChatTurn("user", shown);
         queuedCommandsRef.current.push({ query, options: { ...options, skipUserAppend: true } });
       }
@@ -2471,16 +2487,28 @@ export function AIDesignAssistantSidebar({
         !options?.silent &&
         (options?.forceApi || connectionStatusRef.current !== "connected")
       ) {
-        speakText(txt, {
-          skipChatAppend: speakOpts?.skipChatAppend,
-          receipt: speakOpts?.receipt && speakOpts.receipt.length ? speakOpts.receipt : undefined,
-        });
+        if (
+          options?.forceApi &&
+          assistantModeRef.current === "voice" &&
+          connectionStatusRef.current === "connected" &&
+          realtimeClientRef.current?.speakAssistantReply(txt)
+        ) {
+          lastSpokenTextRef.current = cleanConversationalText(txt);
+          setLatestAssistantSpeech(lastSpokenTextRef.current);
+        } else {
+          speakText(txt, {
+            skipChatAppend: speakOpts?.skipChatAppend,
+            receipt: speakOpts?.receipt && speakOpts.receipt.length ? speakOpts.receipt : undefined,
+            forceTts: options?.forceApi && assistantModeRef.current === "voice",
+          });
+        }
       }
     };
     generatedImageThisTurnRef.current = false;
 
     // Speech transcripts get domain mishearing fixes; typed text is the user's
     // exact words and is never rewritten.
+    const rawTranscript = (options?.rawTranscript ?? query).trim();
     const normalizedQuery = options?.typed
       ? query.trim()
       : normalizeArchitecturalTranscript(query);
@@ -2506,23 +2534,23 @@ export function AIDesignAssistantSidebar({
     }
     lastExecutedCommandRef.current = { query: cleanCmd, timestamp: now };
 
-    setSynchronizedCaptions(normalizedQuery);
+    setSynchronizedCaptions(rawTranscript);
     if (!options?.skipUserAppend) {
-      appendChatTurn("user", normalizedQuery);
+      appendChatTurn("user", rawTranscript);
     }
     if (
       projectRef.current?.id &&
-      normalizedQuery !== lastRecordedUserSpeechRef.current
+      rawTranscript !== lastRecordedUserSpeechRef.current
     ) {
-      lastRecordedUserSpeechRef.current = normalizedQuery;
+      lastRecordedUserSpeechRef.current = rawTranscript;
       ProjectApi.recordMessageTurn(projectRef.current.id, {
         sessionId: activeVoiceSessionIdRef.current,
         role: "user",
-        content: normalizedQuery,
+        content: rawTranscript,
       }).catch(() => {});
     }
     const agentCtx = getGlobalAgentContext();
-    agentCtx.addUserTurn(normalizedQuery);
+    agentCtx.addUserTurn(rawTranscript);
     agentCtx.updateProjectSnapshot({
       objectCount: project.objects.length,
       dimensions: project.dimensions,
@@ -2618,11 +2646,11 @@ export function AIDesignAssistantSidebar({
         const prevHistory = conversationHistoryRef.current || [];
         const lastHist = prevHistory[prevHistory.length - 1];
         const outboundMessages =
-          lastHist?.sender === "user" && lastHist?.text === normalizedQuery
+          lastHist?.sender === "user" && lastHist?.text === rawTranscript
             ? prevHistory
             : [
                 ...prevHistory,
-                { sender: "user" as const, text: normalizedQuery },
+                { sender: "user" as const, text: rawTranscript },
               ];
 
         // Always describe the LATEST room (including changes made by tool calls
@@ -2819,13 +2847,23 @@ export function AIDesignAssistantSidebar({
         // History moves are capped at what the user asked for in this turn:
         // "undo" = one step, even if the model calls undo again while
         // verifying (that silently undid the change before as well).
-        const historySteps = requestedHistorySteps(normalizedQuery);
+        const historySteps = requestedHistorySteps(rawTranscript);
         let historyStepsUsed = 0;
         // A pure question ("what did you just change?") must never edit the
         // room; the model once re-applied a style while answering one.
-        const isPureQuestion = isPureQuestionText(normalizedQuery);
+        const isPureQuestion = isPureQuestionText(rawTranscript);
         const READ_ONLY_TOOLS = new Set(["validate_design", "show_catalog_shelf", "set_viewport_mode", "set_3d_camera", "navigate_studio_tab", "select_object"]);
         const runChatTool = async (name: string, args: any) => {
+          if (
+            commandId !== activeCommandIdRef.current ||
+            abortController.signal.aborted
+          ) {
+            return {
+              success: false,
+              skipped: true,
+              message: "Superseded by the user's latest request.",
+            } as any;
+          }
           if (isPureQuestion && !READ_ONLY_TOOLS.has(name)) {
             return {
               success: false,
@@ -2833,7 +2871,15 @@ export function AIDesignAssistantSidebar({
               message: "NOT EXECUTED: the user asked a question, so the room must not change. Answer the question from the room state and Recent Executed Actions.",
             } as any;
           }
-          const removalRefusal = removalNotRequested(name, args, normalizedQuery);
+          const authorizationRefusal = voiceToolNotAuthorized(
+            name,
+            rawTranscript,
+            args,
+          );
+          if (authorizationRefusal) {
+            return { success: false, skipped: true, message: authorizationRefusal } as any;
+          }
+          const removalRefusal = removalNotRequested(name, args, rawTranscript);
           if (removalRefusal) {
             return { success: false, skipped: true, message: removalRefusal } as any;
           }
@@ -2850,11 +2896,34 @@ export function AIDesignAssistantSidebar({
             historyStepsUsed += Math.min(want, allowed);
             args = { ...args, steps: Math.min(want, allowed) };
           }
-          return executeToolCall(name, args, {
+          const execution = executeToolCall(name, args, {
             contextManager: fallbackAgentCtx,
             dispatcherContext: actionDispatcherContextRef.current,
             dedupCooldownMs: 0,
           });
+          if (options?.forceApi && name === "generate_design_image") {
+            void execution.then(
+              (result) => {
+                const note = result.success
+                  ? `The requested design image generation has completed: ${result.message}`
+                  : `The requested design image generation failed: ${result.message}`;
+                realtimeClientRef.current?.sendContextNote(note);
+              },
+              (error) => {
+                console.error("Background voice design generation failed:", error);
+                realtimeClientRef.current?.sendContextNote(
+                  "The requested design image could not be generated. Tell the user briefly and honestly.",
+                );
+              },
+            );
+            return {
+              success: true,
+              pending: true,
+              message:
+                "Design image generation is running in the background. Do not claim it is complete.",
+            };
+          }
+          return execution;
         };
         const recordResult = (
           toolCallId: string | undefined,
@@ -2956,7 +3025,7 @@ export function AIDesignAssistantSidebar({
                   }
                   generationRedirected = true;
                   actionName = "generate_design_image";
-                  effectiveArgs = { prompt: normalizedQuery };
+                  effectiveArgs = { prompt: rawTranscript };
                 }
                 if (effectiveArgs?.avoidOpenings === true) {
                   executedAvoidOpenings = true;
@@ -3068,14 +3137,7 @@ export function AIDesignAssistantSidebar({
                 actionName = detSizeStep.tool;
                 effectiveAction = { ...effectiveAction, ...detSizeStep.args };
               }
-              const actionResult = await executeToolCall(
-                actionName,
-                effectiveAction,
-                {
-                  contextManager: fallbackAgentCtx,
-                  dispatcherContext: actionDispatcherContextRef.current,
-                },
-              );
+              const actionResult = await runChatTool(actionName, effectiveAction);
               if (detAddStep && actionName === detAddStep.tool) {
                 executedDetAdd = true;
               }
@@ -3119,15 +3181,11 @@ export function AIDesignAssistantSidebar({
         // "Clear the room" must always reach the on-screen confirmation, even
         // when the model only answered in words. Raising the prompt changes
         // nothing by itself, so this fallback is safe.
-        const asksToClear = asksToClearRoom(normalizedQuery);
+        const asksToClear = asksToClearRoom(rawTranscript);
         const modelCalledClear =
           Array.isArray(data.actions) && data.actions.some((a: any) => a?.action === "clear_room");
         if (asksToClear && !modelCalledClear && !pendingConfirmationRef.current) {
-          const clearRes = await executeToolCall("clear_room", {}, {
-            contextManager: fallbackAgentCtx,
-            dispatcherContext: actionDispatcherContextRef.current,
-            dedupCooldownMs: 0,
-          });
+          const clearRes = await runChatTool("clear_room", {});
           if (!clearRes.requiresConfirmation && clearRes.message) {
             deterministicFailureMessage = clearRes.message;
           }
@@ -3141,15 +3199,7 @@ export function AIDesignAssistantSidebar({
 
         if (modelActed && detAddStep && !executedDetAdd) {
           try {
-            const result = await executeToolCall(
-              detAddStep.tool,
-              detAddStep.args,
-              {
-                contextManager: fallbackAgentCtx,
-                dispatcherContext: actionDispatcherContextRef.current,
-                dedupCooldownMs: 0,
-              },
-            );
+            const result = await runChatTool(detAddStep.tool, detAddStep.args);
             if (result.success && !result.skipped && result.message) {
               toast.success((result as { userMessage?: string }).userMessage ?? result.message);
             } else if (!result.success && result.message) {
@@ -3163,15 +3213,7 @@ export function AIDesignAssistantSidebar({
 
         if (modelActed && detSizeStep && !executedDetSize) {
           try {
-            const result = await executeToolCall(
-              detSizeStep.tool,
-              detSizeStep.args,
-              {
-                contextManager: fallbackAgentCtx,
-                dispatcherContext: actionDispatcherContextRef.current,
-                dedupCooldownMs: 0,
-              },
-            );
+            const result = await runChatTool(detSizeStep.tool, detSizeStep.args);
             if (result.success && !result.skipped && result.message) {
               toast.success((result as { userMessage?: string }).userMessage ?? result.message);
             } else if (!result.success && result.message) {
@@ -3188,11 +3230,7 @@ export function AIDesignAssistantSidebar({
         ] as const) {
           if (!modelActed || !step || executed) continue;
           try {
-            const result = await executeToolCall(step.tool, step.args, {
-              contextManager: fallbackAgentCtx,
-              dispatcherContext: actionDispatcherContextRef.current,
-              dedupCooldownMs: 0,
-            });
+            const result = await runChatTool(step.tool, step.args);
             if (result.success && !result.skipped && result.message) {
               toast.success((result as { userMessage?: string }).userMessage ?? result.message);
             } else if (!result.success && result.message) {
@@ -3206,14 +3244,9 @@ export function AIDesignAssistantSidebar({
 
         if (modelActed && detAvoidStep && !executedAvoidOpenings) {
           try {
-            const resAvoid = await executeToolCall(
+            const resAvoid = await runChatTool(
               "customize_object",
               detAvoidStep.args,
-              {
-                contextManager: fallbackAgentCtx,
-                dispatcherContext: actionDispatcherContextRef.current,
-                dedupCooldownMs: 0,
-              },
             );
             if (
               resAvoid.success &&
@@ -3278,14 +3311,9 @@ export function AIDesignAssistantSidebar({
                         : inferApplyTargetFromType(
                             activeGeneratedImageRef.current?.itemType || "",
                           );
-            const r = await executeToolCall(
+            const r = await runChatTool(
               "apply_generated_image",
               { target: inferredTarget, saveToUploads: true },
-              {
-                contextManager: fallbackAgentCtx,
-                dispatcherContext: actionDispatcherContextRef.current,
-                dedupCooldownMs: 0,
-              },
             );
             allResultLines.push(
               `${r.success ? "SUCCESS" : "FAILED"} (apply_generated_image): ${r.message || ""}`,
@@ -3299,18 +3327,10 @@ export function AIDesignAssistantSidebar({
               /\b(it|that|this|the\s+(?:image|picture|design|one))\b|\b(change|modify|edit|refine|darker|lighter|warmer|cooler)\b/i.test(
                 normalizedQuery,
               );
-            const r = await executeToolCall(
-              "generate_design_image",
-              {
-                prompt: normalizedQuery,
-                editPrevious: isFollowUpEdit,
-              },
-              {
-                contextManager: fallbackAgentCtx,
-                dispatcherContext: actionDispatcherContextRef.current,
-                dedupCooldownMs: 0,
-              },
-            );
+            const r = await runChatTool("generate_design_image", {
+              prompt: rawTranscript,
+              editPrevious: isFollowUpEdit,
+            });
             allResultLines.push(
               `${r.success ? "SUCCESS" : "FAILED"} (generate_design_image): ${r.message || ""}`,
             );
@@ -3453,7 +3473,20 @@ export function AIDesignAssistantSidebar({
         const msg = offline
           ? "You're offline, so I couldn't reach the design assistant. Nothing in your room changed."
           : "I couldn't reach the design assistant just now. Nothing in your room changed; please try again.";
-        appendChatTurn("assistant", msg);
+        const realtimeWillSpeak =
+          options?.forceApi &&
+          assistantModeRef.current === "voice" &&
+          connectionStatusRef.current === "connected" &&
+          realtimeClientRef.current?.speakAssistantReply(msg);
+        if (realtimeWillSpeak) {
+          lastSpokenTextRef.current = msg;
+          setLatestAssistantSpeech(msg);
+        } else {
+          appendChatTurn("assistant", msg);
+          if (options?.forceApi && assistantModeRef.current === "voice") {
+            speakText(msg, { skipChatAppend: true, forceTts: true });
+          }
+        }
         toast.error(msg);
       }
     } finally {
@@ -3568,11 +3601,6 @@ export function AIDesignAssistantSidebar({
       };
       recognition.onend = () => {
         if (earlyCaptureRef.current !== cap) return;
-        if (cap.interimText) {
-          cap.finalText = `${cap.finalText} ${cap.interimText}`.trim();
-          cap.interimText = "";
-          cap.onFinal?.();
-        }
         // Chrome stops after a pause; keep listening until the session is ready.
         if (!cap.blocked && earlyCaptureRef.current === cap) {
           try {
@@ -3596,7 +3624,7 @@ export function AIDesignAssistantSidebar({
     if (!cap) return Promise.resolve("");
     const finish = () => {
       const c = stopEarlyCapture();
-      return c ? `${c.finalText} ${c.interimText}`.trim() : "";
+      return c ? c.finalText.trim() : "";
     };
     const midSentence =
       !!cap.interimText && Date.now() - cap.lastResultAt < 1500;
@@ -3687,7 +3715,14 @@ export function AIDesignAssistantSidebar({
         },
         onListeningChange: (listening) => {
           // A new spoken turn starts: its words are not known yet.
-          if (listening) voiceUtteranceRef.current = { text: null, ts: Date.now() };
+          if (listening) {
+            voiceUtteranceRef.current = {
+              text: null,
+              rawText: null,
+              ts: Date.now(),
+              turnId: latestConfirmedVoiceTurnRef.current + 1,
+            };
+          }
           isListeningRef.current = listening;
           setIsListening(listening);
         },
@@ -3722,19 +3757,8 @@ export function AIDesignAssistantSidebar({
               alnum.length >= 2 &&
               !/^(?:uh+|um+|hm+|ah+|oh+|er+)$/i.test(alnum)
             ) {
-              // The user already spoke: answer THAT right away, no intro.
-              hasGreetedRef.current = true;
+              // Hand over speech captured while the live session was connecting.
               client.sendEarlyUtterance(spoken);
-              return;
-            }
-            if (
-              !hasGreetedRef.current &&
-              client.triggerInitialGreeting(
-                getLumaGreeting(projectRef.current.clientName),
-              )
-            ) {
-              hasGreetedRef.current = true;
-              greetingPendingRef.current = true;
             }
           });
         },
@@ -3748,35 +3772,7 @@ export function AIDesignAssistantSidebar({
           setIsProcessing(false);
           setSynchronizedCaptions(transcript);
           setLatestAssistantSpeech(transcript);
-          if (greetingPendingRef.current) {
-            greetingPendingRef.current = false;
-            setChatMessages((prev) => {
-              const greetingIndex = prev.findIndex(
-                (turn) => turn.id === "init-greeting",
-              );
-              const next =
-                greetingIndex < 0
-                  ? [
-                      ...prev.slice(-29),
-                      {
-                        id: "init-greeting",
-                        sender: "assistant" as const,
-                        text: transcript,
-                      },
-                    ]
-                  : prev.map((turn, index) =>
-                      index === greetingIndex
-                        ? { ...turn, text: transcript }
-                        : turn,
-                    );
-              conversationHistoryRef.current = next
-                .map((turn) => ({ sender: turn.sender, text: turn.text }))
-                .slice(-12);
-              return next;
-            });
-          } else {
-            appendChatTurn("assistant", transcript);
-          }
+          appendChatTurn("assistant", transcript);
           getGlobalAgentContext().addAssistantTurn(transcript);
 
           // Asynchronously persist turn into project chat history in DB (deduplicated)
@@ -3793,427 +3789,85 @@ export function AIDesignAssistantSidebar({
             }).catch(() => {});
           }
 
-          // Reconcile explicit local intents when Realtime responds without executing their mutation.
-          const recentDet = lastDeterministicIntentRef.current;
-          const deterministicAdd =
-            recentDet?.tool === "add_catalog_object" &&
-            (recentDet.args?.besideWindow === true ||
-              recentDet.args?.fillWall === true ||
-              recentDet.args?.targetSurface ||
-              recentDet.args?.placement === "center" ||
-              String(recentDet.args?.catalogId || "").startsWith(
-                "dining-table-",
-              ) ||
-              String(recentDet.args?.catalogId || "").startsWith(
-                "decor-wall-art-",
-              ));
-          const deterministicResize =
-            recentDet?.tool === "update_object" &&
-            typeof recentDet.args?.scaleFactor === "number";
-          const deterministicWindowMove =
-            recentDet?.tool === "move_object" &&
-            recentDet.args?.besideWindow === true;
-          const deterministicSeating =
-            recentDet?.tool === "arrange_table_seating";
-          const assistantAskedQuestion = /\?\s*$/.test(transcript.trim());
-          if (
-            recentDet &&
-            !assistantAskedQuestion &&
-            (recentDet.stepCount ?? 1) <= 1 &&
-            Date.now() - recentDet.ts < 12000 &&
-            ((recentDet.tool === "customize_object" &&
-              recentDet.args?.avoidOpenings === true) ||
-              deterministicAdd ||
-              deterministicResize ||
-              deterministicWindowMove ||
-              deterministicSeating) &&
-            lastMutationToolRef.current === 0
-          ) {
-            lastMutationToolRef.current = Date.now();
-            executeToolCall(recentDet.tool, recentDet.args, {
-              contextManager: getGlobalAgentContext(),
-              dispatcherContext: actionDispatcherContextRef.current,
-              dedupCooldownMs: 0,
-            }).then((r) => {
-              if (r.success && !r.skipped && r.message && r.message !== "OK") {
-                toast.success((r as { userMessage?: string }).userMessage ?? r.message);
-              } else if (!r.success && r.message) {
-                if (!((r as any).requiresConfirmation)) toast.error(r.message);
-              }
-            }).catch((err) =>
-              console.error("Realtime deterministic action notice:", err),
-            );
-          }
-
-          // Do not overwrite an explicit show_catalog_shelf tool call with caption
-          // heuristics (the spoken reply often arrives several seconds later).
-          if (Date.now() - lastToolOpenedShelfRef.current < 15000) return;
-
-          // "Here are three door designs, which one do you like?" talks about
-          // the GENERATED designs shown in the panel: opening a catalog shelf
-          // would hide them.
-          if (
-            Date.now() - lastImageGenAtRef.current < 60000 ||
-            Date.now() - lastVoiceGenerateCallAtRef.current < 60000 ||
-            isDesignGenerationRequest(voiceUtteranceRef.current.text)
-          ) {
-            return;
-          }
-
-          // If the user's latest voice transcript had a deterministic shelf intent, prefer it over caption guessing
-          if (
-            recentDet &&
-            Date.now() - recentDet.ts < 6000 &&
-            recentDet.tool === "show_catalog_shelf" &&
-            recentDet.args?.category
-          ) {
-            actionDispatcherContextRef.current.openCatalogShelf?.(
-              Array.isArray(recentDet.args.decorTypes) &&
-                recentDet.args.decorTypes.length > 1
-                ? encodeDecorShelf(recentDet.args.decorTypes)
-                : recentDet.args.category,
-            );
-            lastToolOpenedShelfRef.current = Date.now();
-            return;
-          }
-
-          // Only open visual catalog shelf when assistant explicitly presents browsable options
-          const lower = transcript.toLowerCase();
-          const isShelfInvitation =
-            lower.includes("here are") ||
-            lower.includes("which one") ||
-            lower.includes("tap any");
-          if (!isShelfInvitation) return;
-
-          // Decor first, and precisely: "here are some floor plants" is plants, not flooring.
-          const spokenDecor = decorGroupsInText(lower);
-          if (spokenDecor.length > 0 && !lower.includes("cabinet")) {
-            actionDispatcherContextRef.current.openCatalogShelf?.(
-              encodeDecorShelf(spokenDecor),
-            );
-            lastToolOpenedShelfRef.current = Date.now();
-            return;
-          }
-
-          if (
-            (lower.includes("cabinet") || lower.includes("door")) &&
-            (lower.includes("color") || lower.includes("swatch")) &&
-            (lower.includes("theme") ||
-              lower.includes("door") ||
-              lower.includes("style") ||
-              lower.includes("design"))
-          ) {
-            setCatalogCategory("cabinet_finishes");
-            setCatalogCategoryTitle("Cabinet Colors & Door Themes");
-            setViewMode("catalog_designs");
-          } else if (
-            lower.includes("cabinet color") ||
-            lower.includes("cabinet swatch")
-          ) {
-            setCatalogCategory("cabinet_colors");
-            setCatalogCategoryTitle("Cabinet Finish & 3D Colors");
-            setViewMode("catalog_designs");
-          } else if (
-            lower.includes("cabinet theme") ||
-            lower.includes("door design") ||
-            lower.includes("door style") ||
-            lower.includes("door theme")
-          ) {
-            setCatalogCategory("cabinet_themes");
-            setCatalogCategoryTitle("Cabinet Door Designs & Themes");
-            setViewMode("catalog_designs");
-          } else if (lower.includes("countertop")) {
-            setCatalogCategory("countertops");
-            setCatalogCategoryTitle("Countertop Surfaces & Edges");
-            setViewMode("catalog_designs");
-          } else if (lower.includes("hardware")) {
-            setCatalogCategory("hardware");
-            setCatalogCategoryTitle("Hardware Pulls & Finishes");
-            setViewMode("catalog_designs");
-          } else if (
-            lower.includes("kitchen template") ||
-            lower.includes("kitchen room template")
-          ) {
-            setCatalogCategory("kitchen_templates");
-            setCatalogCategoryTitle("Kitchen Room Templates");
-            setViewMode("catalog_designs");
-          } else if (
-            lower.includes("bathroom template") ||
-            lower.includes("bathroom room template")
-          ) {
-            setCatalogCategory("bathroom_templates");
-            setCatalogCategoryTitle("Bathroom Room Templates");
-            setViewMode("catalog_designs");
-          } else if (
-            lower.includes("room template") ||
-            lower.includes("room design") ||
-            lower.includes("kitchen and bathroom template")
-          ) {
-            setCatalogCategory("templates");
-            setCatalogCategoryTitle("Kitchen & Bathroom Templates");
-            setViewMode("catalog_designs");
-          } else if (lower.includes("floor") || lower.includes("flooring")) {
-            setCatalogCategory("flooring");
-            setCatalogCategoryTitle("Flooring Designs & Materials");
-            setViewMode("catalog_designs");
-          } else if (lower.includes("ceiling")) {
-            setCatalogCategory("ceiling");
-            setCatalogCategoryTitle("Architectural Ceiling Designs");
-            setViewMode("catalog_designs");
-          } else if (lower.includes("layout")) {
-            setCatalogCategory("layouts");
-            setCatalogCategoryTitle("Kitchen Layouts");
-            setViewMode("catalog_designs");
-          } else if (
-            (lower.includes("wall color") || lower.includes("paint color")) &&
-            !lower.includes("design") &&
-            !lower.includes("texture")
-          ) {
-            setCatalogCategory("wall_colors");
-            setCatalogCategoryTitle("Wall Paint Colors");
-            setViewMode("catalog_designs");
-          } else if (
-            lower.includes("wall design") ||
-            lower.includes("wall texture") ||
-            lower.includes("wall finish")
-          ) {
-            setCatalogCategory("wall_designs");
-            setCatalogCategoryTitle("Architectural Wall Designs");
-            setViewMode("catalog_designs");
-          } else if (lower.includes("wall option")) {
-            setCatalogCategory("walls");
-            setCatalogCategoryTitle("Wall Colors & Textures");
-            setViewMode("catalog_designs");
-          } else if (
-            (lower.includes("chair") || lower.includes("stool")) &&
-            !lower.includes("table") &&
-            !lower.includes("set")
-          ) {
-            setCatalogCategory("chairs");
-            setCatalogCategoryTitle("Dining Chairs & Stools");
-            setViewMode("catalog_designs");
-          } else if (
-            lower.includes("table") &&
-            !lower.includes("chair") &&
-            !lower.includes("set")
-          ) {
-            setCatalogCategory("tables");
-            setCatalogCategoryTitle("Dining Tables");
-            setViewMode("catalog_designs");
-          } else if (lower.includes("appliance")) {
-            setCatalogCategory("appliances");
-            setCatalogCategoryTitle("Appliances");
-            setViewMode("catalog_designs");
-          } else if (lower.includes("base cabinet")) {
-            setCatalogCategory("base_cabinets");
-            setCatalogCategoryTitle("Base Cabinets");
-            setViewMode("catalog_designs");
-          } else if (
-            lower.includes("cabinet design") ||
-            lower.includes("upper cabinet") ||
-            lower.includes("wall cabinet")
-          ) {
-            setCatalogCategory("wall_cabinets");
-            setCatalogCategoryTitle("Upper Kitchen Cabinets");
-            setViewMode("catalog_designs");
-          } else if (
-            lower.includes("bathroom") &&
-            (lower.includes("option") ||
-              lower.includes("design") ||
-              lower.includes("fixture"))
-          ) {
-            setCatalogCategory("bathroom");
-            setCatalogCategoryTitle("Bathroom Vanities & Fixtures");
-            setViewMode("catalog_designs");
-          } else if (
-            lower.includes("chimney") ||
-            lower.includes("hood design")
-          ) {
-            setCatalogCategory("chimneys");
-            setCatalogCategoryTitle("Range Hoods & Chimneys");
-            setViewMode("catalog_designs");
-          }
         },
-        onUserInputTranscript: (transcript) => {
-          const clean = normalizeArchitecturalTranscript(transcript);
-          if (!clean) return;
-          voiceUtteranceRef.current = { text: clean, ts: Date.now() };
-          setSynchronizedCaptions(clean);
-          appendChatTurn("user", clean);
-          voiceHistoryStepsRef.current = { requested: requestedHistorySteps(clean), ts: Date.now(), used: 0 };
-          // Safety net, like chat: a spoken "create some door designs" must
-          // generate designs even if the model answers without the tool.
-          if (voiceGenerateFallbackTimerRef.current) {
-            clearTimeout(voiceGenerateFallbackTimerRef.current);
-            voiceGenerateFallbackTimerRef.current = null;
+        onUserInputTranscript: (transcript, turnId) => {
+          const rawText = transcript.trim();
+          const clean = normalizeArchitecturalTranscript(rawText);
+          if (!clean) return false;
+          if (isCommandExecutingRef.current) {
+            commandAbortControllerRef.current?.abort();
+            queuedCommandsRef.current.length = 0;
           }
-          if (isDesignGenerationRequest(clean)) {
-            const heardAt = Date.now();
-            voiceGenerateFallbackTimerRef.current = setTimeout(() => {
-              voiceGenerateFallbackTimerRef.current = null;
-              const calledForThis = lastVoiceGenerateCallAtRef.current > heardAt - 15000;
-              const busy = Date.now() - lastImageGenAtRef.current < 15000;
-              if (calledForThis || busy || assistantModeRef.current !== "voice") return;
-              lastVoiceGenerateCallAtRef.current = Date.now();
-              void executeToolCall(
-                "generate_design_image",
-                { prompt: clean },
-                {
-                  contextManager: getGlobalAgentContext(),
-                  dispatcherContext: actionDispatcherContextRef.current,
-                  dedupCooldownMs: 0,
-                },
-              )
-                .then((r) => {
-                  if (r.success) {
-                    toast.success((r as { userMessage?: string }).userMessage ?? r.message);
-                  }
-                  realtimeClientRef.current?.sendContextNote(
-                    `The app ran generate_design_image for the user's request "${clean}". Result: ${r.success ? "SUCCESS" : "FAILED"}: ${r.message}`,
-                  );
-                })
-                .catch((err) => console.error("Voice design generation notice:", err));
-            }, 6000);
-          }
-          const rtCtx = getGlobalAgentContext();
-          rtCtx.addUserTurn(clean);
+          latestConfirmedVoiceTurnRef.current = turnId;
+          voiceUtteranceRef.current = {
+            text: clean,
+            rawText,
+            ts: Date.now(),
+            turnId,
+          };
+          setSynchronizedCaptions(rawText);
+          appendChatTurn("user", rawText);
+          voiceHistoryStepsRef.current = { requested: requestedHistorySteps(rawText), ts: Date.now(), used: 0 };
           lastMutationToolRef.current = 0;
-          rtCtx.updateProjectSnapshot({
-            objectCount: projectRef.current.objects.length,
-            dimensions: projectRef.current.dimensions,
-            roomType: projectRef.current.roomType,
-          });
-          const detVoice = recognizeIntent(
-            clean,
-            rtCtx,
-            projectRef.current.objects,
-          );
-          if (detVoice.type === "tool_plan" && detVoice.steps.length > 0) {
-            lastDeterministicIntentRef.current = {
-              tool: detVoice.steps[0].tool,
-              args: detVoice.steps[0].args,
-              ts: Date.now(),
-              stepCount: detVoice.steps.length,
-            };
-            localDetExecRef.current = null;
-            // Execute avoidOpenings immediately on user transcript arrival so it never misses due to
-            // async transcription arriving after Realtime's tool call or transcript completion.
-            if (
-              detVoice.steps[0].tool === "customize_object" &&
-              detVoice.steps[0].args?.avoidOpenings === true &&
-              Date.now() - lastMutationToolRef.current > 2500
-            ) {
-              lastMutationToolRef.current = Date.now();
-              const localPromise = executeToolCall(
-                "customize_object",
-                detVoice.steps[0].args,
-                {
-                  contextManager: rtCtx,
-                  dispatcherContext: actionDispatcherContextRef.current,
-                  dedupCooldownMs: 0,
-                },
-              );
-              localDetExecRef.current = {
-                tool: "customize_object",
-                ts: Date.now(),
-                promise: localPromise,
-              };
-              localPromise
-                .then((r) => {
-                  if (
-                    r.success &&
-                    !r.skipped &&
-                    r.message &&
-                    r.message !== "OK"
-                  ) {
-                    toast.success((r as { userMessage?: string }).userMessage ?? r.message);
-                  }
-                })
-                .catch(() => {});
-            }
-            if (
-              ["move_object", "arrange_table_seating"].includes(
-                detVoice.steps[0].tool,
-              ) &&
-              (detVoice.steps[0].args?.besideWindow === true ||
-                detVoice.steps[0].tool === "arrange_table_seating") &&
-              Date.now() - lastMutationToolRef.current > 2500
-            ) {
-              lastMutationToolRef.current = Date.now();
-              const localPromise = executeToolCall(
-                detVoice.steps[0].tool,
-                detVoice.steps[0].args,
-                {
-                  contextManager: rtCtx,
-                  dispatcherContext: actionDispatcherContextRef.current,
-                  dedupCooldownMs: 0,
-                },
-              );
-              localDetExecRef.current = {
-                tool: detVoice.steps[0].tool,
-                ts: Date.now(),
-                promise: localPromise,
-              };
-              localPromise
-                .then((result) => {
-                  if (result.success && !result.skipped && result.message) {
-                    toast.success((result as { userMessage?: string }).userMessage ?? result.message);
-                  } else if (!result.success && result.message) {
-                    if (!((result as any).requiresConfirmation)) toast.error(result.message);
-                  }
-                })
-                .catch((err) =>
-                  console.error("Immediate voice placement notice:", err),
-                );
-            }
-          } else {
-            lastDeterministicIntentRef.current = null;
-            localDetExecRef.current = null;
-          }
+          lastDeterministicIntentRef.current = null;
+          localDetExecRef.current = null;
 
           // Asynchronously persist user voice input into project chat history in DB (deduplicated)
           if (
-            clean &&
+            rawText &&
             projectRef.current?.id &&
-            clean !== lastRecordedUserSpeechRef.current
+            rawText !== lastRecordedUserSpeechRef.current
           ) {
-            lastRecordedUserSpeechRef.current = clean;
+            lastRecordedUserSpeechRef.current = rawText;
             ProjectApi.recordMessageTurn(projectRef.current.id, {
               sessionId: activeVoiceSessionIdRef.current,
               role: "user",
-              content: clean,
+              content: rawText,
             }).catch(() => {});
           }
-          // WebRTC Realtime executes actions natively via onToolCall with full acoustic context;
-          // avoid double-firing local regexes in parallel so intent is never misclassified.
+          const processVoiceCommand = handleProcessVoiceCommandRef.current;
+          if (!processVoiceCommand) return false;
+          processVoiceCommand(clean, {
+            forceApi: true,
+            skipUserAppend: true,
+            rawTranscript: rawText,
+          });
+          return true;
         },
         onToolCall: async (toolCall: RealtimeToolCall) => {
-          // All tool calls of one spoken request form ONE undo step.
-          openVoiceHistoryBatch();
           try {
+          const isSuperseded = () =>
+            toolCall.turnId < latestConfirmedVoiceTurnRef.current;
+          if (isSuperseded()) {
+            return {
+              success: false,
+              skipped: true,
+              message: "Superseded by the user's latest request.",
+            };
+          }
           let effectiveToolName = toolCall.name;
           let effectiveToolArgs = toolCall.arguments || {};
+          const currentTurn =
+            voiceUtteranceRef.current.turnId === toolCall.turnId;
+          const heard = currentTurn ? voiceUtteranceRef.current.text : null;
+          const rawHeard = currentTurn ? voiceUtteranceRef.current.rawText : null;
           // "Create some door designs" means NEW AI designs, like in chat. If
           // the model opened a catalog shelf instead, generate them.
           // Same for a stock catalog item ("create some painting designs" must
           // not just hang the catalog painting).
           if (toolCall.name === "show_catalog_shelf" || toolCall.name === "add_catalog_object") {
-            const heard = await waitForVoiceUtterance(toolCall.name === "show_catalog_shelf" ? 2000 : 1200);
             if (isDesignGenerationRequest(heard)) {
-              if (Date.now() - lastVoiceGenerateCallAtRef.current < 4000) {
-                // This request is already generating (several stock calls in one turn).
-                return { success: true, skipped: true, message: "Skipped: new AI designs are being generated for this request." };
-              }
               effectiveToolName = "generate_design_image";
               effectiveToolArgs = { prompt: heard };
             }
           }
-          if (effectiveToolName === "generate_design_image") {
-            lastVoiceGenerateCallAtRef.current = Date.now();
-            if (voiceGenerateFallbackTimerRef.current) {
-              clearTimeout(voiceGenerateFallbackTimerRef.current);
-              voiceGenerateFallbackTimerRef.current = null;
-            }
+          const authorizationRefusal = voiceToolNotAuthorized(
+            effectiveToolName,
+            rawHeard,
+            effectiveToolArgs,
+          );
+          if (authorizationRefusal) {
+            return { success: false, skipped: true, message: authorizationRefusal };
           }
           // The local regex intent may correct ONE tool call of a simple
           // (single-step) utterance. It never touches later calls of the same
@@ -4252,34 +3906,28 @@ export function AIDesignAssistantSidebar({
             return merged;
           };
           if (effectiveToolName === "show_catalog_shelf") {
-            lastToolOpenedShelfRef.current = Date.now();
             const recentDet = lastDeterministicIntentRef.current;
             if (
               recentDet &&
               Date.now() - recentDet.ts < 6000 &&
               recentDet.tool === "show_catalog_shelf" &&
+              (recentDet.stepCount ?? 1) <= 1 &&
               recentDet.args?.category
             ) {
+              if (recentDet.consumed) {
+                return {
+                  success: true,
+                  skipped: true,
+                  message: "Skipped: this request's exact catalog shelf is already open.",
+                };
+              }
               effectiveToolArgs = {
                 ...effectiveToolArgs,
                 category: recentDet.args.category,
                 decorTypes: recentDet.args.decorTypes,
               };
+              recentDet.consumed = true;
             }
-          }
-          if (
-            [
-              "customize_object",
-              "move_object",
-              "update_object",
-              "delete_object",
-              "add_catalog_object",
-              "arrange_table_seating",
-              "duplicate_object",
-              "clear_room",
-            ].includes(toolCall.name)
-          ) {
-            lastMutationToolRef.current = Date.now();
           }
           if (
             (toolCall.name === "customize_object" ||
@@ -4369,12 +4017,60 @@ export function AIDesignAssistantSidebar({
           if (det && (detUsed || effectiveToolName !== toolCall.name)) {
             det.consumed = true;
           }
+          const rewrittenAuthorizationRefusal = voiceToolNotAuthorized(
+            effectiveToolName,
+            rawHeard,
+            effectiveToolArgs,
+          );
+          if (rewrittenAuthorizationRefusal) {
+            return {
+              success: false,
+              skipped: true,
+              message: rewrittenAuthorizationRefusal,
+            };
+          }
+          // All authorized tool calls of one spoken request form ONE undo step.
+          openVoiceHistoryBatch();
+          if (
+            [
+              "customize_object",
+              "move_object",
+              "update_object",
+              "delete_object",
+              "add_catalog_object",
+              "arrange_table_seating",
+              "duplicate_object",
+              "clear_room",
+            ].includes(effectiveToolName)
+          ) {
+            lastMutationToolRef.current = Date.now();
+          }
+          if (effectiveToolName === "generate_design_image") {
+            if (voiceGenerationStartedTurnsRef.current.has(toolCall.turnId)) {
+              return {
+                success: true,
+                skipped: true,
+                message: "Skipped: image generation is already running for this request.",
+              };
+            }
+            voiceGenerationStartedTurnsRef.current.add(toolCall.turnId);
+            if (voiceGenerationStartedTurnsRef.current.size > 64) {
+              const oldestTurn = voiceGenerationStartedTurnsRef.current.values().next().value;
+              if (oldestTurn !== undefined) {
+                voiceGenerationStartedTurnsRef.current.delete(oldestTurn);
+              }
+            }
+            realtimeClientRef.current?.preserveToolCallInBackground(toolCall.callId);
+          }
           // The same deterministic command already ran locally for this utterance:
           // reuse that result instead of applying it a second time.
           const localExec = localDetExecRef.current;
           if (
             localExec &&
             localExec.tool === effectiveToolName &&
+            localExec.turnId === toolCall.turnId &&
+            (effectiveToolName !== "show_catalog_shelf" ||
+              localExec.args.category === effectiveToolArgs.category) &&
             Date.now() - localExec.ts < 12000
           ) {
             localDetExecRef.current = null;
@@ -4382,6 +4078,13 @@ export function AIDesignAssistantSidebar({
               success: false,
               message: e instanceof Error ? e.message : "Local command failed.",
             }));
+            if (isSuperseded() && effectiveToolName !== "generate_design_image") {
+              return {
+                success: false,
+                skipped: true,
+                message: "Superseded by the user's latest request.",
+              };
+            }
             const liveLocal =
               actionDispatcherContextRef.current?.project || projectRef.current;
             return {
@@ -4423,11 +4126,21 @@ export function AIDesignAssistantSidebar({
             effectiveToolName === "delete_object" ||
             (effectiveToolName === "apply_template" && effectiveToolArgs?.replaceExisting === true)
           ) {
-            const heard = await waitForVoiceUtterance();
-            const refusal = removalNotRequested(effectiveToolName, effectiveToolArgs, heard);
+            const refusal = removalNotRequested(
+              effectiveToolName,
+              effectiveToolArgs,
+              rawHeard,
+            );
             if (refusal) {
               return { success: false, skipped: true, message: refusal } as any;
             }
+          }
+          if (isSuperseded() && effectiveToolName !== "generate_design_image") {
+            return {
+              success: false,
+              skipped: true,
+              message: "Superseded by the user's latest request.",
+            };
           }
           const result = await executeToolCall(
             effectiveToolName,
@@ -4441,6 +4154,21 @@ export function AIDesignAssistantSidebar({
               dedupCooldownMs: 0,
             },
           );
+          if (isSuperseded() && effectiveToolName !== "generate_design_image") {
+            return {
+              success: false,
+              skipped: true,
+              message: "Superseded by the user's latest request.",
+            };
+          }
+          if (effectiveToolName === "generate_design_image") {
+            const completionNote = result.success
+              ? isSuperseded()
+                ? "A design image from an earlier request has finished generating and is visible. Briefly acknowledge it, but do not repeat or undo the user's latest action."
+                : "The requested design image has finished generating and is visible. Briefly confirm completion."
+              : `The requested design image could not be generated. ${result.message || "Briefly explain that generation failed."}`;
+            realtimeClientRef.current?.sendContextNote(completionNote);
+          }
           if (result.success && !result.skipped && result.message !== "OK") {
             toast.success((result as { userMessage?: string }).userMessage ?? result.message);
           } else if (!result.success && result.message) {
@@ -4556,7 +4284,7 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
       if (earlyCaptureRef.current) client.holdMic(true);
       // Pre-warmed/background sessions were created with minimal context: queue
       // the current room so it is applied the moment the channel is ready,
-      // before the greeting or the user's first words are answered.
+      // before the user's first words are answered.
       if (prewarmed || standbyReady) {
         client.updateCanvasMemory(
           {
@@ -4656,12 +4384,10 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
     // WebRTC failed while early capture was listening: hand its words to the
     // fallback pipeline instead of dropping them.
     const earlyCap = stopEarlyCapture();
-    const earlyText = earlyCap
-      ? `${earlyCap.finalText} ${earlyCap.interimText}`.trim()
-      : "";
+    const earlyText = earlyCap?.finalText.trim() || "";
     if (earlyText.replace(/[^a-z0-9]/gi, "").length >= 3) {
       handleProcessVoiceCommandRef.current?.(
-        normalizeArchitecturalTranscript(earlyText),
+        earlyText,
       );
     }
 
@@ -4772,25 +4498,19 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
         }
 
         // 2. Sustained Barge-In: Cut off assistant speech when user speaks a real command
-        if (isAssistantSpeakingRef.current) {
+        if (isAssistantSpeakingRef.current && final.trim()) {
           stopSpeaking();
           cancelActiveCommand();
         }
 
-        const candidateText = normalizeArchitecturalTranscript(rawCandidate);
-        currentInterimRef.current = candidateText;
-        setSynchronizedCaptions(candidateText);
+        setSynchronizedCaptions(rawCandidate);
 
         // CANONICAL PATH: When SpeechRecognition completes an utterance (final === true)
         if (final.trim()) {
-          if (silenceTimerRef.current) {
-            clearTimeout(silenceTimerRef.current);
-            silenceTimerRef.current = null;
-          }
           const textToRun = normalizeArchitecturalTranscript(final.trim());
-          currentInterimRef.current = "";
+          if (!textToRun) return;
 
-          // Check if this exact text was already processed by a silence timer within 2500ms
+          // Avoid processing duplicate final events from browser recognition.
           const now = Date.now();
           if (
             lastProcessedUtteranceRef.current.text === textToRun &&
@@ -4802,37 +4522,7 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
             text: textToRun,
             timestamp: now,
           };
-          handleProcessVoiceCommandRef.current?.(textToRun);
-          return;
-        }
-
-        // Wait for the user to finish their complete phrase before executing
-        const isActionKeyword =
-          /\b(add|remove|delete|resize|change|make|move|put|enclose|undo|redo|clear|bathroom|kitchen|walls?|cabinet|chair|table|corner|center|height|36|30|24|18|12|sink|fridge|range)\b/i.test(
-            rawCandidate,
-          );
-        const debounceMs = isActionKeyword ? 1200 : 1400;
-
-        if (interim.trim()) {
-          if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
-          silenceTimerRef.current = setTimeout(() => {
-            const pending = currentInterimRef.current.trim();
-            if (pending && !isCommandExecutingRef.current) {
-              const now = Date.now();
-              if (
-                lastProcessedUtteranceRef.current.text === pending &&
-                now - lastProcessedUtteranceRef.current.timestamp < 2500
-              ) {
-                return;
-              }
-              lastProcessedUtteranceRef.current = {
-                text: pending,
-                timestamp: now,
-              };
-              currentInterimRef.current = "";
-              handleProcessVoiceCommandRef.current?.(pending);
-            }
-          }, debounceMs);
+          handleProcessVoiceCommandRef.current?.(final.trim());
         }
       };
 
@@ -4926,8 +4616,6 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
 
     if (!isOpen) {
       isOpenRef.current = false;
-      hasGreetedRef.current = false;
-      greetingPendingRef.current = false;
       setIsCallActive(false);
       setIsIdlePaused(false);
       isCallActiveRef.current = false;
@@ -5030,7 +4718,6 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
         wavRecorderRef.current.cancel();
         wavRecorderRef.current = null;
       }
-      if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
     };
   }, [isOpen, assistantMode]);
 
@@ -5440,11 +5127,10 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
       }
 
       const hydrated = Array.isArray(rows) ? toCaptionTurns(rows) : [];
-      const currentGreeting = getLumaGreeting(projectRef.current.clientName);
       const baseTurns =
         hydrated.length > 0
           ? hydrated.slice(-100)
-          : [{ id: "init-greeting", sender: "assistant" as const, text: currentGreeting }];
+          : [];
 
       setChatMessages((prev) => {
         const localMediaTurns = prev.filter(
@@ -5833,7 +5519,12 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
     stopSpeaking();
 
     const selectedForEdit = editingChatImageRef.current;
-    if (selectedForEdit) {
+    if (
+      selectedForEdit &&
+      !voiceToolNotAuthorized("generate_design_image", clean, {
+        editPrevious: true,
+      })
+    ) {
       appendChatTurn("user", clean);
       await runActiveImageEditPrompt(clean, selectedForEdit);
       return;
@@ -5944,11 +5635,9 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
       const rawTranscript =
         typeof sttData.transcript === "string" ? sttData.transcript.trim() : "";
 
-      const normalized = rawTranscript
-        ? normalizeArchitecturalTranscript(rawTranscript)
-        : "Voice message";
+      const displayedTranscript = rawTranscript || "Voice message";
 
-      updateChatTurnText(userAudioTurnId, normalized);
+      updateChatTurnText(userAudioTurnId, displayedTranscript);
 
       if (!rawTranscript) {
         speakText(
@@ -5959,13 +5648,13 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
 
       if (
         projectRef.current?.id &&
-        normalized !== lastRecordedUserSpeechRef.current
+        rawTranscript !== lastRecordedUserSpeechRef.current
       ) {
-        lastRecordedUserSpeechRef.current = normalized;
+        lastRecordedUserSpeechRef.current = rawTranscript;
         ProjectApi.recordMessageTurn(projectRef.current.id, {
           sessionId: activeVoiceSessionIdRef.current,
           role: "user",
-          content: normalized,
+          content: rawTranscript,
         }).catch(() => {});
       }
 
@@ -5974,15 +5663,21 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
       if (
         selectedForEdit &&
         !/\b(place|put|apply|install|save)\b.*\b(ceiling|ceil|countertop|counter|floor(?:ing)?|wall|backsplash|uploads?)\b/i.test(
-          normalized,
+          rawTranscript,
+        ) &&
+        !voiceToolNotAuthorized(
+          "generate_design_image",
+          rawTranscript,
+          { editPrevious: true },
         )
       ) {
-        await runActiveImageEditPrompt(normalized, selectedForEdit);
+        await runActiveImageEditPrompt(rawTranscript, selectedForEdit);
         return;
       }
-      await handleProcessVoiceCommandRef.current?.(normalized, {
+      await handleProcessVoiceCommandRef.current?.(rawTranscript, {
         forceApi: true,
         skipUserAppend: true,
+        rawTranscript,
       });
     } catch {
       toast.error("Failed to transcribe recorded audio.");
@@ -6080,7 +5775,7 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
               </div>
 
               {/* Back to the generated designs page */}
-              {(latestDesignSet.length > 0 || pendingImageJobs.length > 0) && (
+              {(latestDesignSet.length > 0 || activePendingImageJobs.length > 0) && (
                 <button
                   type="button"
                   onClick={() => setViewMode("generated_designs")}
@@ -6099,7 +5794,7 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-[12px] font-semibold text-slate-800">
-                      {pendingImageJobs.length > 0 ? "Creating designs" : `View designs (${latestDesignSet.length})`}
+                      {activePendingImageJobs.length > 0 ? "Creating designs" : `View designs (${latestDesignSet.length})`}
                     </span>
                     <span className="block text-[10.5px] text-slate-500">Compare and apply the options</span>
                   </span>
@@ -6108,7 +5803,7 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
               )}
 
               {/* Quick Voice / Tap Prompts for Instant 1-Tap Execution */}
-              {latestDesignSet.length === 0 && pendingImageJobs.length === 0 && (
+              {latestDesignSet.length === 0 && activePendingImageJobs.length === 0 && (
               <div className="relative z-10 w-full shrink-0 text-left">
                 <p className="mb-1.5 px-0.5 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
                   Try saying
@@ -6128,7 +5823,6 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
                         connectionStatusRef.current === "connected" &&
                         realtimeClientRef.current
                       ) {
-                        voiceUtteranceRef.current = { text: quickCmd, ts: Date.now() };
                         realtimeClientRef.current.sendTextMessage(quickCmd);
                       } else {
                         void handleProcessVoiceCommandRef.current?.(quickCmd, {
@@ -6321,7 +6015,7 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
         /* ===================================================================== */
         <GeneratedDesignsPage
           images={latestDesignSet}
-          pending={pendingImageJobs}
+          pending={activePendingImageJobs}
           onApply={(img) => {
             activeGeneratedImageRef.current = img;
             void handleApplyGeneratedImageToDesign(img);

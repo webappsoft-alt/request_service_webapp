@@ -47,12 +47,15 @@ export function OptionSelect({
   className,
   "aria-label": ariaLabel,
 }: OptionSelectProps) {
+  // "" with no "" option = nothing picked: Radix shows the placeholder only for "".
+  const hasEmptyOption = options.some((option) => option.value === "")
+  const radixValue = (next: string) => (next === "" && !hasEmptyOption ? "" : toRadix(next))
   return (
     <Select
       name={name}
       required={required}
       disabled={disabled}
-      value={value === undefined ? undefined : toRadix(value)}
+      value={value === undefined ? undefined : radixValue(value)}
       defaultValue={defaultValue === undefined ? undefined : toRadix(defaultValue)}
       onValueChange={(next) => onValueChange?.(fromRadix(next))}
     >

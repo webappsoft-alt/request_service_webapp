@@ -1,26 +1,27 @@
 import { notFound } from "next/navigation";
-import { CategoryLinkGrid, LinkChips, LocationHeader } from "@/components/locations/location-sections";
+import { LinkChips, LocationHeader } from "@/components/locations/location-sections";
 import { ProRecruitCta } from "@/components/seo/pro-recruit-cta";
 import { locationBreadcrumbs, locationMetadata, resolveLocationRoute } from "@/lib/data/location-routes";
-import { citiesInState, listLocationStates } from "@/lib/data/locations";
-import { serviceCategories } from "@/lib/data/services";
+import { getLocationDirectory } from "@/lib/data/locations";
 import { publicPaths } from "@/lib/public-paths";
 import type { PageParams } from "@/lib/page-props";
 
-export function generateStaticParams() {
-  return listLocationStates().map((state) => ({ state: state.slug }));
+export async function generateStaticParams() {
+  return (await getLocationDirectory()).states.map((state) => ({ state: state.slug }));
 }
 
+/** Admin-managed directory: re-render to pick up added / hidden cities. */
+export const revalidate = 300;
+
 export async function generateMetadata({ params }: PageParams<{ state: string }>) {
-  return locationMetadata(resolveLocationRoute(await params));
+  return locationMetadata(await resolveLocationRoute(await params));
 }
 
 export default async function LocationStatePage({ params }: PageParams<{ state: string }>) {
-  const route = resolveLocationRoute(await params);
+  const route = await resolveLocationRoute(await params);
   if (!route) notFound();
   const { state } = route;
-  const cities = citiesInState(state.slug);
-  const topCity = cities[0];
+  const cities = (await getLocationDirectory()).citiesInState(state.slug);
 
   return (
     <>
@@ -38,14 +39,8 @@ export default async function LocationStatePage({ params }: PageParams<{ state: 
           href: publicPaths.locationCity(state.slug, city.slug),
         }))}
       />
-      {topCity ? (
-        <CategoryLinkGrid
-          eyebrow="Popular"
-          title={`Popular services in ${topCity.city}`}
-          categories={serviceCategories}
-          hrefFor={(category) => publicPaths.locationService(state.slug, topCity.slug, category.slug)}
-        />
-      ) : null}
+      {/* 2026-12-14: removed the "Popular services in {first city}" grid — it showed one city's
+          services on a state page. Each city page has the full services directory. */}
       <ProRecruitCta place={state.name} />
     </>
   );

@@ -1,7 +1,7 @@
 import { PublicProfessionalDetail } from "@/components/marketplace/public-professional-detail";
 import { JsonLd } from "@/components/seo/json-ld";
 import { getLocalKeywordPhrases } from "@/lib/data/local-keywords";
-import { findLocationCity } from "@/lib/data/locations";
+import { getLocationDirectory } from "@/lib/data/locations";
 import { fetchPublicProfessionalForSeo } from "@/lib/data/public-professional-seo";
 import { getStartingPrice } from "@/lib/data/provider-media";
 import { getProviderBySlug } from "@/lib/data/providers";
@@ -114,7 +114,7 @@ export async function ProfileView({
   // Live (API) Pros: same fetch as generateMetadata, served from the fetch cache.
   const liveProfessional = provider ? null : await fetchPublicProfessionalForSeo(slug);
   const liveCity = liveProfessional
-    ? findLocationCity(liveProfessional.city, liveProfessional.state)
+    ? (await getLocationDirectory()).findCity(liveProfessional.city, liveProfessional.state)
     : undefined;
 
   return (

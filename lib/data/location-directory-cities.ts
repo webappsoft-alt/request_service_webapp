@@ -1,4 +1,8 @@
 /**
+ * NOTE (2026-12-14): the live directory is now managed in Admin → Locations (backend seeded with
+ * these cities). This list only feeds the built-in fallback in `locations.ts`; add new cities in
+ * the Admin panel, not here.
+ *
  * Extra cities for the /locations directory only (city + state, no map pins or neighborhoods).
  * Use this for states / cities that need a landing page but are not in the Pro Service Areas
  * neighborhood list (`city-service-areas.ts`). Order here does not matter: the directory sorts

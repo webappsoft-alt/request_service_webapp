@@ -8,7 +8,7 @@ import type { MetadataRoute } from "next";
 import { blogPaths as blogUrl, canonicalSite } from "@/lib/data/blog-audience";
 import { blogCategoriesFor, fetchPublicBlogs } from "@/lib/data/public-blogs";
 import { getAllJobs } from "@/lib/data/jobs";
-import { listLocationCities, listLocationStates } from "@/lib/data/locations";
+import { getLocationDirectory } from "@/lib/data/locations";
 import { proTrades } from "@/lib/data/pro-trades";
 import { getAllProviderProjectParams } from "@/lib/data/provider-projects";
 import { providers } from "@/lib/data/providers";
@@ -97,14 +97,15 @@ async function servicePaths(): Promise<Entry[]> {
   return entries;
 }
 
-function proLandingPaths(): Entry[] {
+async function proLandingPaths(): Promise<Entry[]> {
+  const { cities } = await getLocationDirectory();
   return [
     entry(proPaths.home, 0.8),
     entry(proPaths.pricing, 0.8),
     entry(proPaths.faq, 0.7),
     entry(proPaths.join, 0.7),
     ...proTrades.map((trade) => entry(proPaths.trade(trade.slug), 0.7)),
-    ...listLocationCities().map((city) => entry(proPaths.location(city.state.slug, city.slug), 0.5, "monthly")),
+    ...cities.map((city) => entry(proPaths.location(city.state.slug, city.slug), 0.5, "monthly")),
   ];
 }
 
@@ -135,11 +136,13 @@ async function professionalPaths(): Promise<Entry[]> {
   return entries;
 }
 
-function locationPaths(): Entry[] {
+/** Every state, city, city × service and city × job page of the live directory (Admin → Locations). */
+async function locationPaths(): Promise<Entry[]> {
+  const { states, cities } = await getLocationDirectory();
   const jobs = getAllJobs();
   const entries: Entry[] = [entry(publicPaths.locations, 0.8)];
-  for (const state of listLocationStates()) entries.push(entry(publicPaths.locationState(state.slug), 0.7));
-  for (const city of listLocationCities()) {
+  for (const state of states) entries.push(entry(publicPaths.locationState(state.slug), 0.7));
+  for (const city of cities) {
     const st = city.state.slug;
     entries.push(entry(publicPaths.locationCity(st, city.slug), 0.7));
     for (const category of serviceCategories) {
@@ -152,13 +155,14 @@ function locationPaths(): Entry[] {
   return entries;
 }
 
-function locationChunkCount() {
-  const cities = listLocationCities().length;
-  const total = 1 + listLocationStates().length + cities * (1 + serviceCategories.length + getAllJobs().length);
+async function locationChunkCount() {
+  const { states, cities } = await getLocationDirectory();
+  const total = 1 + states.length + cities.length * (1 + serviceCategories.length + getAllJobs().length);
   return Math.max(1, Math.ceil(total / LOCATION_CHUNK_SIZE));
 }
 
-export function sitemapIds(): string[] {
+export async function sitemapIds(): Promise<string[]> {
+  const locationChunks = await locationChunkCount();
   return [
     "core",
     "blog",
@@ -166,7 +170,7 @@ export function sitemapIds(): string[] {
     "pros",
     // Pro marketing site (was "for-pros"; the site moved /for-pros → /pros, "pros" = public profiles).
     "pro-site",
-    ...Array.from({ length: locationChunkCount() }, (_, index) => `locations-${index}`),
+    ...Array.from({ length: locationChunks }, (_, index) => `locations-${index}`),
   ];
 }
 
@@ -179,7 +183,7 @@ export async function sitemapSection(id: string): Promise<MetadataRoute.Sitemap>
   const chunk = /^locations-(\d+)$/.exec(id);
   if (chunk) {
     const start = Number(chunk[1]) * LOCATION_CHUNK_SIZE;
-    return locationPaths().slice(start, start + LOCATION_CHUNK_SIZE);
+    return (await locationPaths()).slice(start, start + LOCATION_CHUNK_SIZE);
   }
   return [];
 }

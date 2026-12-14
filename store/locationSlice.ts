@@ -24,6 +24,12 @@ type LocationState = CustomerLocation & {
   detectAttempted: boolean;
   detecting: boolean;
   detectError: string | null;
+  /**
+   * Set by a location landing page (/locations/[state]/[city]): the route's City + State wins,
+   * so a browser-location lookup that finishes late must not replace it. Any change the
+   * user makes clears it.
+   */
+  routePinned: boolean;
 };
 
 const emptyLocation: CustomerLocation = {
@@ -41,6 +47,7 @@ const initialState: LocationState = {
   detectAttempted: false,
   detecting: false,
   detectError: null,
+  routePinned: false,
 };
 
 export function locationFromPlace(place: PlaceAddress): CustomerLocation {
@@ -228,6 +235,7 @@ const locationSlice = createSlice({
       state.latitude = next.latitude;
       state.longitude = next.longitude;
       state.detectError = null;
+      state.routePinned = false;
     },
     setLocationFromPlace(state, action: PayloadAction<PlaceAddress>) {
       const next = locationFromPlace(action.payload);
@@ -240,6 +248,7 @@ const locationSlice = createSlice({
       state.longitude = next.longitude;
       state.detectAttempted = true;
       state.detectError = null;
+      state.routePinned = false;
     },
     /** Keep the input controlled while the user types (before a place is selected). */
     setLocationAddress(state, action: PayloadAction<string>) {
@@ -253,6 +262,28 @@ const locationSlice = createSlice({
       state.country = "";
       state.latitude = null;
       state.longitude = null;
+      state.routePinned = false;
+    },
+    /**
+     * A location landing page sets its own City + State (e.g. "Mobile, AL"), replacing any
+     * saved, typed or browser-detected place, and stops a pending browser lookup from
+     * overwriting it.
+     */
+    setRouteLocation(state, action: PayloadAction<{ city: string; state: string }>) {
+      const city = action.payload.city.trim();
+      const region =
+        normalizeUsStateCode(action.payload.state) || action.payload.state.trim();
+      if (!region) return;
+      state.address = city ? `${city}, ${region}` : usStateName(region) || region;
+      state.city = city;
+      state.state = region;
+      state.zip = "";
+      state.country = "";
+      state.latitude = null;
+      state.longitude = null;
+      state.detectAttempted = true;
+      state.detectError = null;
+      state.routePinned = true;
     },
     /** Partial hydrate from URL/search defaults when Redux is still empty. */
     hydrateLocationIfEmpty(
@@ -294,6 +325,7 @@ const locationSlice = createSlice({
       // User cleared the search — do not auto-detect again; show unfiltered results.
       state.detectAttempted = true;
       state.detecting = false;
+      state.routePinned = false;
     },
   },
   extraReducers: (builder) => {
@@ -305,6 +337,8 @@ const locationSlice = createSlice({
       .addCase(detectCurrentLocation.fulfilled, (state, action) => {
         state.detecting = false;
         state.detectAttempted = true;
+        // A landing page set its City + State while the lookup ran: keep the page's place.
+        if (state.routePinned) return;
         state.address = action.payload.address;
         state.zip = action.payload.zip;
         state.city = action.payload.city;
@@ -327,6 +361,7 @@ export const {
   setLocationFromPlace,
   setLocationAddress,
   hydrateLocationIfEmpty,
+  setRouteLocation,
   clearLocation,
 } = locationSlice.actions;
 

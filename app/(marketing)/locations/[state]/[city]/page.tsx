@@ -13,11 +13,11 @@ export function generateStaticParams() {
 }
 
 export async function generateMetadata({ params }: PageParams<Params>) {
-  return locationMetadata(resolveLocationRoute(await params));
+  return locationMetadata(await resolveLocationRoute(await params));
 }
 
 export default async function LocationCityPage({ params }: PageParams<Params>) {
-  const route = resolveLocationRoute(await params);
+  const route = await resolveLocationRoute(await params);
   if (!route?.city) notFound();
   return <CityLandingPage route={route} city={route.city} />;
 }

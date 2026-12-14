@@ -368,6 +368,8 @@ export const publicApi = {
   /** Every US city / town (50 states + DC) and its suburbs + ZIP areas. */
   usCities: "public/us-cities",
   usCityAreas: "public/us-cities/areas",
+  /** GET /locations directory: active states (A–Z) with their active cities (Admin → Locations). */
+  locations: "public/locations",
   /** GET active Pro membership plans (managed in admin → Subscription Plans) */
   subscriptionPlans: "public/subscription-plans",
   /** GET public professionals directory (Find a Professional) */

@@ -6,7 +6,7 @@ import { ProRegionalLinks, ProSeoHero } from "@/components/pro/pro-seo-landing";
 import { ProWorkflow } from "@/components/pro/pro-workflow";
 import { FaqSection } from "@/components/seo/faq-section";
 import { proTradeFaqs } from "@/lib/data/local-seo-copy";
-import { cityLabel, getLocationCity, nearbyCities } from "@/lib/data/locations";
+import { cityLabel, getLocationDirectory } from "@/lib/data/locations";
 import { proPaths } from "@/lib/pro-paths";
 import { buildMetadata } from "@/lib/seo";
 import type { PageParams } from "@/lib/page-props";
@@ -21,7 +21,7 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: PageParams<Params>) {
   const { state, city: citySlug } = await params;
-  const city = getLocationCity(state, citySlug);
+  const city = (await getLocationDirectory()).getCity(state, citySlug);
   if (!city || state !== city.state.slug || citySlug !== city.slug) {
     return buildMetadata({ title: "For Pros", description: "", path: proPaths.home, index: false });
   }
@@ -40,7 +40,8 @@ export async function generateMetadata({ params }: PageParams<Params>) {
 
 export default async function ProLocationPage({ params }: PageParams<Params>) {
   const { state, city: citySlug } = await params;
-  const city = getLocationCity(state, citySlug);
+  const directory = await getLocationDirectory();
+  const city = directory.getCity(state, citySlug);
   if (!city || state !== city.state.slug || citySlug !== city.slug) notFound();
   const place = cityLabel(city);
 
@@ -59,7 +60,7 @@ export default async function ProLocationPage({ params }: PageParams<Params>) {
       <ProWorkflow />
       <ProProduct />
       <ProLandingPlans />
-      <ProRegionalLinks city={city} nearby={nearbyCities(city, 6)} />
+      <ProRegionalLinks city={city} nearby={directory.nearbyCities(city, 6)} />
       <FaqSection
         title={`Joining Request Service in ${city.city}`}
         items={proTradeFaqs(

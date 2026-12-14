@@ -6,7 +6,7 @@ import { sitemapIds, sitemapSection } from "@/lib/sitemap-entries";
 export const dynamic = "force-dynamic";
 
 export async function generateSitemaps() {
-  return sitemapIds().map((id) => ({ id }));
+  return (await sitemapIds()).map((id) => ({ id }));
 }
 
 export default async function sitemap(props: { id: Promise<string> }): Promise<MetadataRoute.Sitemap> {

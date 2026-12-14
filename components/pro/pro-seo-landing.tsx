@@ -3,7 +3,7 @@ import { Container } from "@/components/layout/container";
 import { LinkChips } from "@/components/locations/location-sections";
 import { Breadcrumbs, type BreadcrumbItem } from "@/components/seo/breadcrumbs";
 import { Button } from "@/components/ui/button";
-import { listActiveMarkets, type LocationCity } from "@/lib/data/locations";
+import { getLocationDirectory, type LocationCity } from "@/lib/data/locations";
 import { proTrades } from "@/lib/data/pro-trades";
 import { proPaths } from "@/lib/pro-paths";
 import { publicPaths } from "@/lib/public-paths";
@@ -46,7 +46,7 @@ export function ProSeoHero({
  * Pro page → customer directory cross-links: where homeowners are searching,
  * plus the other trade / city Pro pages.
  */
-export function ProRegionalLinks({
+export async function ProRegionalLinks({
   categorySlug,
   categoryName,
   city,
@@ -61,7 +61,8 @@ export function ProRegionalLinks({
   nearby?: LocationCity[];
   currentTrade?: string;
 }) {
-  const markets = city ? [city, ...nearby] : listActiveMarkets();
+  const activeMarkets = city ? [] : (await getLocationDirectory()).activeMarkets();
+  const markets = city ? [city, ...nearby] : activeMarkets;
   return (
     <>
       <LinkChips
@@ -91,7 +92,7 @@ export function ProRegionalLinks({
         <LinkChips
           eyebrow="By city"
           title="Become a contractor near you"
-          items={listActiveMarkets().map((market) => ({
+          items={activeMarkets.map((market) => ({
             label: `Contractors in ${market.city}`,
             href: proPaths.location(market.state.slug, market.slug),
           }))}

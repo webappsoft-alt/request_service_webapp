@@ -6,8 +6,7 @@ import { getJobRecord } from "@/lib/data/jobs";
 import { localServiceDescription, localServiceTitle, tradePeople } from "@/lib/data/local-seo-copy";
 import {
   cityLabel,
-  getLocationCity,
-  getLocationState,
+  getLocationDirectory,
   type LocationCity,
   type LocationState,
 } from "@/lib/data/locations";
@@ -34,13 +33,16 @@ export type ResolvedLocationRoute = {
   job?: { name: string; slug: string };
 };
 
-/** undefined when any segment is unknown → the page calls notFound(). */
-export function resolveLocationRoute(params: LocationRouteParams): ResolvedLocationRoute | undefined {
-  const state = getLocationState(params.state);
+/** undefined when any segment is unknown → the page calls notFound(). Uses the live directory. */
+export async function resolveLocationRoute(
+  params: LocationRouteParams,
+): Promise<ResolvedLocationRoute | undefined> {
+  const directory = await getLocationDirectory();
+  const state = directory.getState(params.state);
   if (!state || params.state !== state.slug) return undefined;
   if (!params.city) return { state };
 
-  const city = getLocationCity(state.slug, params.city);
+  const city = directory.getCity(state.slug, params.city);
   if (!city || params.city !== city.slug) return undefined;
   if (!params.category) return { state, city };
 

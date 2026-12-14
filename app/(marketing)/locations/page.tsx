@@ -1,8 +1,7 @@
-import Link from "next/link";
-import { Container, Section } from "@/components/layout/container";
 import { LocationHeader } from "@/components/locations/location-sections";
+import { LocationsDirectory } from "@/components/locations/locations-directory";
 import { ProRecruitCta } from "@/components/seo/pro-recruit-cta";
-import { citiesInState, listLocationStates } from "@/lib/data/locations";
+import { getLiveLocationDirectory, groupByState } from "@/lib/data/locations";
 import { publicPaths } from "@/lib/public-paths";
 import { buildMetadata } from "@/lib/seo";
 
@@ -14,8 +13,22 @@ export const metadata = buildMetadata({
   keywords: ["home services by city", "local contractors", "find a pro near me"],
 });
 
-export default function LocationsHubPage() {
-  const states = listLocationStates();
+/**
+ * Admin-managed directory (Admin → Locations). Rendered on every request from the backend
+ * `GET public/locations` (no-store fetch), so a refresh always shows the live list; the browser
+ * then re-checks the same API (see LocationsDirectory).
+ */
+export const dynamic = "force-dynamic";
+
+export default async function LocationsHubPage() {
+  const directory = await getLiveLocationDirectory();
+  // Only what the client search needs (no ZIPs).
+  const states = groupByState(directory).map((state) => ({
+    code: state.code,
+    name: state.name,
+    slug: state.slug,
+    cities: state.cities.map((city) => ({ city: city.city, slug: city.slug })),
+  }));
 
   return (
     <>
@@ -26,36 +39,9 @@ export default function LocationsHubPage() {
         ]}
         eyebrow="Locations"
         title="Find a licensed pro near you"
-        description="Pick your state and city to compare local professionals and request written estimates."
+        description="Search your city or pick your state to compare local professionals and request written estimates."
       />
-      <Section density="tight">
-        <Container>
-          <ul className="grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
-            {states.map((state) => (
-              <li key={state.slug} className="flex flex-col gap-2">
-                <Link
-                  href={publicPaths.locationState(state.slug)}
-                  className="text-lg font-semibold transition-colors hover:text-primary"
-                >
-                  {state.name}
-                </Link>
-                <ul className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">
-                  {citiesInState(state.slug).map((city) => (
-                    <li key={city.slug}>
-                      <Link
-                        href={publicPaths.locationCity(state.slug, city.slug)}
-                        className="transition-colors hover:text-primary"
-                      >
-                        {city.city}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </ul>
-        </Container>
-      </Section>
+      <LocationsDirectory states={states} />
       <ProRecruitCta />
     </>
   );

@@ -5,7 +5,7 @@ import { JsonLd } from "@/components/seo/json-ld";
 import { ProRecruitCta } from "@/components/seo/pro-recruit-cta";
 import { getJobRecord } from "@/lib/data/jobs";
 import { getLocalKeywordPhrases, getLocalPageCopy, readPlaceFromSearch } from "@/lib/data/local-keywords";
-import { findLocationCity } from "@/lib/data/locations";
+import { getLocationDirectory } from "@/lib/data/locations";
 import { firstSearchValue } from "@/lib/data/markets";
 import { publicPaths } from "@/lib/public-paths";
 import { directoryHref } from "@/lib/data/related-categories";
@@ -36,7 +36,10 @@ export async function generateMetadata({ searchParams }: PageParams) {
 
   // Canonical: the clean directory URL for this filter (/locations/co/denver/plumbing,
   // /services/plumbing, …) so ?city=&state=&service= variants don't compete with it.
-  const cityPage = findLocationCity(firstSearchValue(params.city), firstSearchValue(params.state));
+  const cityPage = (await getLocationDirectory()).findCity(
+    firstSearchValue(params.city),
+    firstSearchValue(params.state),
+  );
   const jobRecord = category && jobSlug ? getJobRecord(category.slug, jobSlug) : undefined;
   const canonical = cityPage
     ? category

@@ -22,10 +22,9 @@ import {
   locationPath,
   type ResolvedLocationRoute,
 } from "@/lib/data/location-routes";
-import { cityLabel, nearbyCities, type LocationCity } from "@/lib/data/locations";
+import { cityLabel, getLocationDirectory, type LocationCity } from "@/lib/data/locations";
 import { getProTradeForCategory } from "@/lib/data/pro-trades";
 import { getRelatedCategories } from "@/lib/data/related-categories";
-import { serviceCategories } from "@/lib/data/services";
 import { localServiceJsonLd, professionalsItemListJsonLd } from "@/lib/json-ld";
 import { proPaths } from "@/lib/pro-paths";
 import { publicPaths } from "@/lib/public-paths";
@@ -34,7 +33,7 @@ import type { ServiceCategory } from "@/lib/types";
 /** /locations/[state]/[city] */
 export async function CityLandingPage({ route, city }: { route: ResolvedLocationRoute; city: LocationCity }) {
   const place = cityLabel(city);
-  const pros = await liveProsForCity(city);
+  const [pros, directory] = await Promise.all([liveProsForCity(city), getLocationDirectory()]);
 
   return (
     <>
@@ -47,19 +46,21 @@ export async function CityLandingPage({ route, city }: { route: ResolvedLocation
         title={`Home service pros in ${place}`}
         description={`Compare licensed ${city.city} plumbers, electricians, HVAC technicians, and more. Get itemized written estimates and hire with a signed scope.`}
       />
-      <CategoryLinkGrid
-        eyebrow="Services"
-        title={`Popular services in ${city.city}`}
-        categories={serviceCategories}
-        hrefFor={(category) => publicPaths.locationService(city.state.slug, city.slug, category.slug)}
-        labelFor={(category) => `${category.name} in ${city.city}`}
+      {/* 2026-12-14: the "Popular services in {city}" card strip was removed here — the services
+          directory right below already lists every service and local Pro for this city. */}
+      {/* pinRouteLocation: the location field shows this city ("Mobile, AL"), never a saved
+          or browser-detected place. */}
+      <ServicesDirectory
+        initialCity={city.city}
+        initialState={city.state.code}
+        syncUrl={false}
+        pinRouteLocation
       />
-      <ServicesDirectory initialCity={city.city} initialState={city.state.code} syncUrl={false} />
       <LiveProsList title={`Professionals based in ${city.city}`} pros={pros} />
       <LinkChips
         eyebrow="Nearby"
         title={`More cities in ${city.state.name}`}
-        items={nearbyCities(city).map((item) => ({
+        items={directory.nearbyCities(city).map((item) => ({
           label: item.city,
           href: publicPaths.locationCity(item.state.slug, item.slug),
         }))}
@@ -87,7 +88,7 @@ export async function LocalServicePage({
   const description = localServiceDescription(category, city, job?.name);
   const people = tradePeople(category);
   const trade = getProTradeForCategory(category.slug);
-  const pros = await liveProsForCity(city, category);
+  const [pros, directory] = await Promise.all([liveProsForCity(city, category), getLocationDirectory()]);
 
   return (
     <>
@@ -117,6 +118,7 @@ export async function LocalServicePage({
         initialCity={city.city}
         initialState={city.state.code}
         syncUrl={false}
+        pinRouteLocation
       />
       <LiveProsList title={`${category.name} pros based in ${city.city}`} pros={pros} />
       <LinkChips
@@ -138,7 +140,7 @@ export async function LocalServicePage({
       <LinkChips
         eyebrow="Nearby"
         title={`${category.name} near ${city.city}`}
-        items={nearbyCities(city).map((item) => ({
+        items={directory.nearbyCities(city).map((item) => ({
           label: `${category.name} in ${item.city}`,
           href: job
             ? publicPaths.locationSubService(item.state.slug, item.slug, category.slug, job.slug)

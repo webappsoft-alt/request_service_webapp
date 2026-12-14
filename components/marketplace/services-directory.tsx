@@ -72,6 +72,7 @@ import {
   hasServiceGeoLocation,
   hydrateLocationIfEmpty,
   isCommittedLocation,
+  setRouteLocation,
   locationDisplayLabel,
   locationServesLabel,
 } from "@/store/locationSlice";
@@ -446,6 +447,7 @@ export function ServicesDirectory({
   initialProviderName = "",
   initialFocus = "",
   syncUrl = true,
+  pinRouteLocation = false,
 }: {
   initialQuery?: string;
   initialCategory?: string;
@@ -461,6 +463,11 @@ export function ServicesDirectory({
   initialFocus?: string;
   /** false on SEO landing pages (/locations/…) so filters never rewrite the canonical URL to /services?… */
   syncUrl?: boolean;
+  /**
+   * Location landing pages (/locations/[state]/[city]…): the location field always starts at
+   * the route's City + State, never a saved or browser-detected place. The API calls are the same.
+   */
+  pinRouteLocation?: boolean;
 }) {
   const router = useRouter();
   // SEO landing pages (syncUrl=false) render their own <h1> above the directory.
@@ -839,6 +846,8 @@ export function ServicesDirectory({
   // Auto-detect once on first visit when empty. Clearing location sets detectAttempted
   // so we do not re-detect — that path loads the full paginated catalog instead.
   useEffect(() => {
+    // Landing pages use their route's City + State: no browser location prompt.
+    if (pinRouteLocation && initialState.trim()) return;
     if (locationUsable) return;
     if (customerLocation.detectAttempted || customerLocation.detecting) return;
     void dispatch(detectCurrentLocation());
@@ -846,7 +855,9 @@ export function ServicesDirectory({
     customerLocation.detectAttempted,
     customerLocation.detecting,
     dispatch,
+    initialState,
     locationUsable,
+    pinRouteLocation,
   ]);
 
   // Fetch with location filters when set; without them when address is cleared.
@@ -996,7 +1007,9 @@ export function ServicesDirectory({
     );
     setProviderId(next.providerId || initialProviderId.trim() || "");
     setProviderName(next.providerName || initialProviderName.trim() || "");
-    if (initialState.trim()) {
+    if (pinRouteLocation && initialState.trim()) {
+      dispatch(setRouteLocation({ city: initialCity, state: initialState }));
+    } else if (initialState.trim()) {
       dispatch(
         hydrateLocationIfEmpty({
           address: initialCity.trim()
@@ -1031,6 +1044,7 @@ export function ServicesDirectory({
     initialProviderName,
     initialQuery,
     initialZip,
+    pinRouteLocation,
   ]);
 
   // Once API parents load, normalize the selected key to the checkbox slug/id.

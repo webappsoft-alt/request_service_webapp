@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Loader2, Pencil } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { CheckCircle2, Loader2, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { extractErrorMessage } from "@/components/api/extractErrorMessage";
 import { FieldBlock, round2 } from "@/components/portal/purchase-orders/po-ui";
@@ -16,7 +17,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { CenteredSpinner } from "@/components/ui/spinner";
 import { queryVendors } from "@/lib/api/crm-client";
 import {
@@ -36,7 +44,7 @@ type Row = {
   unitCost: string;
   /** Qty / cost inputs shown (they start as text when the record already has them). */
   editing: boolean;
-  /** "" = same vendor as "Vendor for all lines". */
+  /** This line's vendor ("" = none yet). The top "Vendor for all lines" only bulk-sets it. */
   vendorId: string;
 };
 
@@ -76,7 +84,9 @@ async function loadAllVendors(): Promise<VendorOption[]> {
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-const SAME_AS_ABOVE = "__same";
+const ADD_VENDOR = "__add_vendor";
+/** Vendors page; `?add=1` opens its Add vendor form. */
+const VENDORS_ADD_HREF = "/pro/dashboard/vendors?add=1";
 
 /** Vendor dropdown (app Select): vendors matching the line's trade come first, marked "Recommended". */
 function VendorSelect({
@@ -86,8 +96,8 @@ function VendorSelect({
   vendors,
   context,
   placeholder,
-  sameAsLabel,
   ariaLabel,
+  onAddVendor,
 }: {
   id?: string;
   value: string;
@@ -95,24 +105,28 @@ function VendorSelect({
   vendors: VendorOption[];
   context: string;
   placeholder: string;
-  /** Per-line only: an option that clears the override and uses the vendor chosen above. */
-  sameAsLabel?: string;
   ariaLabel?: string;
+  /** Last option: "Add vendor" (leaves the dialog for the Vendors page). */
+  onAddVendor?: () => void;
 }) {
   const recommended = vendors.filter((vendor) => matchesTrade(vendor, context));
   const ordered = [...recommended, ...vendors.filter((vendor) => !recommended.includes(vendor))];
   const selected = vendors.find((vendor) => vendor.id === value);
-  const shown = selected ? selected.name : value ? undefined : sameAsLabel;
   return (
     <Select
-      value={value || (sameAsLabel ? SAME_AS_ABOVE : "")}
-      onValueChange={(next) => onChange(next === SAME_AS_ABOVE ? "" : next)}
+      value={selected ? value : ""}
+      onValueChange={(next) => {
+        if (next === ADD_VENDOR) {
+          onAddVendor?.();
+          return;
+        }
+        onChange(next);
+      }}
     >
       <SelectTrigger id={id} aria-label={ariaLabel} className="w-full">
-        <SelectValue placeholder={placeholder}>{shown}</SelectValue>
+        <SelectValue placeholder={placeholder}>{selected?.name}</SelectValue>
       </SelectTrigger>
       <SelectContent position="popper" align="start" className="z-[100] w-[var(--radix-select-trigger-width)]">
-        {sameAsLabel ? <SelectItem value={SAME_AS_ABOVE}>{sameAsLabel}</SelectItem> : null}
         {ordered.map((vendor) => (
           <SelectItem key={vendor.id} value={vendor.id}>
             <span className="truncate">{vendor.name}</span>
@@ -124,6 +138,18 @@ function VendorSelect({
             ) : null}
           </SelectItem>
         ))}
+        {!ordered.length ? (
+          <p className="px-2 py-1.5 text-xs text-muted-foreground">No vendors yet.</p>
+        ) : null}
+        {onAddVendor ? (
+          <>
+            <SelectSeparator />
+            <SelectItem value={ADD_VENDOR} className="font-medium text-primary">
+              <Plus className="size-3.5 text-primary" aria-hidden />
+              Add vendor
+            </SelectItem>
+          </>
+        ) : null}
       </SelectContent>
     </Select>
   );
@@ -159,11 +185,18 @@ export function PoFromMaterialsDialog({
   const [rows, setRows] = useState<Row[] | null>(null);
   const [vendors, setVendors] = useState<VendorOption[] | null>(null);
   const [error, setError] = useState("");
-  const [vendorId, setVendorId] = useState("");
   const [expected, setExpected] = useState("");
   const [saving, setSaving] = useState<"" | "draft" | "send">("");
   const [created, setCreated] = useState<PurchaseOrder[]>([]);
   const [createdMode, setCreatedMode] = useState<"draft" | "send">("draft");
+  const router = useRouter();
+
+  /** "Add vendor": close without creating anything, then open Vendors with its add form. */
+  function goToAddVendor() {
+    if (saving) return;
+    onOpenChange(false);
+    router.push(VENDORS_ADD_HREF);
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -172,7 +205,6 @@ export function PoFromMaterialsDialog({
     setError("");
     setCreated([]);
     setExpected("");
-    setVendorId("");
     void (async () => {
       try {
         const [data, list] = await Promise.all([getSourceMaterials(sourceType, sourceId, changeOrderId), loadAllVendors()]);
@@ -203,19 +235,22 @@ export function PoFromMaterialsDialog({
   }, [open, sourceType, sourceId, changeOrderId]);
 
   const vendorById = useMemo(() => new Map((vendors || []).map((vendor) => [vendor.id, vendor])), [vendors]);
-  const defaultVendor = vendorId ? vendorById.get(vendorId) : undefined;
   const leftOf = (row: Row) => round2(Math.max(0, row.line.quantity - row.line.orderedQty));
   const picked = useMemo(
     () => (rows || []).filter((row) => row.picked && round2(Math.max(0, row.line.quantity - row.line.orderedQty)) > 0),
     [rows],
   );
   const allOrdered = Boolean(rows?.length) && rows!.every((row) => leftOf(row) <= 0);
+  /** Top selector value: the vendor every ticked line shares, or "" when none / mixed. */
+  const pickedVendorIds = useMemo(() => [...new Set(picked.map((row) => row.vendorId))], [picked]);
+  const bulkVendorId = pickedVendorIds.length === 1 ? pickedVendorIds[0] : "";
+  const mixedVendors = pickedVendorIds.length > 1;
   const allContext = useMemo(() => (rows || []).map((row) => `${row.line.section} ${row.line.itemName}`).join(" "), [rows]);
 
   const groups = useMemo(() => {
     const map = new Map<string, { vendorId: string; name: string; rows: Row[]; total: number }>();
     for (const row of picked) {
-      const id = row.vendorId || vendorId;
+      const id = row.vendorId;
       const key = id || "__none__";
       if (!map.has(key)) map.set(key, { vendorId: id, name: id ? vendorById.get(id)?.name || "Vendor" : "", rows: [], total: 0 });
       const group = map.get(key)!;
@@ -223,7 +258,7 @@ export function PoFromMaterialsDialog({
       group.total += (Number(row.qty) || 0) * (Number(row.unitCost) || 0);
     }
     return [...map.values()];
-  }, [picked, vendorId, vendorById]);
+  }, [picked, vendorById]);
   const total = groups.reduce((sum, group) => sum + group.total, 0);
   const unassigned = groups.find((group) => !group.vendorId);
   const ready = groups.filter((group) => group.vendorId);
@@ -232,13 +267,28 @@ export function PoFromMaterialsDialog({
     setRows((current) => (current || []).map((row) => (row.line.lineId === lineId ? { ...row, ...patch } : row)));
   }
 
+  /** "Vendor for all lines": set this vendor on every ticked line (overwrites per-line picks). */
+  function applyVendorToPicked(id: string) {
+    if (!picked.length) {
+      toast.error("Tick the lines to order first.");
+      return;
+    }
+    const ids = new Set(picked.map((row) => row.line.lineId));
+    setRows((current) => (current || []).map((row) => (ids.has(row.line.lineId) ? { ...row, vendorId: id } : row)));
+  }
+
+  /** Ticking a line with no vendor gives it the vendor the other ticked lines share. */
+  function toggleLine(row: Row, checked: boolean) {
+    update(row.line.lineId, checked && !row.vendorId && bulkVendorId ? { picked: true, vendorId: bulkVendorId } : { picked: checked });
+  }
+
   async function submit(mode: "draft" | "send") {
     if (!picked.length) {
       toast.error("Tick at least one material line.");
       return;
     }
     if (unassigned) {
-      toast.error("Pick a vendor for all lines, or a vendor on each ticked line.");
+      toast.error(`${unassigned.rows.length} ticked line${unassigned.rows.length === 1 ? " has" : "s have"} no vendor. Pick one on the line, or use Vendor for all lines.`);
       return;
     }
     if (picked.some((row) => !((Number(row.qty) || 0) > 0))) {
@@ -354,62 +404,83 @@ export function PoFromMaterialsDialog({
           </p>
         ) : (
           <>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 items-start gap-4 rounded-lg border border-border-soft bg-muted/20 p-3 sm:grid-cols-2 sm:p-4">
               <FieldBlock
                 label="Vendor for all lines"
                 htmlFor="pom-vendor"
-                hint={vendors.length ? "Any line can use a different vendor below." : "No vendors yet — add one under People → Vendors."}
+                hint={
+                  vendors.length ? (
+                    mixedVendors
+                      ? "Lines use different vendors. Pick one here to set it on every ticked line."
+                      : "Sets the vendor on every ticked line. You can change any line below."
+                  ) : (
+                    <>
+                      No vendors yet.{" "}
+                      <button
+                        type="button"
+                        onClick={goToAddVendor}
+                        className="font-medium text-primary underline-offset-2 hover:underline"
+                      >
+                        Add a vendor
+                      </button>
+                    </>
+                  )
+                }
               >
                 <VendorSelect
                   id="pom-vendor"
-                  value={vendorId}
-                  onChange={setVendorId}
+                  value={bulkVendorId}
+                  onChange={applyVendorToPicked}
                   vendors={vendors}
                   context={allContext}
-                  placeholder="Select vendor"
+                  placeholder={!vendors.length ? "No vendors yet" : mixedVendors ? "Mixed vendors" : "Select vendor"}
+                  onAddVendor={goToAddVendor}
                 />
               </FieldBlock>
               <FieldBlock label="Needed by (optional)" htmlFor="pom-date">
                 <Input id="pom-date" type="date" value={expected} onChange={(e) => setExpected(e.target.value)} />
               </FieldBlock>
             </div>
-            <div className="space-y-2">
+            <div className="space-y-3">
               {rows.map((row) => {
                 const lineTotal = (Number(row.qty) || 0) * (Number(row.unitCost) || 0);
                 const remaining = leftOf(row);
                 const full = remaining <= 0;
-                const overQty = row.picked && !full && (Number(row.qty) || 0) > remaining + 0.0001;
+                const active = row.picked && !full;
+                const overQty = active && (Number(row.qty) || 0) > remaining + 0.0001;
+                const noCostHint = active && row.editing && !row.unitCost && row.line.unitPrice;
                 return (
                   <div
                     key={row.line.lineId}
-                    className={cn("rounded-md border border-border-soft p-2.5", row.picked && !full ? "bg-card" : "bg-muted/30")}
+                    className={cn(
+                      "rounded-lg border border-border-soft p-3 transition-colors sm:p-4",
+                      active ? "bg-card" : "bg-muted/30",
+                    )}
                     data-testid="pom-line"
                   >
-                    <div className="flex items-start gap-2">
+                    {/* Title + details on the left, the line amount on the right. */}
+                    <div className="flex items-start gap-3">
                       <input
                         type="checkbox"
-                        className="mt-1 size-4 shrink-0 accent-primary"
+                        className="mt-0.5 size-4 shrink-0 accent-primary"
                         aria-label={`Order ${row.line.itemName}`}
                         disabled={full}
-                        checked={row.picked && !full}
-                        onChange={(e) => update(row.line.lineId, { picked: e.target.checked })}
+                        checked={active}
+                        onChange={(e) => toggleLine(row, e.target.checked)}
                       />
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                          <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                            {row.line.itemName}
-                            {full ? (
-                              <span
-                                className="rounded-full bg-emerald-50 px-2 py-px text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
-                                data-testid="pom-fully-ordered"
-                              >
-                                Fully ordered
-                              </span>
-                            ) : null}
-                          </p>
-                          {row.picked && !full ? <p className="text-sm font-semibold tabular-nums">{formatMoney(lineTotal)}</p> : null}
-                        </div>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="flex flex-wrap items-center gap-2 text-sm font-medium leading-5">
+                          {row.line.itemName}
+                          {full ? (
+                            <span
+                              className="rounded-full bg-emerald-50 px-2 py-px text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+                              data-testid="pom-fully-ordered"
+                            >
+                              Fully ordered
+                            </span>
+                          ) : null}
+                        </p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
                           {row.line.section ? `${titleCase(row.line.section)} · ` : ""}
                           {row.line.kind === "equipment" ? "Equipment" : "Material"} · needs {row.line.quantity} {row.line.unit}
                           {row.line.purchaseOrders.length
@@ -417,81 +488,90 @@ export function PoFromMaterialsDialog({
                             : ""}
                         </p>
                       </div>
+                      {active ? (
+                        <p className="shrink-0 text-sm font-semibold leading-5 tabular-nums">{formatMoney(lineTotal)}</p>
+                      ) : null}
                     </div>
-                    {overQty ? (
-                      <p className="mt-1 pl-6 text-xs font-medium text-destructive">
-                        Only {remaining} {row.line.unit} left to order on this line.
-                      </p>
-                    ) : null}
-                    {row.picked && !full ? (
-                      <div className="mt-2 grid grid-cols-1 gap-2 pl-6 sm:grid-cols-[minmax(0,15rem)_1fr] sm:items-end">
-                        {row.editing ? (
-                          <div className="grid grid-cols-2 gap-2">
-                            <FieldBlock label="Qty">
-                              <Input
-                                aria-label={`Quantity for ${row.line.itemName}`}
-                                type="number"
-                                min={0}
-                                max={remaining}
-                                step="any"
-                                inputMode="decimal"
-                                value={row.qty}
-                                onChange={(e) => update(row.line.lineId, { qty: e.target.value })}
-                              />
+
+                    {active ? (
+                      <div className="mt-3 sm:pl-7">
+                        {/* Mobile: Qty + cost side by side, Vendor full width. Desktop: one row. */}
+                        <div className="grid grid-cols-2 items-start gap-3 sm:grid-cols-[6.5rem_8.5rem_minmax(0,1fr)]">
+                          {row.editing ? (
+                            <>
+                              <FieldBlock label="Qty">
+                                <Input
+                                  aria-label={`Quantity for ${row.line.itemName}`}
+                                  type="number"
+                                  min={0}
+                                  max={remaining}
+                                  step="any"
+                                  inputMode="decimal"
+                                  value={row.qty}
+                                  onChange={(e) => update(row.line.lineId, { qty: e.target.value })}
+                                />
+                              </FieldBlock>
+                              <FieldBlock label="Your unit cost">
+                                <Input
+                                  aria-label={`Unit cost for ${row.line.itemName}`}
+                                  type="number"
+                                  min={0}
+                                  step="0.01"
+                                  inputMode="decimal"
+                                  placeholder="0.00"
+                                  value={row.unitCost}
+                                  onChange={(e) => update(row.line.lineId, { unitCost: e.target.value })}
+                                />
+                              </FieldBlock>
+                            </>
+                          ) : (
+                            <FieldBlock label="Qty × your cost" className="col-span-2">
+                              <div className="flex h-9 items-center gap-2 text-sm" data-testid="pom-qty-cost">
+                                <span className="tabular-nums">
+                                  {row.qty} {row.line.unit} × {formatMoney(Number(row.unitCost) || 0)}
+                                </span>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-7 px-2 text-xs"
+                                  onClick={() => update(row.line.lineId, { editing: true })}
+                                  aria-label={`Change quantity or cost for ${row.line.itemName}`}
+                                >
+                                  <Pencil className="size-3" /> Change
+                                </Button>
+                              </div>
                             </FieldBlock>
-                            <FieldBlock label="Your unit cost">
-                              <Input
-                                aria-label={`Unit cost for ${row.line.itemName}`}
-                                type="number"
-                                min={0}
-                                step="0.01"
-                                inputMode="decimal"
-                                placeholder="0.00"
-                                value={row.unitCost}
-                                onChange={(e) => update(row.line.lineId, { unitCost: e.target.value })}
-                              />
-                            </FieldBlock>
-                            {!row.unitCost && row.line.unitPrice ? (
-                              <p className="col-span-2 text-[11px] text-muted-foreground">
-                                No cost on the estimate — customer price is {formatMoney(row.line.unitPrice)}/{row.line.unit}.
-                              </p>
-                            ) : null}
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-2 text-sm" data-testid="pom-qty-cost">
-                            <span className="tabular-nums">
-                              {row.qty} {row.line.unit} × {formatMoney(Number(row.unitCost) || 0)}
-                            </span>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              className="h-7 px-2 text-xs"
-                              onClick={() => update(row.line.lineId, { editing: true })}
-                              aria-label={`Change quantity or cost for ${row.line.itemName}`}
-                            >
-                              <Pencil className="size-3" /> Change
-                            </Button>
-                          </div>
-                        )}
-                        <FieldBlock label="Vendor">
-                          <VendorSelect
-                            ariaLabel={`Vendor for ${row.line.itemName}`}
-                            value={row.vendorId}
-                            onChange={(id) => update(row.line.lineId, { vendorId: id })}
-                            vendors={vendors}
-                            context={`${row.line.section} ${row.line.itemName}`}
-                            placeholder="Select vendor"
-                            sameAsLabel={defaultVendor ? `Same as above (${defaultVendor.name})` : undefined}
-                          />
-                        </FieldBlock>
+                          )}
+                          <FieldBlock label="Vendor" className="col-span-2 sm:col-span-1">
+                            <VendorSelect
+                              ariaLabel={`Vendor for ${row.line.itemName}`}
+                              value={row.vendorId}
+                              onChange={(id) => update(row.line.lineId, { vendorId: id })}
+                              vendors={vendors}
+                              context={`${row.line.section} ${row.line.itemName}`}
+                              placeholder={vendors.length ? "Select vendor" : "No vendors yet"}
+                              onAddVendor={goToAddVendor}
+                            />
+                          </FieldBlock>
+                        </div>
+                        {noCostHint ? (
+                          <p className="mt-2 text-[11px] text-muted-foreground">
+                            No cost on the estimate — customer price is {formatMoney(row.line.unitPrice!)}/{row.line.unit}.
+                          </p>
+                        ) : null}
+                        {overQty ? (
+                          <p className="mt-2 text-xs font-medium text-destructive">
+                            Only {remaining} {row.line.unit} left to order on this line.
+                          </p>
+                        ) : null}
                       </div>
                     ) : null}
                   </div>
                 );
               })}
             </div>
-            <div className="space-y-1 rounded-md bg-secondary/40 px-3 py-2 text-sm" data-testid="pom-summary">
+            <div className="space-y-1 rounded-lg border border-border-soft bg-secondary/40 px-3 py-2.5 text-sm sm:px-4" data-testid="pom-summary">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-medium">{summary}</span>
                 <span className="font-semibold">

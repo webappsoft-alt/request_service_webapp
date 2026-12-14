@@ -326,6 +326,12 @@ export function VendorsView() {
   const useApi = useProviderApi();
   const { vendors: directoryRows, remove } = useCrmDirectory({ customerLookup: false });
   const [open, setOpen] = useState(false);
+  // Opened from a vendor picker ("Add vendor" in Order materials): start with the add form.
+  useEffect(() => {
+    void Promise.resolve().then(() => {
+      if (takeAddParam()) setOpen(true);
+    });
+  }, []);
   const [editing, setEditing] = useState<PortalVendor | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<PortalVendor | null>(null);
   const [deleting, setDeleting] = useState(false);

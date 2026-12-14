@@ -1,6 +1,7 @@
 import axios, { type AxiosResponse } from "axios";
 import { DocUpload, FileUpload, imageUpload } from "./ApiRoutesFile";
 import { extractErrorMessage, getAuthToken } from "./apiFuntions";
+import { assertUploadAllowed, fileNameProblem, UPLOAD_LIMITS_MB } from "@/lib/upload-precheck";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
 
@@ -16,23 +17,12 @@ function getFileExtension(filename: string): string {
   return index >= 0 ? filename.slice(index + 1).toLowerCase() : "";
 }
 
-const IMAGE_EXTENSIONS = [
-  "jpg",
-  "jpeg",
-  "png",
-  "webp",
-  "gif",
-  "bmp",
-  "svg",
-  "ico",
-  "avif",
-  "heic",
-  "heif",
-  "tif",
-  "tiff",
-] as const;
+// What /upload-image accepts (the server refuses SVG / BMP / ICO / AVIF / HEIC / TIFF). Was a longer
+// list incl. svg / heic / tiff, which then failed on the server.
+const IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "webp", "gif"] as const;
 
-export const ATTACHMENT_MAX_FILE_SIZE = 500 * 1024 * 1024; // 500MB
+/** Largest file the API accepts (videos / audio); images and PDFs are capped lower. Was 500MB. */
+export const ATTACHMENT_MAX_FILE_SIZE = Math.max(...Object.values(UPLOAD_LIMITS_MB)) * 1024 * 1024;
 
 export const ALLOWED_ATTACHMENT_MIME_TYPES = [
   // Videos
@@ -92,10 +82,12 @@ export function isValidAttachmentFile(file: File): boolean {
 }
 
 export function validateAttachmentFile(file: File): { valid: true } | { valid: false; error: string } {
+  const nameError = fileNameProblem(file.name);
+  if (nameError) return { valid: false, error: nameError };
   if (file.size > ATTACHMENT_MAX_FILE_SIZE) {
     return {
       valid: false,
-      error: `"${file.name}" exceeds the maximum 500MB size limit.`,
+      error: `"${file.name}" exceeds the maximum ${ATTACHMENT_MAX_FILE_SIZE / 1024 / 1024}MB size limit.`,
     };
   }
   if (!isValidAttachmentFile(file)) {
@@ -177,10 +169,10 @@ export async function uploadFile(
 ): Promise<AxiosResponse> {
   const check = isValidFileType(file);
   if (!check) {
-    throw new Error(
-      "Invalid file type. Please upload a valid image (jpg, jpeg, png, webp, gif, bmp, svg, ico, avif, heic, heif, tif, tiff).",
-    );
+    throw new Error("Invalid file type. Please upload a JPEG, PNG, WEBP or GIF image.");
   }
+  // Real type from the bytes, safe name, size cap (the server scans every upload again).
+  await assertUploadAllowed(file, ["image"]);
 
   const formData = new FormData();
   formData.append("image", file);
@@ -198,6 +190,7 @@ export async function uploadDoc(
   file: File,
   header2: Record<string, string> = {},
 ): Promise<AxiosResponse> {
+  await assertUploadAllowed(file);
   const formData = new FormData();
   formData.append("file", file);
 
@@ -218,6 +211,7 @@ export async function uploadAnyFile(
   if (!check.valid) {
     throw new Error(check.error);
   }
+  await assertUploadAllowed(file);
 
   const formData = new FormData();
   formData.append("file", file);

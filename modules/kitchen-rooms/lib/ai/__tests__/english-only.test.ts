@@ -25,6 +25,8 @@ const ENGLISH = [
   "36",
   "base-standard-36",
   "",
+  "can you please what is day today is",
+  "what day is today",
   "move the island 2 feet east",
   "a la carte style dining table please",
 ];
@@ -63,9 +65,14 @@ describe("assistant prompt rules", () => {
   it("make English the only language and require careful listening", () => {
     expect(COMMAND_ACCURACY_RULES).toMatch(/LANGUAGE \(ABSOLUTE/);
     expect(COMMAND_ACCURACY_RULES).toContain(ENGLISH_ONLY_REPLY);
+    expect(COMMAND_ACCURACY_RULES).toContain("Poor grammar, spelling mistakes, speech-to-text errors");
+    expect(COMMAND_ACCURACY_RULES).toContain("If the language is uncertain");
+    expect(COMMAND_ACCURACY_RULES).toContain("not for an image");
     expect(COMMAND_ACCURACY_RULES).toMatch(/LISTENING & UNDERSTANDING/);
     expect(COMMAND_ACCURACY_RULES).toMatch(/CONVERSATIONAL INTENT & LISTENING/);
     expect(COMMAND_ACCURACY_RULES).toMatch(/Never execute just because a design word was mentioned/);
+    expect(COMMAND_ACCURACY_RULES).toMatch(/a named object in the user's latest request always takes precedence/i);
+    expect(COMMAND_ACCURACY_RULES).toMatch(/a category-level cabinet style request updates every cabinet of that type/i);
     expect(COMMAND_ACCURACY_RULES).toMatch(/Once the user's turn is finalized, respond immediately/);
   });
 

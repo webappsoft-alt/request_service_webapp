@@ -22,10 +22,12 @@ import {
   isStandaloneTableRequest,
   isWindowSideWallArtRequest,
   resolveCatalogItem,
+  findPlacedObject,
   clearRecentActionCache,
   type ActionDispatcherContext,
 } from "../action-registry";
 import { type AgentContextManager } from "../context/agent-context";
+import { kindFromText, matchesKind } from "../scene-geometry";
 import { findCornerInText } from "../../spatial/placement";
 import { decorGroupsInText } from "../../catalog/decor-groups";
 import { traceCommand, type TraceEntry } from "../tracing/logger";
@@ -395,6 +397,198 @@ export async function executeToolCall(
     rawArgs: rawObj,
     timestamp: Date.now(),
   };
+
+  if (
+    (toolName === "move_object" ||
+      toolName === "update_object" ||
+      toolName === "customize_object") &&
+    options.contextManager
+  ) {
+    const history = options.contextManager.getContext().conversationHistory;
+    const latestUserTurn = [...history].reverse().find((turn) => turn.role === "user");
+    if (latestUserTurn && Date.now() - latestUserTurn.timestamp < 12000) {
+      const requestText = latestUserTurn.content.replace(
+        /\b(?:i\s+)?(?:have\s+)?(?:selected|select|clicked|chose)\b[^.!?]{0,60}\bbut\b/i,
+        " ",
+      );
+      const objects = options.dispatcherContext.project?.objects ?? [];
+      const requestedKind = kindFromText(requestText);
+
+      if (!requestedKind) {
+        const applianceTargets = [
+          {
+            label: "refrigerator",
+            request: /\b(?:fridges?|refrigerators?)\b/i,
+            item: /\b(?:fridge|refrigerator)\b/i,
+          },
+          {
+            label: "freezer",
+            request: /\bfreezers?\b/i,
+            item: /\bfreezer\b/i,
+          },
+          {
+            label: "range",
+            request: /\b(?:stoves?|ovens?|range(?!\s*hood))\b/i,
+            item: /\b(?:stove|oven|range)\b/i,
+          },
+          {
+            label: "dishwasher",
+            request: /\bdishwashers?\b/i,
+            item: /\bdishwasher\b/i,
+          },
+          {
+            label: "microwave",
+            request: /\bmicrowaves?\b/i,
+            item: /\bmicrowave\b/i,
+          },
+        ];
+        const mentionedAppliances = applianceTargets.filter((target) =>
+          target.request.test(requestText),
+        );
+        if (mentionedAppliances.length === 1) {
+          const target = mentionedAppliances[0];
+          const candidates = objects.filter((object) =>
+            target.item.test(
+              `${object.name || ""} ${object.catalogId || ""}`.replace(/[-_]/g, " "),
+            ),
+          );
+          const selectedObject = objects.find(
+            (object) =>
+              object.id === options.dispatcherContext.selectedObjectId &&
+              candidates.some((candidate) => candidate.id === object.id),
+          );
+          const resolved = candidates.length === 1 ? candidates[0] : selectedObject;
+
+          if (resolved) {
+            rawObj.targetName = resolved.id;
+            rawObj.applyToAllCabinets = false;
+            delete rawObj.cabinetTypes;
+          } else {
+            traceEntry.executionResult =
+              candidates.length === 0
+                ? "blocked_named_appliance_not_found"
+                : "blocked_ambiguous_named_appliance";
+            traceCommand(traceEntry as TraceEntry);
+            return {
+              success: false,
+              message:
+                candidates.length === 0
+                  ? `I couldn't find a ${target.label} in the room. No changes were made.`
+                  : `I found ${candidates.length} ${target.label}s. Please tell me which one's location to change (for example, left or right). No changes were made.`,
+              verified: false,
+            };
+          }
+        }
+      }
+
+      if (requestedKind && requestedKind !== "any_cabinet") {
+        const explicitGroupRequest =
+          /\b(?:all|every|each|both)\b|\b(?:cabinets|cupboards|uppers|lowers)\b/i.test(
+            requestText,
+          );
+        const cabinetGroupType: Record<string, string> = {
+          wall_cabinet: "upper",
+          base_cabinet: "base",
+          tall_cabinet: "tall",
+          island: "island",
+        };
+        const categoryStyleRequest =
+          (toolName === "customize_object" || toolName === "update_object") &&
+          Boolean(cabinetGroupType[requestedKind]) &&
+          /\b(?:design|style|finish|color|colour|modern|contemporary|shaker|slab)\b/i.test(
+            requestText,
+          ) &&
+          !/\b(?:this|that|selected|current)\s+(?:(?:upper|wall|hanging|overhead|base|lower|floor|tall|pantry)\s+)?(?:cabinet|one|item)\b|\b(?:left|right|middle|center|corner|north|south|east|west|near|beside|next to)\b/i.test(
+            requestText,
+          );
+        const singularTargetRequested =
+          !explicitGroupRequest &&
+          !categoryStyleRequest &&
+          /\b(?:(?:a|an|the|this|that|selected|current)\s+)?(?:(?:upper|wall|hanging|overhead|base|lower|floor|tall|pantry)\s+)?(?:cabinet|chimney|range hood|hood|sink|island)\b/i.test(
+            requestText,
+          );
+        if (categoryStyleRequest) {
+          rawObj.applyToAllCabinets = true;
+          rawObj.cabinetTypes = [cabinetGroupType[requestedKind]];
+          delete rawObj.targetName;
+        }
+        const explicitGroupToolCall =
+          (explicitGroupRequest || categoryStyleRequest) &&
+          (Boolean(rawObj.applyToAllCabinets) || Array.isArray(rawObj.cabinetTypes));
+        if (singularTargetRequested) {
+          rawObj.applyToAllCabinets = false;
+          delete rawObj.cabinetTypes;
+        }
+        const remainingText = requestText.replace(
+          /\b(?:upper|wall|hanging|overhead)[\s-]*(?:cabinets?|cupboards?|units?)\b|\buppers\b|\b(?:base|lower|floor)[\s-]*(?:cabinets?|cupboards?|units?)\b|\blowers\b|\b(?:tall|pantry)[\s-]*(?:cabinets?|units?)?\b|\bislands?\b|\bsinks?\b|\b(?:hoods?|chimneys?|range\s*hoods?|vents?)\b/gi,
+          " ",
+        );
+        const mentionsAnotherTarget =
+          kindFromText(remainingText) !== undefined ||
+          /\b(?:fridges?|refrigerators?|appliances?|ovens?|stoves?|dishwashers?|microwaves?)\b/i.test(
+            remainingText,
+          );
+        if (!mentionsAnotherTarget && !explicitGroupToolCall) {
+          const candidates = objects.filter((object) => matchesKind(object, requestedKind));
+          const selectedObject = objects.find(
+            (object) => object.id === options.dispatcherContext.selectedObjectId,
+          );
+          if (
+            singularTargetRequested &&
+            selectedObject &&
+            matchesKind(selectedObject, requestedKind)
+          ) {
+            rawObj.targetName = selectedObject.id;
+          }
+          const targetRef = String(rawObj.targetName ?? rawObj.name ?? "").trim();
+          const isDeicticTarget =
+            !targetRef ||
+            /^(?:it|that|this|(?:the\s+)?last(?:\s+one)?|the\s+one|that\s+one|this\s+one|previous|recent|the\s+recent|item|the\s+item|selected|current|selected\s+item|the\s+selected(?:\s+item|\s+object)?|active\s+item)$/i.test(
+              targetRef,
+            );
+          const currentTarget = isDeicticTarget
+            ? objects.find((object) => object.id === options.dispatcherContext.selectedObjectId)
+            : findPlacedObject(targetRef, objects);
+          const exactTargetMatches = isDeicticTarget
+            ? []
+            : candidates.filter(
+                (object) =>
+                  object.id.toLowerCase() === targetRef.toLowerCase() ||
+                  String(object.name || "").trim().toLowerCase() === targetRef.toLowerCase(),
+              );
+
+          if (candidates.length === 1) {
+            if (!currentTarget || !matchesKind(currentTarget, requestedKind)) {
+              rawObj.targetName = candidates[0].id;
+            }
+          } else {
+            const targetIsUnambiguous =
+              currentTarget &&
+              matchesKind(currentTarget, requestedKind) &&
+              (isDeicticTarget
+                ? currentTarget.id === options.dispatcherContext.selectedObjectId
+                : exactTargetMatches.length === 1 &&
+                  exactTargetMatches[0].id === currentTarget.id);
+            if (!targetIsUnambiguous) {
+              traceEntry.executionResult =
+                candidates.length === 0
+                  ? "blocked_named_target_not_found"
+                  : "blocked_ambiguous_named_target";
+              traceCommand(traceEntry as TraceEntry);
+              return {
+                success: false,
+                message:
+                  candidates.length === 0
+                    ? `I couldn't find a placed ${requestedKind.replace(/_/g, " ")} in the room. No changes were made.`
+                    : `I found ${candidates.length} objects matching "${requestedKind.replace(/_/g, " ")}", but your request doesn't identify one. Please tell me its location (for example, left, middle, or right). No changes were made.`,
+                verified: false,
+              };
+            }
+          }
+        }
+      }
+    }
+  }
 
   // Keep table actions faithful to the latest explicit request, not the model's guessed arguments.
   if (toolName === "add_catalog_object" && options.contextManager) {

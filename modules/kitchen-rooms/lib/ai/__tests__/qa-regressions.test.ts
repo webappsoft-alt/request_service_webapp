@@ -231,6 +231,229 @@ describe("QA regressions: context references (QA-CTX-003/004)", () => {
   });
 });
 
+describe("QA regressions: explicit object targeting", () => {
+  beforeEach(() => clearExecutionCache());
+
+  const hood = (id: string) => ({
+    id,
+    catalogId: "chimney-hood",
+    name: "Chimney Hood",
+    category: "appliance",
+    position: { x: 60, y: 60, z: 0 },
+    rotation: 0,
+    dimensions: { width: 30, height: 24, depth: 18 },
+  });
+  const fridge = {
+    id: "fridge-1",
+    catalogId: "refrigerator",
+    name: "Refrigerator",
+    category: "appliance",
+    position: { x: 120, y: 0, z: 60 },
+    rotation: 0,
+    dimensions: { width: 30, height: 72, depth: 30 },
+  };
+
+  it("updates the uniquely named hood instead of a different selected appliance", async () => {
+    const { ctx, project } = makeRoom([fridge, hood("hood-1")]);
+    const contextManager = createAgentContextManager();
+    contextManager.setSelectedObject("fridge-1", "Refrigerator");
+    contextManager.addUserTurn(
+      "The chimney we are currently using must be replaced with a modern design.",
+    );
+
+    const result = await executeToolCall(
+      "customize_object",
+      { targetName: "selected", applianceStyle: "curved_glass_hood" },
+      { dispatcherContext: ctx, contextManager, dedupCooldownMs: 0 },
+    );
+
+    expect(result.success).toBe(true);
+    expect(project.objects.find((object) => object.id === "hood-1").applianceStyle).toBe(
+      "curved_glass_hood",
+    );
+    expect(project.objects.find((object) => object.id === "fridge-1").applianceStyle).toBeUndefined();
+  });
+
+  it("stops rather than editing the selection when no named hood is placed", async () => {
+    const { ctx, spies } = makeRoom([fridge]);
+    const contextManager = createAgentContextManager();
+    contextManager.setSelectedObject("fridge-1", "Refrigerator");
+    contextManager.addUserTurn("Please modernize the chimney design.");
+
+    const result = await executeToolCall(
+      "customize_object",
+      { targetName: "selected", applianceStyle: "curved_glass_hood" },
+      { dispatcherContext: ctx, contextManager, dedupCooldownMs: 0 },
+    );
+
+    expect(result.success).toBe(false);
+    expect(result.message).toMatch(/couldn't find a placed hood/i);
+    expect(spies.onUpdateObject).not.toHaveBeenCalled();
+  });
+
+  it("stops rather than guessing when multiple named hoods are placed", async () => {
+    const { ctx, spies } = makeRoom([fridge, hood("hood-1"), hood("hood-2")]);
+    const contextManager = createAgentContextManager();
+    contextManager.setSelectedObject("fridge-1", "Refrigerator");
+    contextManager.addUserTurn("Please modernize the chimney design.");
+
+    const result = await executeToolCall(
+      "customize_object",
+      { targetName: "selected", applianceStyle: "curved_glass_hood" },
+      { dispatcherContext: ctx, contextManager, dedupCooldownMs: 0 },
+    );
+
+    expect(result.success).toBe(false);
+    expect(result.message).toMatch(/found 2 objects matching "hood"/i);
+    expect(result.message).toMatch(/No changes were made/);
+    expect(spies.onUpdateObject).not.toHaveBeenCalled();
+  });
+});
+
+describe("QA regressions: explicit object targeting across input modes", () => {
+  beforeEach(() => clearExecutionCache());
+
+  const wallCabinet = (id: string) => ({
+    id,
+    catalogId: "wall-standard-36",
+    name: 'Upper Cabinet 36"',
+    category: "wall_cabinet",
+    position: { x: 24, y: 72, z: 0 },
+    rotation: 0,
+    dimensions: { width: 36, height: 30, depth: 12 },
+  });
+  const inputModes = [
+    ["typed text", (text: string) => text],
+    ["live voice transcript", normalizeArchitecturalTranscript],
+    ["recorded audio transcript", normalizeArchitecturalTranscript],
+  ] as const;
+  const chimney = {
+    id: "chimney-1",
+    catalogId: "appliance-hood-36",
+    name: "Chimney Hood",
+    category: "appliance",
+    position: { x: 60, y: 60, z: 0 },
+    rotation: 0,
+    dimensions: { width: 36, height: 24, depth: 18 },
+  };
+  const refrigerator = {
+    id: "refrigerator-1",
+    catalogId: "appliance-fridge-36",
+    name: "French Door Refrigerator 36\"",
+    category: "appliance",
+    position: { x: 120, y: 0, z: 60 },
+    rotation: 0,
+    dimensions: { width: 36, height: 72, depth: 36 },
+  };
+  const request =
+    "I selected the chimney, but please change the refrigerator design to something more modern.";
+  const cabinetDesignRequest =
+    "Please change the design of the wall cabinet with something better than this.";
+
+  it.each(inputModes)(
+    "targets the explicitly named refrigerator for %s despite another selection",
+    async (_mode, prepareTranscript) => {
+      const { ctx, spies } = makeRoom([chimney, refrigerator]);
+      ctx.selectedObjectId = "chimney-1";
+      const contextManager = createAgentContextManager();
+      contextManager.setSelectedObject("chimney-1", "Chimney Hood");
+      contextManager.addUserTurn(prepareTranscript(request));
+
+      const result = await executeToolCall(
+        "customize_object",
+        {
+          targetName: "selected",
+          applyToAllCabinets: true,
+          cabinetTypes: ["upper"],
+          applianceStyle: "stainless_steel",
+        },
+        { dispatcherContext: ctx, contextManager, dedupCooldownMs: 0 },
+      );
+
+      expect(result.success).toBe(true);
+      expect(spies.onUpdateObject).toHaveBeenCalledWith(
+        "refrigerator-1",
+        expect.objectContaining({ applianceStyle: "stainless_steel" }),
+      );
+      expect(spies.onUpdateObject).not.toHaveBeenCalledWith(
+        "chimney-1",
+        expect.anything(),
+      );
+    },
+  );
+
+  it.each(inputModes)(
+    "applies a category-level cabinet design without selection for %s",
+    async (_mode, prepareTranscript) => {
+      const { ctx, spies } = makeRoom([
+        wallCabinet("upper-left"),
+        wallCabinet("upper-middle"),
+        wallCabinet("upper-right"),
+      ]);
+      const contextManager = createAgentContextManager();
+      contextManager.addUserTurn(prepareTranscript(cabinetDesignRequest));
+
+      const result = await executeToolCall(
+        "customize_object",
+        { targetName: "selected", doorStyle: "slab" },
+        { dispatcherContext: ctx, contextManager, dedupCooldownMs: 0 },
+      );
+
+      expect(result.success).toBe(true);
+      expect(spies.onUpdateObject).toHaveBeenCalledTimes(3);
+    },
+  );
+
+  it("keeps explicit plural requests as group edits", async () => {
+    const { ctx, spies } = makeRoom([
+      wallCabinet("upper-left"),
+      wallCabinet("upper-middle"),
+      wallCabinet("upper-right"),
+    ]);
+    const contextManager = createAgentContextManager();
+    contextManager.addUserTurn("Please change all wall cabinets to a modern style.");
+
+    const result = await executeToolCall(
+      "customize_object",
+      {
+        applyToAllCabinets: true,
+        cabinetTypes: ["upper"],
+        doorStyle: "slab",
+      },
+      { dispatcherContext: ctx, contextManager, dedupCooldownMs: 0 },
+    );
+
+    expect(result.success).toBe(true);
+    expect(spies.onUpdateObject).toHaveBeenCalledTimes(3);
+    expect(spies.onUpdateObject).toHaveBeenCalledWith(
+      "upper-middle",
+      expect.objectContaining({ doorStyle: "slab" }),
+    );
+  });
+
+  it("asks for a location instead of moving an arbitrary cabinet when none is selected", async () => {
+    const { ctx, spies } = makeRoom([
+      wallCabinet("upper-left"),
+      wallCabinet("upper-middle"),
+      wallCabinet("upper-right"),
+    ]);
+    const contextManager = createAgentContextManager();
+    contextManager.addUserTurn("Move the wall cabinet closer to the window.");
+
+    const result = await executeToolCall(
+      "move_object",
+      { targetName: "selected", nudgeX: 12 },
+      { dispatcherContext: ctx, contextManager, dedupCooldownMs: 0 },
+    );
+
+    expect(result.success).toBe(false);
+    expect(result.message).toMatch(/found 3 objects.*doesn't identify one/i);
+    expect(result.message).toMatch(/tell me its location/i);
+    expect(result.message).toMatch(/No changes were made/);
+    expect(spies.onUpdateObject).not.toHaveBeenCalled();
+  });
+});
+
 describe("QA regressions: hallucinated success guard (QA-CHAT-019)", () => {
   it.each([
     "The room has been cleared.",

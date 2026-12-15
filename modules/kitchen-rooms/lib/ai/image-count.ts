@@ -1,3 +1,5 @@
+import { isCapabilityQuestion } from "./turn-guards";
+
 /**
  * How many design images a request asks for.
  *
@@ -243,8 +245,14 @@ const IMAGE_EDIT_REFERENCE =
 // pieces" ask for new images. "Make the painting bigger" (an existing one,
 // named with the/this/that/it) does not.
 const NEW_ARTWORK = /\b(?:create|make|design|come\s+up\s+with|give\s+me|produce|paint)\s+(?:me\s+|us\s+)?(?!the\b|this\b|that\b|these\b|those\b|it\b|them\b|my\b|our\b)(?:[\w'-]+\s+){0,4}?(?:paintings?|artworks?|art\s*pieces?|pieces?\s+of\s+art|wall\s*art|canvas(?:es)?|murals?|posters?|art\s*prints?)\b/i;
+const DESIGN_TARGET =
+  /\b(?:kitchens?|bathrooms?|baths?|rooms?|ceilings?|walls?|wall\s+finishes?|countertops?|counters?|floors?|flooring|cabinets?|furniture|decor(?:ations?)?|doors?|windows?|appliances?|sinks?|faucets?|backsplashes?|tiles?|vanities?|islands?|tables?|chairs?|paintings?|murals?|artworks?|wall\s+art|lighting|lights?|range\s+hoods?|chimneys?)\b/i;
 // Applying, placing, editing the room or browsing is never a new image.
 const NOT_GENERATION = /\b(?:apply|place|put|install|use|save|undo|redo|remove|delete|clear|show\s+me|open|browse|see|catalog|shelf)\b/i;
+
+export function hasSpecificDesignTarget(text: string | undefined | null): boolean {
+  return DESIGN_TARGET.test(String(text || ""));
+}
 
 /**
  * True when the words ask for a NEW AI design image ("create some door
@@ -254,7 +262,7 @@ const NOT_GENERATION = /\b(?:apply|place|put|install|use|save|undo|redo|remove|d
  */
 export function isDesignGenerationRequest(text: string | undefined | null): boolean {
   const raw = (text || "").replace(/\s+/g, " ").trim();
-  if (!raw || NOT_GENERATION.test(raw)) return false;
+  if (!raw || isCapabilityQuestion(raw) || NOT_GENERATION.test(raw)) return false;
   if (IMAGE_EDIT_REFERENCE.test(raw)) return false;
   if (GEN_ONLY_VERB.test(raw)) return true;
   if (/^(?:(?:can|could|would)\s+you\s+|please\s+|let'?s\s+)*design\s+(?:an?\s+|some\s+|me\s+|\d+\s+|two\s+|three\s+|four\s+)?\w/i.test(raw)) return true;

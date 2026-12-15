@@ -6,6 +6,7 @@ import {
   MAX_DESIGN_IMAGES,
   decideImageCount,
   designOptionPrompt,
+  hasSpecificDesignTarget,
   isDesignGenerationRequest,
   normalizeImageGenerationRequests,
   resolveImageOptionIndex,
@@ -50,7 +51,11 @@ import {
   type GeneratedChatImage,
   type PendingImageJob,
 } from "./luma-voice/luma-captions-drawer";
-import { toReceiptItem } from "@/modules/kitchen-rooms/lib/ai/receipt";
+import { friendlyConfirmation, toReceiptItem } from "@/modules/kitchen-rooms/lib/ai/receipt";
+
+/** A bare "Done." / "OK." tells the user nothing: drop it so a friendly, specific confirmation is used instead. */
+const withoutBareAck = (text: string): string =>
+  /^\s*(done|ok|okay|all done|sure|got it)[.!]*\s*$/i.test(text) ? "" : text;
 import { createPlacedSpecObject } from "@/modules/kitchen-rooms/lib/3d/parametric/placement";
 import { withArtImage } from "@/modules/kitchen-rooms/lib/3d/parametric/art-image";
 import { sanitizeObjectSpec } from "@/modules/kitchen-rooms/lib/3d/parametric/spec";
@@ -74,9 +79,15 @@ import {
   type ArchitecturalApplyInput,
 } from "@/modules/kitchen-rooms/lib/3d/parametric/apply-architectural";
 import { resolveArchitecturalSpecForUpload } from "@/modules/kitchen-rooms/lib/3d/parametric/resolve-architectural-spec";
-import { asksToClearRoom, isPureQuestion as isPureQuestionText, removalNotRequested, requestedHistorySteps, sanitizeToolResultForModel, voiceToolNotAuthorized } from "@/modules/kitchen-rooms/lib/ai/turn-guards";
+import { asksToClearRoom, isCapabilityQuestion, isImageEditRequest, isPureQuestion as isPureQuestionText, removalNotRequested, requestedHistorySteps, sanitizeToolResultForModel, voiceToolNotAuthorized } from "@/modules/kitchen-rooms/lib/ai/turn-guards";
 import { LumaControlDock } from "./luma-voice/luma-control-dock";
 import { WavVoiceRecorder } from "@/modules/kitchen-rooms/lib/voice/wav-recorder";
+import {
+  loadRecordedVoiceMessages,
+  mergeStoredVoiceMessages,
+  saveRecordedVoiceMessage,
+  updateRecordedVoiceMessage,
+} from "@/modules/kitchen-rooms/lib/voice/recorded-voice-message-store";
 import {
   ProjectDesign,
   DesignObject,
@@ -350,6 +361,8 @@ function toCaptionTurns(
       id: message.id,
       sender: message.role as "user" | "assistant",
       text: message.content.trim(),
+      createdAt: message.createdAt,
+      isVoiceMessage: message.isVoiceMessage === true,
     }));
 }
 
@@ -635,6 +648,7 @@ export function AIDesignAssistantSidebar({
         silent?: boolean;
         forceApi?: boolean;
         skipUserAppend?: boolean;
+        voiceMessage?: boolean;
         typed?: boolean;
         rawTranscript?: string;
       };
@@ -673,6 +687,7 @@ export function AIDesignAssistantSidebar({
   const wavRecorderRef = useRef<WavVoiceRecorder | null>(null);
   const lastWaveformUpdateRef = useRef<number>(0);
   const hydratedProjectIdRef = useRef<string | null>(null);
+  const persistedVoiceObjectUrlsRef = useRef<Set<string>>(new Set());
   const isCallActiveRef = useRef<boolean>(false);
   isCallActiveRef.current = isCallActive;
   const isOpenRef = useRef<boolean>(isOpen);
@@ -755,6 +770,7 @@ export function AIDesignAssistantSidebar({
         audioUrl?: string;
         waveform?: number[];
         durationSec?: number;
+        isVoiceMessage?: boolean;
         receipt?: ActionReceiptItem[];
         generatedImage?: GeneratedChatImage;
       },
@@ -775,6 +791,7 @@ export function AIDesignAssistantSidebar({
           last.sender === sender &&
           last.text === clean &&
           !meta?.audioUrl &&
+          Boolean(last.isVoiceMessage) === Boolean(meta?.isVoiceMessage) &&
           (sender === "assistant" || Date.now() - lastTs < 1500) &&
           !meta?.generatedImage
         ) {
@@ -792,6 +809,7 @@ export function AIDesignAssistantSidebar({
             audioUrl: meta?.audioUrl,
             waveform: meta?.waveform,
             durationSec: meta?.durationSec,
+            isVoiceMessage: meta?.isVoiceMessage,
             receipt: meta?.receipt,
             generatedImage: meta?.generatedImage,
           },
@@ -837,6 +855,7 @@ export function AIDesignAssistantSidebar({
         silent?: boolean;
         forceApi?: boolean;
         skipUserAppend?: boolean;
+        voiceMessage?: boolean;
         typed?: boolean;
         rawTranscript?: string;
       },
@@ -1958,6 +1977,16 @@ export function AIDesignAssistantSidebar({
       const isNewDesignRequest =
         isDesignGenerationRequest(countText) ||
         isDesignGenerationRequest(cleanPrompt);
+      if (
+        isNewDesignRequest &&
+        !hasSpecificDesignTarget(countText || cleanPrompt)
+      ) {
+        return {
+          success: false,
+          message:
+            "Which item, surface, or room style would you like me to generate designs for?",
+        };
+      }
 
       if (isNewDesignRequest && args.items?.length) {
         const normalized = normalizeImageGenerationRequests(args.items);
@@ -2566,6 +2595,7 @@ export function AIDesignAssistantSidebar({
       silent?: boolean;
       forceApi?: boolean;
       skipUserAppend?: boolean;
+      voiceMessage?: boolean;
       /** Typed by the user: send verbatim (no speech-transcript rewriting). */
       typed?: boolean;
       /** Original final speech transcript used for authorization and history. */
@@ -2579,7 +2609,14 @@ export function AIDesignAssistantSidebar({
         const shown =
           options?.rawTranscript ||
           (options?.typed ? query.trim() : normalizeArchitecturalTranscript(query));
-        if (shown && !options?.skipUserAppend) appendChatTurn("user", shown);
+        if (shown && !options?.skipUserAppend) {
+          appendChatTurn("user", shown, {
+            isVoiceMessage: Boolean(
+              options?.voiceMessage ||
+                (options?.rawTranscript && !options?.typed),
+            ),
+          });
+        }
         queuedCommandsRef.current.push({ query, options: { ...options, skipUserAppend: true } });
       }
       return;
@@ -2629,6 +2666,10 @@ export function AIDesignAssistantSidebar({
     // Speech transcripts get domain mishearing fixes; typed text is the user's
     // exact words and is never rewritten.
     const rawTranscript = (options?.rawTranscript ?? query).trim();
+    const isVoiceTranscript = Boolean(
+      options?.voiceMessage ||
+        (options?.rawTranscript && !options?.typed),
+    );
     const normalizedQuery = options?.typed
       ? query.trim()
       : normalizeArchitecturalTranscript(query);
@@ -2656,7 +2697,7 @@ export function AIDesignAssistantSidebar({
 
     setSynchronizedCaptions(rawTranscript);
     if (!options?.skipUserAppend) {
-      appendChatTurn("user", rawTranscript);
+      appendChatTurn("user", rawTranscript, { isVoiceMessage: isVoiceTranscript });
     }
     if (
       projectRef.current?.id &&
@@ -2667,6 +2708,7 @@ export function AIDesignAssistantSidebar({
         sessionId: activeVoiceSessionIdRef.current,
         role: "user",
         content: rawTranscript,
+        isVoiceMessage: isVoiceTranscript,
       }).catch(() => {});
     }
     const agentCtx = getGlobalAgentContext();
@@ -2890,7 +2932,7 @@ export function AIDesignAssistantSidebar({
             return;
           }
         }
-        const rawReply = data.reply || "I have analyzed your design request.";
+        const rawReply = typeof data.reply === "string" ? data.reply : "";
 
         // Execute all native OpenAI tool_calls returned by GPT-4o via Deterministic Engine
         const fallbackAgentCtx = getGlobalAgentContext();
@@ -2984,6 +3026,20 @@ export function AIDesignAssistantSidebar({
               message: "Superseded by the user's latest request.",
             } as any;
           }
+          if (
+            isDesignGenerationRequest(rawTranscript) &&
+            !hasSpecificDesignTarget(rawTranscript) &&
+            (name === "generate_design_image" ||
+              name === "show_catalog_shelf" ||
+              name === "add_catalog_object")
+          ) {
+            return sanitizeToolResultForModel({
+              success: false,
+              skipped: true,
+              message:
+                "NOT EXECUTED: No item, surface, or room was specified. Ask what the user wants designed before generating an image.",
+            }) as any;
+          }
           if (isPureQuestion && !READ_ONLY_TOOLS.has(name)) {
             return sanitizeToolResultForModel({
               success: false,
@@ -3058,7 +3114,7 @@ export function AIDesignAssistantSidebar({
           r: { success: boolean; message?: string; skipped?: boolean; pending?: boolean; requiresConfirmation?: boolean },
           bucket: Array<{ tool_call_id: string; content: string }>,
         ) => {
-          const line = `${r.pending ? "PENDING" : r.success ? (r.skipped ? "SKIPPED" : "SUCCESS") : "FAILED"} (${tool}): ${r.message || ""}`;
+          const line = `${r.pending ? "PENDING" : r.skipped ? "SKIPPED" : r.success ? "SUCCESS" : "FAILED"} (${tool}): ${r.message || ""}`;
           allResultLines.push(line);
           const item = r.pending ? null : toReceiptItem(tool, r);
           if (item) receipt.push(item);
@@ -3066,7 +3122,9 @@ export function AIDesignAssistantSidebar({
         };
         // "Create some painting designs" asks for NEW AI images: if the model
         // opened the catalog or added a stock item instead, generate them.
-        const wantsNewDesigns = isDesignGenerationRequest(normalizedQuery);
+        const wantsNewDesigns =
+          isDesignGenerationRequest(normalizedQuery) &&
+          hasSpecificDesignTarget(normalizedQuery);
         let generationRedirected = false;
         if (Array.isArray(data.actions) && data.actions.length > 0) {
           setAgentPhase("applying");
@@ -3167,9 +3225,9 @@ export function AIDesignAssistantSidebar({
                   resAct.message &&
                   resAct.message !== "OK"
                 ) {
-                  toast.success((resAct as { userMessage?: string }).userMessage ?? resAct.message);
+                  // No toast: the assistant's reply already confirms the change.
                 } else if (!resAct.success && resAct.message) {
-                  if (!((resAct as any).requiresConfirmation)) toast.error(resAct.message);
+                  if (!((resAct as any).requiresConfirmation) && !(resAct as any).skipped) toast.error(resAct.message);
                 }
                 if (detAddStep && actionName === detAddStep.tool) {
                   executedDetAdd = true;
@@ -3195,8 +3253,8 @@ export function AIDesignAssistantSidebar({
                   (detSeatingStep && actionName === detSeatingStep.tool)
                 ) {
                   if (!resAct.success) {
-                    deterministicFailureMessage = resAct.message;
-                    if (!((resAct as any).requiresConfirmation)) toast.error(resAct.message);
+                    if (!(resAct as any).skipped) deterministicFailureMessage = resAct.message;
+                    if (!((resAct as any).requiresConfirmation) && !(resAct as any).skipped) toast.error(resAct.message);
                   }
                 }
                 if (
@@ -3297,8 +3355,10 @@ export function AIDesignAssistantSidebar({
                 (detSeatingStep && actionName === detSeatingStep.tool)
               ) {
                 if (!actionResult.success) {
-                  deterministicFailureMessage = actionResult.message;
-                  toast.error(actionResult.message);
+                  if (!(actionResult as any).skipped) {
+                    deterministicFailureMessage = actionResult.message;
+                    toast.error(actionResult.message);
+                  }
                 }
               }
             } catch (err) {
@@ -3330,10 +3390,10 @@ export function AIDesignAssistantSidebar({
           try {
             const result = await runChatTool(detAddStep.tool, detAddStep.args);
             if (result.success && !result.skipped && result.message) {
-              toast.success((result as { userMessage?: string }).userMessage ?? result.message);
+              // No toast: the assistant's reply already confirms the change.
             } else if (!result.success && result.message) {
-              deterministicFailureMessage = result.message;
-              if (!((result as any).requiresConfirmation)) toast.error(result.message);
+              if (!(result as any).skipped) deterministicFailureMessage = result.message;
+              if (!((result as any).requiresConfirmation) && !(result as any).skipped) toast.error(result.message);
             }
           } catch (err) {
             console.error("Deterministic decor placement notice:", err);
@@ -3344,9 +3404,9 @@ export function AIDesignAssistantSidebar({
           try {
             const result = await runChatTool(detSizeStep.tool, detSizeStep.args);
             if (result.success && !result.skipped && result.message) {
-              toast.success((result as { userMessage?: string }).userMessage ?? result.message);
+              // No toast: the assistant's reply already confirms the change.
             } else if (!result.success && result.message) {
-              if (!((result as any).requiresConfirmation)) toast.error(result.message);
+              if (!((result as any).requiresConfirmation) && !(result as any).skipped) toast.error(result.message);
             }
           } catch (err) {
             console.error("Deterministic object resize notice:", err);
@@ -3361,10 +3421,10 @@ export function AIDesignAssistantSidebar({
           try {
             const result = await runChatTool(step.tool, step.args);
             if (result.success && !result.skipped && result.message) {
-              toast.success((result as { userMessage?: string }).userMessage ?? result.message);
+              // No toast: the assistant's reply already confirms the change.
             } else if (!result.success && result.message) {
-              deterministicFailureMessage = result.message;
-              if (!((result as any).requiresConfirmation)) toast.error(result.message);
+              if (!(result as any).skipped) deterministicFailureMessage = result.message;
+              if (!((result as any).requiresConfirmation) && !(result as any).skipped) toast.error(result.message);
             }
           } catch (err) {
             console.error("Deterministic room placement notice:", err);
@@ -3383,7 +3443,7 @@ export function AIDesignAssistantSidebar({
               resAvoid.message &&
               resAvoid.message !== "OK"
             ) {
-              toast.success((resAvoid as { userMessage?: string }).userMessage ?? resAvoid.message);
+              // No toast: the assistant's reply already confirms the change.
             }
           } catch (err) {
             console.error("Avoid openings fallback notice:", err);
@@ -3406,17 +3466,19 @@ export function AIDesignAssistantSidebar({
               normalizedQuery,
             );
           const wantsGenerateImage =
-            isDesignGenerationRequest(normalizedQuery) ||
-            /\b(generate|render|draw|create\s+(?:an?\s+)?(?:custom\s+)?image)\b.*\b(ceiling|ceil|countertop|counter|floor(?:ing)?|wall|backsplash|tile|vanity|sink|faucet|chandelier|hood|design|image)\b/i.test(
-              normalizedQuery,
-            ) ||
-            (Boolean(activeGeneratedImageRef.current) &&
-              /\b(change|modify|edit|refine|make\s+it|add\s+.*\s+to\s+(?:it|that|the\s+image)|darker|lighter|warmer|cooler)\b/i.test(
-                normalizedQuery,
-              ) &&
-              !/\b(cabinets?|appliances?|table|chair|wall\s+opening|window|door)\b/i.test(
-                normalizedQuery,
-              ));
+            !isCapabilityQuestion(normalizedQuery) &&
+            ((hasSpecificDesignTarget(normalizedQuery) &&
+              (isDesignGenerationRequest(normalizedQuery) ||
+                /\b(generate|render|draw|create\s+(?:an?\s+)?(?:custom\s+)?image)\b.*\b(ceiling|ceil|countertop|counter|floor(?:ing)?|wall|backsplash|tile|vanity|sink|faucet|chandelier|hood|design|image)\b/i.test(
+                  normalizedQuery,
+                ))) ||
+              (Boolean(activeGeneratedImageRef.current) &&
+                /\b(change|modify|edit|refine|make\s+it|add\s+.*\s+to\s+(?:it|that|the\s+image)|darker|lighter|warmer|cooler)\b/i.test(
+                  normalizedQuery,
+                ) &&
+                !/\b(cabinets?|appliances?|table|chair|wall\s+opening|window|door)\b/i.test(
+                  normalizedQuery,
+                )));
 
           if (wantsPlaceActiveImage) {
             const inferredTarget = /\b(ceil|ceiling)\b/i.test(normalizedQuery)
@@ -3477,6 +3539,25 @@ export function AIDesignAssistantSidebar({
         // Send the real tool results (and the updated room) back to the model so
         // it can fix anything missed/wrong and write a reply based on facts.
         let finalReply: string = data.assistantMessage ? "" : rawReply;
+        // Voice speed: when every first-round action really ran, confirm NOW
+        // instead of waiting for the verification round(s) (each one is a full
+        // model round trip). Verification still runs; it only speaks again if
+        // it actually changed something more.
+        const isVoiceTurn = Boolean(options?.forceApi) && assistantModeRef.current === "voice";
+        const firstRoundLines = [...allResultLines];
+        let spokeEarly = false;
+        let followUpChangedRoom = false;
+        if (
+          isVoiceTurn &&
+          data.assistantMessage &&
+          !deterministicFailureMessage &&
+          firstRoundLines.length > 0 &&
+          firstRoundLines.every((l) => l.startsWith("SUCCESS"))
+        ) {
+          const modelText = withoutBareAck(data.reply ? cleanConversationalText(data.reply) : "");
+          speak(modelText || friendlyConfirmation(receipt) || "All set! Anything else you'd like to change?", { skipChatAppend: generatedImageThisTurnRef.current, receipt });
+          spokeEarly = true;
+        }
         if (data.assistantMessage) {
           const rounds: any[] = [
             {
@@ -3536,6 +3617,7 @@ export function AIDesignAssistantSidebar({
               try {
                 const r = await runChatTool(act.action, act.toolArgs && typeof act.toolArgs === "object" ? act.toolArgs : act);
                 recordResult(act.toolCallId, act.action, r, roundResults);
+                if (r.success && !r.skipped) followUpChangedRoom = true;
                 if (
                   r.success &&
                   !r.skipped &&
@@ -3544,9 +3626,9 @@ export function AIDesignAssistantSidebar({
                   r.message &&
                   r.message !== "OK"
                 ) {
-                  toast.success((r as { userMessage?: string }).userMessage ?? r.message);
+                  // No toast: the assistant's reply already confirms the change.
                 } else if (!r.success && r.message) {
-                  if (!((r as any).requiresConfirmation)) toast.error(r.message);
+                  if (!((r as any).requiresConfirmation) && !(r as any).skipped) toast.error(r.message);
                 }
               } catch (err: any) {
                 recordResult(
@@ -3582,7 +3664,7 @@ export function AIDesignAssistantSidebar({
           if (failed.length === 0) {
             return allResultLines.some((line) => line.startsWith("PENDING"))
               ? ""
-              : "Done.";
+              : friendlyConfirmation(receipt) || "All set! Anything else you'd like to change?";
           }
           return `Some changes didn't go through: ${failed
             .map((l) => l.replace(/^FAILED \([^)]*\):\s*/, ""))
@@ -3591,9 +3673,12 @@ export function AIDesignAssistantSidebar({
 
         const clean =
           deterministicFailureMessage ||
-          cleanConversationalText(finalReply || "") ||
+          withoutBareAck(cleanConversationalText(finalReply || "")) ||
           resultsSummary ||
-          cleanConversationalText(rawReply);
+          cleanConversationalText(rawReply) ||
+          "I didn't quite understand that. Could you rephrase your question?";
+        // Already confirmed after round 1 and verification changed nothing more.
+        if (spokeEarly && !followUpChangedRoom && !deterministicFailureMessage) return;
         speak(clean, { skipChatAppend: generatedImageThisTurnRef.current, receipt });
       } catch (err: any) {
         if (
@@ -3941,7 +4026,7 @@ export function AIDesignAssistantSidebar({
             turnId,
           };
           setSynchronizedCaptions(rawText);
-          appendChatTurn("user", rawText);
+          appendChatTurn("user", rawText, { isVoiceMessage: true });
           voiceHistoryStepsRef.current = { requested: requestedHistorySteps(rawText), ts: Date.now(), used: 0 };
           lastMutationToolRef.current = 0;
           lastDeterministicIntentRef.current = null;
@@ -3958,6 +4043,7 @@ export function AIDesignAssistantSidebar({
               sessionId: activeVoiceSessionIdRef.current,
               role: "user",
               content: rawText,
+              isVoiceMessage: true,
             }).catch(() => {});
           }
           const processVoiceCommand = handleProcessVoiceCommandRef.current;
@@ -3986,12 +4072,29 @@ export function AIDesignAssistantSidebar({
             voiceUtteranceRef.current.turnId === toolCall.turnId;
           const heard = currentTurn ? voiceUtteranceRef.current.text : null;
           const rawHeard = currentTurn ? voiceUtteranceRef.current.rawText : null;
+          if (
+            isDesignGenerationRequest(rawHeard) &&
+            !hasSpecificDesignTarget(rawHeard) &&
+            (toolCall.name === "generate_design_image" ||
+              toolCall.name === "show_catalog_shelf" ||
+              toolCall.name === "add_catalog_object")
+          ) {
+            return sanitizeToolResultForModel({
+              success: false,
+              skipped: true,
+              message:
+                "NOT EXECUTED: No item, surface, or room type was specified. Ask what the user wants designed before generating an image.",
+            });
+          }
           // "Create some door designs" means NEW AI designs, like in chat. If
           // the model opened a catalog shelf instead, generate them.
           // Same for a stock catalog item ("create some painting designs" must
           // not just hang the catalog painting).
           if (toolCall.name === "show_catalog_shelf" || toolCall.name === "add_catalog_object") {
-            if (isDesignGenerationRequest(heard)) {
+            if (
+              isDesignGenerationRequest(heard) &&
+              hasSpecificDesignTarget(heard)
+            ) {
               effectiveToolName = "generate_design_image";
               effectiveToolArgs = { prompt: heard };
             }
@@ -4314,9 +4417,9 @@ export function AIDesignAssistantSidebar({
             effectiveToolName !== "generate_design_image" &&
             result.message !== "OK"
           ) {
-            toast.success((result as { userMessage?: string }).userMessage ?? result.message);
+            // No toast: the assistant's reply already confirms the change.
           } else if (!result.success && result.message) {
-            if (!((result as any).requiresConfirmation)) toast.error(result.message);
+            if (!((result as any).requiresConfirmation) && !(result as any).skipped) toast.error(result.message);
           }
 
           // Only persist meaningful design mutation tools into DB history
@@ -4530,9 +4633,7 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
     const earlyCap = stopEarlyCapture();
     const earlyText = earlyCap?.finalText.trim() || "";
     if (earlyText.replace(/[^a-z0-9]/gi, "").length >= 3) {
-      handleProcessVoiceCommandRef.current?.(
-        earlyText,
-      );
+      handleProcessVoiceCommandRef.current?.(earlyText, { voiceMessage: true });
     }
 
     const SpeechRecognition =
@@ -4666,7 +4767,9 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
             text: textToRun,
             timestamp: now,
           };
-          handleProcessVoiceCommandRef.current?.(final.trim());
+          handleProcessVoiceCommandRef.current?.(final.trim(), {
+            voiceMessage: true,
+          });
         }
       };
 
@@ -5173,6 +5276,10 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
     isSidebarMountedRef.current = true;
     return () => {
       isSidebarMountedRef.current = false;
+      persistedVoiceObjectUrlsRef.current.forEach((url) =>
+        URL.revokeObjectURL(url),
+      );
+      persistedVoiceObjectUrlsRef.current.clear();
     };
   }, []);
 
@@ -5261,6 +5368,10 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
     if (!isOpen || !project?.id) return;
     if (hydratedProjectIdRef.current === project.id) return;
     hydratedProjectIdRef.current = project.id;
+    persistedVoiceObjectUrlsRef.current.forEach((url) =>
+      URL.revokeObjectURL(url),
+    );
+    persistedVoiceObjectUrlsRef.current.clear();
 
     Promise.all([
       ProjectApi.getProjectConversation(project.id, 100).catch((error) => {
@@ -5270,7 +5381,12 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
       loadProjectChatImages(project.id).catch(
         () => [] as StoredGeneratedPreview[],
       ),
-    ]).then(([res, savedPreviews]) => {
+      loadRecordedVoiceMessages(project.id).catch((error) => {
+        console.error("[Voice History] Load failed:", error);
+        toast.error("Saved voice messages could not be restored.");
+        return [];
+      }),
+    ]).then(([res, savedPreviews, recordedVoiceMessages]) => {
       if (!isSidebarMountedRef.current) return;
       const rows = res?.data?.messages || [];
       const persistedImageTurns = savedPreviews.map(previewToCaptionTurn);
@@ -5281,7 +5397,26 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
         if (lastImg) activeGeneratedImageRef.current = lastImg;
       }
 
-      const hydrated = Array.isArray(rows) ? toCaptionTurns(rows) : [];
+      const hydratedBase = Array.isArray(rows) ? toCaptionTurns(rows) : [];
+      const hydrated = mergeStoredVoiceMessages(
+        hydratedBase,
+        recordedVoiceMessages,
+        (blob) => {
+          const audioUrl = URL.createObjectURL(blob);
+          persistedVoiceObjectUrlsRef.current.add(audioUrl);
+          return audioUrl;
+        },
+        (message, audioUrl): CaptionTurn => ({
+          id: message.id,
+          sender: "user",
+          text: message.transcript,
+          audioUrl,
+          waveform: message.waveform,
+          durationSec: message.durationSec,
+          isVoiceMessage: true,
+          createdAt: new Date(message.createdAt).toISOString(),
+        }),
+      );
       const baseTurns =
         hydrated.length > 0
           ? hydrated.slice(-100)
@@ -5676,9 +5811,7 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
     const selectedForEdit = editingChatImageRef.current;
     if (
       selectedForEdit &&
-      !voiceToolNotAuthorized("generate_design_image", clean, {
-        editPrevious: true,
-      })
+      isImageEditRequest(clean)
     ) {
       appendChatTurn("user", clean);
       await runActiveImageEditPrompt(clean, selectedForEdit);
@@ -5776,10 +5909,35 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
       audioUrl: result.url,
       waveform: result.peaks,
       durationSec: result.durationSec,
+      isVoiceMessage: true,
     });
+    const voiceProjectId = projectRef.current?.id;
+    if (!voiceProjectId) {
+      toast.error("This voice message cannot be saved because the project is unavailable.");
+    }
+    const localAudioSaved = voiceProjectId
+      ? saveRecordedVoiceMessage({
+          id: userAudioTurnId,
+          projectId: voiceProjectId,
+          blob: result.blob,
+          waveform: result.peaks,
+          durationSec: result.durationSec,
+          transcript: "",
+          createdAt: Date.now(),
+        })
+          .then(() => true)
+          .catch((error) => {
+            console.error("[Voice History] Could not save recording locally:", error);
+            toast.error(
+              "This voice message could not be saved for playback after refresh.",
+            );
+            return false;
+          })
+      : Promise.resolve(false);
 
     setIsTranscribingClip(true);
     try {
+      const savedLocally = await localAudioSaved;
       const formData = new FormData();
       formData.append("file", result.blob, "voice-message.wav");
       const sttRes = await fetch(kitchenApiUrl("/ai/stt"), {
@@ -5790,9 +5948,24 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
       const rawTranscript =
         typeof sttData.transcript === "string" ? sttData.transcript.trim() : "";
 
-      const displayedTranscript = rawTranscript || "Voice message";
-
-      updateChatTurnText(userAudioTurnId, displayedTranscript);
+      updateChatTurnText(userAudioTurnId, rawTranscript);
+      if (savedLocally && voiceProjectId) {
+        try {
+          const updated = await updateRecordedVoiceMessage(
+            voiceProjectId,
+            userAudioTurnId,
+            {
+              transcript: rawTranscript,
+            },
+          );
+          if (!updated) throw new Error("Saved voice recording was not found.");
+        } catch (error) {
+          console.error("[Voice History] Could not save transcript locally:", error);
+          toast.error(
+            "The voice recording is saved, but its transcript could not be stored.",
+          );
+        }
+      }
 
       if (!rawTranscript) {
         speakText(
@@ -5801,16 +5974,38 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
         return;
       }
 
-      if (
-        projectRef.current?.id &&
-        rawTranscript !== lastRecordedUserSpeechRef.current
-      ) {
+      if (voiceProjectId && rawTranscript !== lastRecordedUserSpeechRef.current) {
         lastRecordedUserSpeechRef.current = rawTranscript;
-        ProjectApi.recordMessageTurn(projectRef.current.id, {
+        void ProjectApi.recordMessageTurn(voiceProjectId, {
           sessionId: activeVoiceSessionIdRef.current,
           role: "user",
           content: rawTranscript,
-        }).catch(() => {});
+          isVoiceMessage: true,
+        })
+          .then(async (response) => {
+            const serverMessageId = response?.data?.id;
+            if (savedLocally && serverMessageId) {
+              const linked = await updateRecordedVoiceMessage(
+                voiceProjectId,
+                userAudioTurnId,
+                {
+                  transcript: rawTranscript,
+                  serverMessageId,
+                },
+              );
+              if (!linked) {
+                console.warn(
+                  "[Voice History] Saved recording could not be linked to project history.",
+                );
+              }
+            }
+          })
+          .catch((error) => {
+            console.warn("[Conversation History] Voice transcript sync failed:", error);
+            toast.error(
+              "The voice note is saved on this device, but its transcript could not sync to project history.",
+            );
+          });
       }
 
       setIsTranscribingClip(false);
@@ -5820,11 +6015,7 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
         !/\b(place|put|apply|install|save)\b.*\b(ceiling|ceil|countertop|counter|floor(?:ing)?|wall|backsplash|uploads?)\b/i.test(
           rawTranscript,
         ) &&
-        !voiceToolNotAuthorized(
-          "generate_design_image",
-          rawTranscript,
-          { editPrevious: true },
-        )
+        isImageEditRequest(rawTranscript)
       ) {
         await runActiveImageEditPrompt(rawTranscript, selectedForEdit);
         return;
@@ -5847,7 +6038,7 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
       {/* SCREEN 1: VOICE MODE OR CHAT SECTION                                  */}
       {/* ===================================================================== */}
       {viewMode === "voice_orb" ? (
-        <div className="pointer-events-auto relative w-full max-w-[412px] sm:w-[404px] h-[calc(100dvh-11rem)] sm:h-full max-h-[calc(100dvh-11rem)] sm:max-h-full overflow-hidden rounded-[28px] bg-white px-4 py-4 sm:px-5 sm:py-5 border border-slate-200/80 ring-1 ring-slate-900/[0.06] shadow-[0_24px_64px_-12px_rgba(0,35,80,0.22),0_4px_20px_-4px_rgba(15,23,42,0.08)] flex flex-col gap-3 text-center">
+        <div className="pointer-events-auto relative w-full max-w-[412px] sm:w-[404px] h-[calc(100dvh-11rem)] sm:h-full max-h-[calc(100dvh-11rem)] sm:max-h-full overflow-hidden rounded-[28px] bg-[#f8fafc] px-4 py-4 sm:px-5 sm:py-5 border border-slate-200/80 ring-1 ring-slate-900/[0.06] shadow-[0_24px_64px_-12px_rgba(0,35,80,0.22),0_4px_20px_-4px_rgba(15,23,42,0.08)] flex flex-col gap-3 text-center">
           {/* Header with Chat | Voice Mode Switch */}
           <div className="relative z-10 w-full shrink-0">
             <LumaVoiceHeader
@@ -5862,7 +6053,7 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
             /* VOICE MODE: Sleek Animated 3D Orb + Quick Actions + Mic Dock  */
             /* ============================================================= */
             <>
-              <div className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-center gap-4 rounded-3xl bg-[radial-gradient(ellipse_at_center,rgba(0,63,125,0.07),transparent_70%)] px-4 py-4 overflow-hidden">
+              <div className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-center gap-2 overflow-hidden px-1 py-3">
                 <div className="relative flex items-center justify-center">
                   <div
                     className={`pointer-events-none absolute w-56 h-56 rounded-full bg-[#003f7d]/[0.08] blur-2xl transition-opacity duration-500 ${
@@ -5873,7 +6064,7 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
                   />
                   <LumaThreeOrb
                     state={orbState}
-                    size={172}
+                    size={144}
                     onClick={isSpeaking ? stopSpeaking : toggleCallState}
                     title={
                       isSpeaking
@@ -5921,41 +6112,13 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
                 </div>
 
                 {/* What the assistant is saying right now */}
-                <p className="min-h-[3.75rem] max-w-[300px] text-[13px] leading-relaxed text-slate-600 line-clamp-3">
+                <p className="max-w-[300px] text-[13px] leading-relaxed text-slate-600 line-clamp-3">
                   {(synchronizedCaptions || latestAssistantSpeech || "").trim() ||
                     (isCallActive
                       ? "Go ahead, I'm listening. Ask me to add, change or show anything in your room."
                       : "Tap the microphone to start talking with RS Remodeling AI.")}
                 </p>
               </div>
-
-              {/* Back to the generated designs page */}
-              {(latestDesignSet.length > 0 || activePendingImageJobs.length > 0) && (
-                <button
-                  type="button"
-                  onClick={() => setViewMode("generated_designs")}
-                  className="relative z-10 flex w-full shrink-0 items-center gap-3 rounded-2xl border border-slate-200 bg-white p-2 text-left shadow-2xs transition-colors hover:border-[#003f7d]/30 hover:bg-[#003f7d]/[0.03] cursor-pointer"
-                >
-                  <span className="flex -space-x-2">
-                    {latestDesignSet.slice(0, 3).map((img) => (
-                      <img
-                        key={img.id}
-                        src={img.imageDataUrl}
-                        alt=""
-                        className="h-9 w-9 rounded-lg border-2 border-white object-cover"
-                      />
-                    ))}
-                    {latestDesignSet.length === 0 && <span className="luma-skeleton h-9 w-9 rounded-lg" />}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[12px] font-semibold text-slate-800">
-                      {activePendingImageJobs.length > 0 ? "Creating designs" : `View designs (${latestDesignSet.length})`}
-                    </span>
-                    <span className="block text-[10.5px] text-slate-500">Compare and apply the options</span>
-                  </span>
-                  <ArrowLeft className="h-4 w-4 rotate-180 text-[#003f7d]" />
-                </button>
-              )}
 
               {/* Quick Voice / Tap Prompts for Instant 1-Tap Execution */}
               {latestDesignSet.length === 0 && activePendingImageJobs.length === 0 && (
@@ -5985,7 +6148,7 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
                         });
                       }
                     }}
-                    className="px-3 py-1.5 rounded-full bg-white hover:bg-[#003f7d]/[0.06] border border-slate-200 hover:border-[#003f7d]/30 text-[11.5px] font-medium text-slate-600 hover:text-[#003f7d] transition-colors cursor-pointer"
+                    className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-medium text-slate-600 transition-colors hover:border-[#003f7d]/30 hover:bg-[#003f7d]/[0.06] hover:text-[#003f7d] cursor-pointer"
                   >
                     “{quickCmd}”
                   </button>
@@ -6123,11 +6286,6 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
                 awaitingConfirmation={Boolean(pendingConfirmation)}
                 editingImageId={editingChatImage?.id || null}
                 pendingImages={pendingImageJobs}
-                onSaveGeneratedImage={(img) => {
-                  void saveChatImageToUploads(img).then(() => {
-                    toast.success(`Saved "${img.title}" to Project Assets`);
-                  });
-                }}
                 onSelectImageForEdit={(img) => {
                   activeGeneratedImageRef.current = img;
                   setEditingChatImage((prev) =>

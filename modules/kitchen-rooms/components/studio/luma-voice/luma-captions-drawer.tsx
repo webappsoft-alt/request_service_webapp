@@ -2,8 +2,9 @@
 
 import type { CeilingSpec, DoorSpec } from "@/modules/kitchen-rooms/lib/3d/parametric/architectural-spec";
 import React, { useEffect, useRef, useState } from "react";
-import { Bookmark, Bot, Check, Layers, Pause, Pencil, Play, X } from "lucide-react";
+import { AudioLines, Check, Layers, Pause, Pencil, Play, X } from "lucide-react";
 import { VoiceCoordinator } from "@/modules/kitchen-rooms/lib/voice/voice-coordinator";
+import { DesignAssistantMark } from "./design-assistant-mark";
 import type { ParametricObjectSpec } from "@/modules/kitchen-rooms/lib/3d/parametric/spec";
 import type { CabinetSpec } from "@/modules/kitchen-rooms/lib/3d/parametric/cabinet-spec";
 import { describeApplianceSpec, type ApplianceSpec } from "@/modules/kitchen-rooms/lib/3d/parametric/appliance-spec";
@@ -57,9 +58,11 @@ export interface CaptionTurn {
   id?: string;
   sender: "user" | "assistant";
   text: string;
+  createdAt?: string;
   audioUrl?: string;
   waveform?: number[];
   durationSec?: number;
+  isVoiceMessage?: boolean;
   /** Verified tool outcomes for this reply (read from the real room state). */
   receipt?: ActionReceiptItem[];
   generatedImage?: GeneratedChatImage;
@@ -245,7 +248,6 @@ interface LumaCaptionsDrawerProps {
   editingImageId?: string | null;
   /** Images being generated right now, drawn as placeholder cards. */
   pendingImages?: PendingImageJob[];
-  onSaveGeneratedImage?: (image: GeneratedChatImage) => void;
   onSelectImageForEdit?: (image: GeneratedChatImage) => void;
   onApplyGeneratedImage?: (image: GeneratedChatImage) => void;
 }
@@ -314,7 +316,7 @@ export function AssistantAvatar({ pulse = false }: { pulse?: boolean }) {
         pulse ? "animate-pulse" : ""
       }`}
     >
-      <Bot className="h-4 w-4" strokeWidth={2.2} />
+      <DesignAssistantMark className="h-5 w-5" />
     </span>
   );
 }
@@ -422,7 +424,6 @@ export function LumaCaptionsDrawer({
   awaitingConfirmation = false,
   editingImageId,
   pendingImages = [],
-  onSaveGeneratedImage,
   onSelectImageForEdit,
   onApplyGeneratedImage,
 }: LumaCaptionsDrawerProps) {
@@ -478,6 +479,9 @@ export function LumaCaptionsDrawer({
         const prev = displayTurns[idx - 1];
         const startsGroup = !prev || prev.sender !== turn.sender;
         const failed = turn.receipt?.filter((r) => !r.ok).length ?? 0;
+        const isGeneratedImageTitle =
+          Boolean(turn.generatedImage) &&
+          turn.text.trim() === turn.generatedImage?.title.trim();
         return (
           <div
             key={turn.id || `${idx}-${turn.sender}`}
@@ -499,11 +503,13 @@ export function LumaCaptionsDrawer({
               } ${
                 isUser
                   ? "bg-[#003f7d] text-white rounded-2xl rounded-br-md shadow-sm whitespace-pre-wrap"
-                  : "bg-white text-slate-700 rounded-2xl rounded-tl-md border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                  : turn.generatedImage
+                    ? "bg-transparent text-slate-700"
+                    : "bg-white text-slate-700 rounded-2xl rounded-tl-md shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
               }`}
             >
               {turn.audioUrl && (
-                <div className={turn.text ? "mb-1.5 pb-1.5 border-b border-current/15" : ""}>
+                <div className={turn.text && !turn.isVoiceMessage ? "mb-1.5 pb-1.5 border-b border-current/15" : ""}>
                   <VoiceMessageAudioBar
                     audioUrl={turn.audioUrl}
                     waveform={turn.waveform}
@@ -512,7 +518,29 @@ export function LumaCaptionsDrawer({
                   />
                 </div>
               )}
-              {turn.text && (isUser ? <div>{turn.text}</div> : <FormattedText text={turn.text} />)}
+              {isUser && turn.isVoiceMessage && !turn.audioUrl && (
+                <div className={turn.text ? "mb-1.5 flex items-center gap-1.5 text-[11.5px] font-medium text-white/85" : "flex items-center gap-1.5 text-[11.5px] font-medium text-white/85"}>
+                  <AudioLines className="h-4 w-4" aria-hidden="true" />
+                  <span>Voice message</span>
+                </div>
+              )}
+              {turn.text &&
+                (isUser && turn.isVoiceMessage ? (
+                  <details className="text-[11.5px]">
+                    <summary className="cursor-pointer font-medium text-white/75 hover:text-white">
+                      Show transcript
+                    </summary>
+                    <p className="mt-1 border-t border-white/20 pt-1.5">
+                      {turn.text}
+                    </p>
+                  </details>
+                ) : isUser ? (
+                  <div>{turn.text}</div>
+                ) : (
+                  <div className={isGeneratedImageTitle ? "font-bold text-slate-900" : ""}>
+                    <FormattedText text={turn.text} />
+                  </div>
+                ))}
               {!isUser && turn.receipt && turn.receipt.length > 0 && (
                 <div className="mt-2.5 overflow-hidden rounded-xl border border-slate-200/80 bg-slate-50/70">
                   <div className="flex items-center justify-between gap-2 border-b border-slate-200/70 px-2.5 py-1.5">
@@ -548,12 +576,12 @@ export function LumaCaptionsDrawer({
                 </div>
               )}
               {turn.generatedImage && (
-                <div className="mt-2 w-full min-w-0 max-w-full space-y-2 overflow-hidden rounded-xl border border-slate-200/90 bg-slate-50/70 p-2">
-                  <div className="relative aspect-[4/3] w-full max-w-full overflow-hidden rounded-lg border border-slate-200 bg-white">
+                <div className="mt-2 w-full min-w-0 max-w-full space-y-2 overflow-hidden">
+                  <div className="relative w-full max-w-full overflow-hidden">
                     <img
                       src={turn.generatedImage.imageDataUrl}
                       alt={turn.generatedImage.title || turn.generatedImage.itemType}
-                      className="block h-full w-full object-contain"
+                      className="block h-auto w-full object-contain"
                     />
                     <span className="absolute top-1.5 left-1.5 rounded-md bg-white/90 px-1.5 py-0.5 text-[9.5px] font-semibold text-slate-700 border border-slate-200/80 shadow-2xs">
                       {turn.generatedImage.itemType}
@@ -597,21 +625,7 @@ export function LumaCaptionsDrawer({
                       {turn.generatedImage.archSpecNote}
                     </div>
                   )}
-                  <div className="text-[11px] font-bold text-slate-900 truncate">
-                    {turn.generatedImage.title}
-                  </div>
                   <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                    {onSaveGeneratedImage && !turn.generatedImage.savedUploadId && (
-                      <button
-                        type="button"
-                        onClick={() => onSaveGeneratedImage(turn.generatedImage!)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10.5px] font-semibold text-slate-700 transition-colors hover:bg-slate-100 cursor-pointer"
-                        title="Save to Project Assets"
-                      >
-                        <Bookmark className="w-3 h-3" />
-                        <span>Save</span>
-                      </button>
-                    )}
                     {onSelectImageForEdit && (
                       <button
                         type="button"
@@ -669,7 +683,7 @@ export function LumaCaptionsDrawer({
       {showStreamingDraft && (
         <div className="mt-4 flex gap-2 justify-start">
           <AssistantAvatar pulse />
-          <div className="max-w-[86%] px-3.5 py-2.5 rounded-2xl rounded-tl-md border border-slate-200/80 bg-white text-slate-700 text-[12.5px] leading-relaxed">
+          <div className="max-w-[86%] px-3.5 py-2.5 rounded-2xl rounded-tl-md bg-white text-slate-700 text-[12.5px] leading-relaxed">
             {liveCaption}
             <span className="ml-0.5 inline-block h-3 w-[2px] translate-y-0.5 bg-[#003f7d]/60 animate-pulse" aria-hidden />
           </div>
@@ -705,12 +719,12 @@ export function LumaCaptionsDrawer({
           <div
             role="status"
             aria-live="polite"
-            className="flex items-center px-4 py-3 rounded-2xl rounded-tl-md border border-slate-200/80 bg-white"
+            className="flex items-center px-4 py-3 rounded-2xl rounded-tl-md bg-white"
           >
             <span className="flex items-center gap-1" aria-hidden>
-              <span className="w-2 h-2 rounded-full bg-[#003f7d]/70 animate-bounce [animation-delay:-0.3s]" />
-              <span className="w-2 h-2 rounded-full bg-[#003f7d]/70 animate-bounce [animation-delay:-0.15s]" />
-              <span className="w-2 h-2 rounded-full bg-[#003f7d]/70 animate-bounce" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#003f7d]/70 animate-bounce [animation-delay:-0.3s]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#003f7d]/70 animate-bounce [animation-delay:-0.15s]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#003f7d]/70 animate-bounce" />
             </span>
             <span className="sr-only">{PHASE_LABEL[phase === "idle" ? "thinking" : phase]}</span>
           </div>

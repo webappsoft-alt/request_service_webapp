@@ -68,6 +68,7 @@ export interface RecordMessagePayload {
   sessionId: string;
   role: "user" | "assistant" | "system" | "tool";
   content: string;
+  isVoiceMessage?: boolean;
   toolName?: string;
   toolArguments?: any;
   toolResult?: any;
@@ -79,6 +80,7 @@ export interface ProjectConversationMessage {
   sessionId: string;
   role: "user" | "assistant" | "system" | "tool";
   content: string;
+  isVoiceMessage?: boolean;
   toolName?: string | null;
   createdAt: string;
 }

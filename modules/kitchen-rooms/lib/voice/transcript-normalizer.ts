@@ -4,6 +4,18 @@
  */
 
 const PHONETIC_REPLACEMENTS: [RegExp, string][] = [
+  // "Wall" heard as "all/hall/ball/fall/war": only where "all" can't be meant
+  // ("the north all", "on the all", "upper all cabinets"). Plain "all cabinets"
+  // ("remove all cabinets") is never touched.
+  [/\b(north|south|east|west|left|right|back|front|side|opposite)\s+(?:all|hall|ball|fall|war|wal)s?\b(?!\s+(?:of|the|my|your|these|those)\b)/gi, "$1 wall"],
+  [/\b(on|to|along|against|across|of|onto|cover|covering)\s+the\s+(?:all|hall|ball|war|wal)\b(?!\s+(?:of|the|my|your)\b)/gi, "$1 the wall"],
+  [/\b(upper|top|overhead|hanging)\s+(?:all|hall|ball|war|wal)\s+(cabinets?|units?)\b/gi, "$1 wall $2"],
+  [/\b(?:all|hall|ball|war)\s+(cabinets?|units?)\s+(?:above|over|on top)\b/gi, "wall $1 above"],
+  [/\b(?:cabin\s+it|cabin\s+net|cab\s+net|cabbage\s+net|cabinette?)(s?)\b/gi, "cabinet$1"],
+  [/\b(?:chim\s*knee|chimmy|chimny|chimley)(s?)\b/gi, "chimney$1"],
+  [/\b(?:range\s+hold|range\s+food|ranch\s+hood)\b/gi, "range hood"],
+  [/\b(?:counter\s+top|counter\s+tub|counter\s+stop)(s?)\b/gi, "countertop$1"],
+
   // Spoken / ESL placement phrasing
   [/\b(?:i want|i need|i'd like|i would like)\s+that\s+(?:to\s+)?(place|put|add|insert)\b/gi, "I want to $1"],
   [/\bin\s+the\s+(north|south|east|west)\s+wall\b/gi, "on the $1 wall"],
@@ -84,7 +96,7 @@ const PHONETIC_REPLACEMENTS: [RegExp, string][] = [
   [/\b(?:frij|frige|frijj|refrijerator|refregerator|refrigerater)\b/gi, "fridge"],
   [/\bin the (north|south|east|west) wall\b/gi, "on the $1 wall"],
   // Keep singular vs plural: "a base cabinet" must never become "base cabinets".
-  [/\b(?:wall\s*cupboard|upper\s*cabinet|wall\s*cabinet)(s?)\b/gi, "upper cabinet$1"],
+  [/\b(?:upper\s+)?(?:wall\s*cupboard|upper\s*cabinet|wall\s*cabinet)(s?)\b/gi, "upper cabinet$1"],
   [/\b(?:base\s*cupboard|lower\s*cabinet|base\s*cabinet)(s?)\b/gi, "base cabinet$1"],
 
   // Architectural Wall Finishes & Textures

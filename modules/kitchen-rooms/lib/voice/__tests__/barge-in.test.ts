@@ -10,6 +10,7 @@ import {
   hasRealWords,
   isEchoOfAssistant,
   TRANSCRIPT_WAIT_MS,
+  SERVER_TURN_DETECTION,
 } from "@/modules/kitchen-rooms/lib/voice/barge-in";
 import { OpenAIRealtimeWebRTCClient } from "@/modules/kitchen-rooms/lib/voice/realtime-webrtc-client";
 import { VoiceCoordinator } from "@/modules/kitchen-rooms/lib/voice/voice-coordinator";
@@ -357,7 +358,7 @@ describe("live findings", () => {
     dc.server({ type: "output_audio_buffer.stopped" });
     vi.advanceTimersByTime(400);
     const last = dc.sent.filter((m) => m.type === "session.update").at(-1);
-    expect(last.session.audio.input.turn_detection.type).toBe("server_vad");
+    expect(last.session.audio.input.turn_detection.type).toBe(SERVER_TURN_DETECTION.type);
   });
 
   it("manual mode: unrelated speech is checked and dropped while playback recovers", async () => {

@@ -807,7 +807,7 @@ export const LUMA_TOOLS: Array<Record<string, unknown>> = [
     type: "function",
     name: "generate_design_image",
     description:
-      "Generates distinct standalone photorealistic images of architectural designs, surface finishes, or custom items directly in chat. For one item type, use prompt/itemType/count. If the user asks for multiple item types, use items with one separate prompt, itemType, and count per type; never combine different items into one image. Preserve the user's requested count for each type. Each image is standalone, never a collage or contact sheet. Maximum 4 images total per request. Set editPrevious true only when changing the most recently generated image itself; a request for new designs is not an edit.",
+      "Generates distinct standalone photorealistic images of architectural designs, surface finishes, or custom items directly in chat. Only call when the user has specified an item, surface, or room type; for a generic request like 'generate some designs', ask what they want designed and do not start generation. For one item type, use prompt/itemType/count. If the user asks for multiple item types, use items with one separate prompt, itemType, and count per type; never combine different items into one image. Preserve the user's requested count for each type. Each image is standalone, never a collage or contact sheet. Maximum 4 images total per request. Set editPrevious true only when changing the most recently generated image itself; a request for new designs is not an edit.",
     parameters: {
       type: "object",
       properties: {

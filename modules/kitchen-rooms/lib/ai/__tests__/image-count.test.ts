@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   decideImageCount,
   designOptionPrompt,
+  hasSpecificDesignTarget,
   isDesignGenerationRequest,
   normalizeImageGenerationRequests,
   resolveImageCount,
@@ -190,6 +191,23 @@ describe("isDesignGenerationRequest", () => {
       "make me a few countertop ideas",
       "render a white kitchen island",
     ]) expect(isDesignGenerationRequest(t), t).toBe(true);
+  });
+
+  it("does not generate from questions about generation capability", () => {
+    for (const text of [
+      "can you able to generate new designs for me",
+      "are you able to create a few kitchen designs",
+      "Can you tell me what you can generate?",
+    ]) {
+      expect(isDesignGenerationRequest(text), text).toBe(false);
+    }
+  });
+
+  it("requires a target item or surface before starting image generation", () => {
+    expect(hasSpecificDesignTarget("hey can you generate some designs")).toBe(false);
+    expect(hasSpecificDesignTarget("generate some designs for me")).toBe(false);
+    expect(hasSpecificDesignTarget("generate some ceiling and cabinet designs")).toBe(true);
+    expect(hasSpecificDesignTarget("create a modern bathroom style")).toBe(true);
   });
 
   it("ignores applying, browsing and room edits", () => {

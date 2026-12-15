@@ -25,12 +25,12 @@ import { isWhisperHallucination } from "@/modules/kitchen-rooms/lib/voice/transc
  * cut her off. A local detector + transcript check decides instead.
  */
 export const SERVER_TURN_DETECTION = {
-  type: "server_vad",
-  threshold: 0.55,
-  // Preserve the first word and give slower speakers room to begin.
-  prefix_padding_ms: 500,
-  // Do not split slower speech at a short mid-sentence pause.
-  silence_duration_ms: 1500,
+  // Semantic VAD ends the turn as soon as the user's sentence sounds finished
+  // (typically a few hundred ms) instead of waiting out a fixed 1.5 s of
+  // silence, yet still waits through a mid-sentence pause ("place a chimney
+  // in the center... and fill the rest with upper cabinets").
+  type: "semantic_vad",
+  eagerness: "auto",
   create_response: false,
   interrupt_response: false,
 } as const;

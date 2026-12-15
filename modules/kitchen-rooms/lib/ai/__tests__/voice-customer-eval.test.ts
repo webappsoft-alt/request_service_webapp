@@ -442,11 +442,12 @@ describe("Customer Voice Mode End-to-End Evaluation", () => {
       const intent = recognizeIntent(transcript, createAgentContextManager(), []);
 
       expect(intent.steps).toHaveLength(0);
+      // Browsing is read-only; which shelf to open is the model's decision.
       expect(
         voiceToolNotAuthorized("show_catalog_shelf", transcript, {
           category: "wall_designs",
         }),
-      ).toMatch(/transcript is ambiguous/);
+      ).toBeNull();
     });
 
     it("does not rewrite the preposition 'in' as an inch measurement", () => {

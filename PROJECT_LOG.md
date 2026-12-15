@@ -67,6 +67,25 @@ Newest first. Format: **what** — why · files.
 
 ### 2026-12-15
 
+- **Settings: Close account at the top right of the page** (client request). It moved out of the tab: customers see it in the profile header, Pros beside "Edit profile". The last tab is now "Your data" with only the PDF (still `?tab=data`). The fields of the confirm window now have placeholders, and it no longer says that records are kept or that booked jobs are not cancelled (client: sensitive). Pros still see what happens to their open work.
+  - Files: `components/account/{account-security-panels,account-settings-view}.tsx`, `components/portal/views/business-profile-detail-view.tsx`.
+- **Admin app: Restore asks first** (client request). Restore on Customers, Professionals and both detail pages opens a window with the name, who deleted the account and when, and what comes back. It replaces the one-click restore in the entry below. The button only shows for deleted accounts.
+  - Files (admin): `components/shared/deleted-account.jsx`, `pages/{UserManagement,user-detail,companies,company-detail}.jsx`.
+- **Settings: Save at the top right, "Your data and account" in its own tab** (client request). "Save profile" now sits at the top right of the Profile tab and "Back to home" is gone. Download PDF and Close account moved out of the Profile tab into a last tab (`?tab=data`), for customers and Pros. This replaces the placement in the entry below.
+  - Files: `components/account/account-settings-view.tsx`, `components/portal/views/business-profile-detail-view.tsx`.
+- **Settings in tabs, paged sign-ins, data as PDF, close account with a way back; admin Deleted filter + Restore** (client request). Needs the backend change of the same date.
+  - Customer Settings: Profile, Password, Preferences, Notifications, Recent sign-ins. Pro Business Profile page: Business profile, Password, Recent sign-ins. The open tab is in the address (`?tab=sign-ins`). On phones the tabs scroll sideways.
+  - Recent sign-ins is a table, 10 per page, each page loaded when it is opened.
+  - "Your data and account" at the end of the Profile tab: Download PDF, and Close account (says how many days there are to come back; Pros also see the 7-day hold on open work; the password field only shows when the account has one).
+  - After closing the account or changing the password, the login page confirms it (`lib/signed-out-notice.ts`). The password tab used to say "You will stay signed in", which was wrong: the server ends every session, so the user is now sent to sign in.
+  - Admin app: "Deleted" in the status filter of Customers and in Show on Professionals, with who deleted it, when, and until when the owner can sign in to restore. One-click Restore in the row and on the detail page. Deleted rows have no edit, status, delete or chat. Delete dialogs no longer say it can't be undone.
+  - Files: `components/account/{settings-tabs,account-security-panels}.tsx`, `lib/signed-out-notice.ts` (new); `components/account/{account-settings-view,customer-account-controls}.tsx`, `components/portal/views/business-profile-detail-view.tsx`, `app/(customer)/account/dashboard/settings/page.tsx`, `lib/api/customer-portal.ts`, `lib/data/customer-nav.ts`, `store/redux-provider.tsx`. Admin: `components/shared/deleted-account.jsx` (new), `components/shared/pro-access-warnings.jsx`, `pages/{UserManagement,companies,company-detail,user-detail}.jsx`, `store/api/{usersApi,companiesApi}.js`.
+- **Customer Settings > Notifications: "Tell me when…" matrix with Text / Email / App** (client request). Needs the backend change of the same date.
+  - Rows: the seven client events plus Messages and Support inquiries (already there). A box changes at once and saves by itself; "Saving / Saved" sits in the header (no toast, no layout shift); a failed save goes back. Other open tabs update live. Notes say what isn't sent yet (texts, seasonal, offers) and that the reminder goes out on the morning of the visit.
+  - Kept from before: whole-channel switches and the night hold-back for push (default times now 9 PM to 7 AM).
+  - App off for an event also stops the website pop-up (`silent` on socket events). The bell list keeps everything.
+  - Files: `components/account/customer-notification-settings.tsx` (new), `use-customer-preferences.ts`, `customer-account-controls.tsx`, `components/realtime/realtime-provider.tsx`, `components/socket/socket-api.ts`, `lib/api/customer-portal.ts`.
+
 - **Referral credit balance for customers, credit on approval in admin** (client request). Needs the backend change of the same date.
   - Plans & rewards: "Your credit balance" and "$25.00 credit added" on each approved friend. Billing & payments: "Referral credit" card, shown once there is credit. Both say credit isn't taken off invoices automatically, because nothing spends it yet.
   - Admin > Referrals: Approve adds the credit (the confirm window says so), the Reward column shows "Credit added" with the date, rejecting an approved referral warns that the credit is taken back. "Mark reward as given" is gone; "Add credit" shows only for referrals approved before this change. "Reward given" is now "Completed".

@@ -9,6 +9,7 @@ import { hydrateAuth, markSessionScope } from "./authSlice";
 import { clearSessionCaches } from "@/components/api/apiFuntions";
 import { toast } from "sonner";
 import { takeSessionReplacedNotice } from "@/lib/session-replaced";
+import { takeSignedOutNotice } from "@/lib/signed-out-notice";
 import {
   getActiveSlot,
   readSlot,
@@ -87,6 +88,17 @@ function SessionReplacedNotice() {
   return null;
 }
 
+/** After a password change or closing the account, the login page confirms it (once). */
+function SignedOutNotice() {
+  useEffect(() => {
+    const message = takeSignedOutNotice();
+    if (!message) return;
+    // Same wait as SessionReplacedNotice, for the same reason.
+    window.setTimeout(() => toast.success(message, { id: "signed-out-notice", duration: 10_000 }), 400);
+  }, []);
+  return null;
+}
+
 export function ReduxProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname() || "/";
   const storeRef = useRef<AppStore | null>(null);
@@ -101,6 +113,7 @@ export function ReduxProvider({ children }: { children: ReactNode }) {
     <Provider store={store}>
       <SessionScopeSync store={store} pathname={pathname} />
       <SessionReplacedNotice />
+      <SignedOutNotice />
       <PersistGate
         // Same element as `children`, so lifting the gate re-renders in place (no remount).
         loading={needsPersistGate(pathname) ? null : children}

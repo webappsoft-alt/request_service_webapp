@@ -174,7 +174,8 @@ export async function deleteCustomerDocument(id: string) {
   await deleteData(userApi.document(id), { silent: true });
 }
 
-export type ChannelChoice = { email?: boolean; push?: boolean };
+export type NotificationChannel = "text" | "email" | "push";
+export type ChannelChoice = Partial<Record<NotificationChannel, boolean>>;
 export type QuietHours = { enabled: boolean; start: string; end: string; timeZone?: string };
 export type CustomerPreferences = {
   contactMethod?: "" | "text" | "email" | "phone";
@@ -189,14 +190,22 @@ export type CustomerPreferences = {
   notifications: {
     push: boolean;
     email: boolean;
+    /** Every event with every channel (the customer's choice, else the default). */
     events: Record<string, ChannelChoice>;
     quietHours: QuietHours | null;
   };
   eventKeys?: string[];
+  /** Choices that are saved but have nothing sending them yet. */
+  eventsNotSentYet?: string[];
+  /** false = no notification is texted yet; Text choices are only saved. */
+  textAlertsActive?: boolean;
+  textQuietHours?: { start: string; end: string };
 };
-export type PreferencesUpdate = Partial<Omit<CustomerPreferences, "notifications" | "eventKeys">> & {
-  notifications?: Partial<{ push: boolean; email: boolean; events: Record<string, ChannelChoice>; quietHours: QuietHours }>;
-};
+/** Only what is sent changes, down to a single event + channel. */
+export type NotificationsUpdate = Partial<{ push: boolean; email: boolean; events: Record<string, ChannelChoice>; quietHours: QuietHours }>;
+export type PreferencesUpdate = Partial<
+  Omit<CustomerPreferences, "notifications" | "eventKeys" | "eventsNotSentYet" | "textAlertsActive" | "textQuietHours">
+> & { notifications?: NotificationsUpdate };
 
 export async function getCustomerPreferences(): Promise<CustomerPreferences> {
   return dataOf<CustomerPreferences>(await getData(userApi.preferences, undefined, { silent: true, force: true }));
@@ -208,23 +217,51 @@ export async function saveCustomerPreferences(update: PreferencesUpdate): Promis
 
 export type SignInEvent = { id: string; status: string; device: string; method: string; isNewDevice: boolean; location: string; at: string };
 
-export async function getSignInActivity(): Promise<SignInEvent[]> {
-  const data = dataOf<{ items?: SignInEvent[] }>(await getData(userApi.signInActivity, undefined, { silent: true, force: true }));
-  return Array.isArray(data.items) ? data.items : [];
+export type SignInPage = { items: SignInEvent[]; page: number; total: number; totalPages: number };
+
+/** One page of sign-ins, newest first (customers and Pros). */
+export async function getSignInActivityPage(page: number, limit = 10): Promise<SignInPage> {
+  const data = dataOf<{ items?: SignInEvent[]; pagination?: { total?: number; totalPages?: number } }>(
+    await getData(userApi.signInActivity, { page, limit }, { silent: true, force: true }),
+  );
+  return {
+    items: Array.isArray(data.items) ? data.items : [],
+    page,
+    total: Number(data.pagination?.total) || 0,
+    totalPages: Math.max(1, Number(data.pagination?.totalPages) || 1),
+  };
 }
 
-/** Downloads the customer's data as a JSON file. */
-export async function downloadMyData() {
-  const body = await getData(userApi.exportData, undefined, { silent: true, force: true });
-  const blob = new Blob([JSON.stringify(body, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
+/** Downloads the signed-in customer's or Pro's data as a PDF. */
+export async function downloadMyDataPdf() {
+  const file = await getData<ArrayBuffer>(
+    userApi.exportData,
+    { format: "pdf", timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+    {
+      silent: true,
+      force: true,
+      config: {
+        responseType: "arraybuffer",
+        // Errors still come as JSON: decode them, so the usual session and error handling works.
+        transformResponse: (data: unknown, headers: unknown, status?: number) => {
+          if (!(data instanceof ArrayBuffer) || (status && status < 400)) return data;
+          try {
+            return JSON.parse(new TextDecoder().decode(data));
+          } catch {
+            return null;
+          }
+        },
+      },
+    },
+  );
+  const url = URL.createObjectURL(new Blob([file], { type: "application/pdf" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = `my-data-${new Date().toISOString().slice(0, 10)}.json`;
+  link.download = `my-data-${new Date().toISOString().slice(0, 10)}.pdf`;
   document.body.appendChild(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
 /** pending → approved (reward added to the credit balance) or rejected. handled = completed. */
@@ -246,8 +283,24 @@ export async function getCustomerRewards(): Promise<CustomerRewards> {
   return dataOf<CustomerRewards>(await getData(userApi.rewards, undefined, { silent: true, force: true }));
 }
 
-export async function closeCustomerAccount(input: { password?: string; reason?: string }) {
-  await postData(userApi.closeAccount, { confirm: "CLOSE", ...input }, { silent: true });
+export type CloseAccountInfo = {
+  /** Signing in within this many days brings a closed account back. */
+  restoreDays: number;
+  /** false = the account only signs in with Google. */
+  needsPassword: boolean;
+  /** Pros: open work is on hold this long, then closed. */
+  workHoldDays: number | null;
+};
+
+export async function getCloseAccountInfo(): Promise<CloseAccountInfo> {
+  return dataOf<CloseAccountInfo>(await getData(userApi.closeAccount, undefined, { silent: true, force: true }));
+}
+
+/** Customer or Pro closes their own account (kept, and restorable by signing in again). */
+export async function closeAccount(input: { password?: string; reason?: string }) {
+  return dataOf<{ restoreDays: number; restoreUntil: string | null }>(
+    await postData(userApi.closeAccount, { confirm: "CLOSE", ...input }, { silent: true }),
+  );
 }
 
 /* ───────────── Pro / crew side: read-only home info on an order or job ───────────── */

@@ -11,6 +11,7 @@ import {
   type PropsWithChildren,
 } from "react";
 import { toast } from "sonner";
+import { applyRemotePreferences } from "@/components/account/use-customer-preferences";
 import { useSocket } from "@/components/socket/SocketProvider";
 import {
   joinChatThread,
@@ -112,6 +113,8 @@ function showNotificationToast(
     },
   });
 }
+
+const isSilent = (payload: unknown) => (payload as { silent?: boolean } | null)?.silent === true;
 
 function broadcastRealtime(detail: Record<string, unknown>) {
   if (typeof window === "undefined") return;
@@ -294,6 +297,8 @@ export function RealtimeProvider({ children }: PropsWithChildren) {
       setLastNotificationAt(Date.now());
       broadcastRealtime({ type: "NEW_NOTIFICATION", payload });
       broadcastRealtime({ type: "CUSTOMER_BADGE_INVALIDATE", payload });
+      // The customer turned App off for this event: lists and badges update, no pop-up.
+      if (isSilent(raw)) return;
       if (payload.title) {
         const type = String(payload.type || "");
         // LEAD_CREATED already toasts once per request number — skip duplicate NEW_LEAD.
@@ -484,7 +489,7 @@ export function RealtimeProvider({ children }: PropsWithChildren) {
         broadcastRealtime({ type: "ESTIMATE_SENT", payload });
         broadcastRealtime({ type: "CUSTOMER_BADGE_INVALIDATE", payload });
         // Fallback toast when NEW_NOTIFICATION is delayed or only guest-bound.
-        if (authRole === "customer") {
+        if (authRole === "customer" && !isSilent(payload)) {
           const number = String(payload?.number || "").trim();
           showNotificationToast(
             "Estimate ready to review & sign",
@@ -499,7 +504,7 @@ export function RealtimeProvider({ children }: PropsWithChildren) {
         broadcastRealtime({ type: "CUSTOMER_BADGE_INVALIDATE", payload });
         // Domain event always reaches guest + user rooms; toast here so customers
         // still see it when NEW_NOTIFICATION is delayed or only guest-bound.
-        if (authRole === "customer") {
+        if (authRole === "customer" && !isSilent(payload)) {
           const title =
             (typeof payload?.title === "string" && payload.title.trim()) ||
             "Service scheduled";
@@ -519,6 +524,7 @@ export function RealtimeProvider({ children }: PropsWithChildren) {
         broadcastRealtime({ type: "PAYMENT_RECEIVED", payload });
         broadcastRealtime({ type: "CUSTOMER_BADGE_INVALIDATE", payload });
       }),
+      onSocketEvent("CUSTOMER_PREFERENCES_UPDATED", applyRemotePreferences),
       onSocketEvent("CUSTOMER_BADGE_INVALIDATE", (payload) => {
         broadcastRealtime({ type: "CUSTOMER_BADGE_INVALIDATE", payload });
       }),
@@ -554,6 +560,7 @@ export function RealtimeProvider({ children }: PropsWithChildren) {
         );
         const status = String(payload?.status || "");
         const action = String(payload?.action || "");
+        if (isSilent(payload)) return;
         // Role-aware fallback toasts when NEW_NOTIFICATION is delayed/missed.
         if (
           (status === "BOOKING_REQUESTED" || action === "requested") &&

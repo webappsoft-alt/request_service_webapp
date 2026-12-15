@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { CalendarDays, Globe, MapPin, Phone, ShieldCheck, Users } from "lucide-react";
+import { CalendarDays, FileDown, Globe, KeyRound, MapPin, Phone, ShieldCheck, Store, Users } from "lucide-react";
 import Image from "next/image";
+import { AccountDataPanel, ChangePasswordForm, CloseAccountButton, RecentSignIns } from "@/components/account/account-security-panels";
+import { SettingsTabs } from "@/components/account/settings-tabs";
 import { PortfolioView } from "@/components/portal/views/portfolio-view";
 import { PortalPage } from "@/components/portal/portal-page";
 import {
@@ -412,19 +414,8 @@ export function BusinessProfileDetailView() {
     ));
   };
 
-  return (
-    <PortalPage
-      eyebrow="Public listing"
-      title="Business Profile"
-      description="Review your public company details. Edit any section to finish what’s left."
-      actions={
-        <Button asChild size="sm" className="h-8">
-          <Link href={setup.next?.href || "/pro/dashboard/profile"}>
-            {setup.percent < 100 ? "Continue setup" : "Edit profile"}
-          </Link>
-        </Button>
-      }
-    >
+  const profile = (
+    <div className="flex flex-col gap-4 sm:gap-5">
       {setup.percent < 100 ? (
         <Card className={`${softCardClass} bg-primary/[0.03]`}>
           <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -647,6 +638,34 @@ export function BusinessProfileDetailView() {
       <div className="mt-4">
         <PortfolioView embedded />
       </div>
+    </div>
+  );
+
+  return (
+    <PortalPage
+      eyebrow="Public listing"
+      title="Business Profile"
+      description="Review your public company details. Edit any section to finish what’s left."
+      actions={
+        <>
+          <CloseAccountButton />
+          <Button asChild size="sm" className="h-8">
+            <Link href={setup.next?.href || "/pro/dashboard/profile"}>
+              {setup.percent < 100 ? "Continue setup" : "Edit profile"}
+            </Link>
+          </Button>
+        </>
+      }
+    >
+      <SettingsTabs
+        tabs={[
+          // Kept in the page: its two columns measure themselves (useBalancedColumns).
+          { value: "profile", label: "Business profile", icon: Store, content: profile, keepMounted: true },
+          { value: "password", label: "Password", icon: KeyRound, content: <ChangePasswordForm /> },
+          { value: "sign-ins", label: "Recent sign-ins", icon: ShieldCheck, content: <RecentSignIns /> },
+          { value: "data", label: "Your data", icon: FileDown, content: <AccountDataPanel pro /> },
+        ]}
+      />
     </PortalPage>
   );
 }

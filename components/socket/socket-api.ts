@@ -167,6 +167,8 @@ export type RealtimeEvents = {
     all?: boolean;
     unreadCount?: number;
   };
+  /** The customer's saved preferences, after a save on any of their tabs or devices. */
+  CUSTOMER_PREFERENCES_UPDATED: Record<string, unknown>;
   CUSTOMER_BADGE_INVALIDATE: {
     reason?: string;
     threadId?: string;

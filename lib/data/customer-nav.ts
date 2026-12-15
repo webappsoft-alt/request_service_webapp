@@ -171,7 +171,7 @@ export const customerNavGroups: CustomerNavGroup[] = [
        id: "account",
        label: "Account",
        items: [
-         { href: customerPaths.settings, label: "Settings", icon: Settings, description: "Profile, password and notifications" },
+         { href: customerPaths.settings, label: "Settings", icon: Settings, description: "Profile, password, notifications and sign-ins" },
          {
            href: customerPaths.site,
            label: "Back to site",

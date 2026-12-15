@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Camera, KeyRound, Loader2, LogOut, MapPin, UserRound } from "lucide-react";
+import { Bell, Camera, FileDown, KeyRound, Loader2, LogOut, MapPin, ShieldCheck, SlidersHorizontal, UserRound } from "lucide-react";
 import { toast } from "sonner";
-import { PasswordInput } from "@/components/auth/password-input";
+import { AccountDataPanel, ChangePasswordForm, CloseAccountButton, RecentSignIns } from "@/components/account/account-security-panels";
+import { CustomerNotificationsPanel, CustomerPreferencesPanel } from "@/components/account/customer-account-controls";
+import { SettingsTabs } from "@/components/account/settings-tabs";
 import { AuthPhoneInput } from "@/components/auth/auth-phone-input";
 import {
   handleUserLogout,
@@ -22,7 +23,6 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Container, Section } from "@/components/layout/container";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
@@ -128,13 +128,8 @@ export function AccountSettingsView({
   const [avatarUrl, setAvatarUrl] = useState<string | undefined>();
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
-  const [oldPassword, setOldPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-
   const [savingProfile, setSavingProfile] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
-  const [savingPassword, setSavingPassword] = useState(false);
   const formReadyRef = useRef(false);
 
   useEffect(() => {
@@ -398,47 +393,107 @@ export function AccountSettingsView({
     }
   }
 
-  async function onSavePassword(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const profileForm = (
+    <form onSubmit={onSaveProfile} className="grid gap-6">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-base font-semibold">Your details</h2>
+        <Button
+          type="submit"
+          disabled={savingProfile || uploadingImage}
+        >
+          {savingProfile ? (
+            <>
+              <Loader2 className="size-4 animate-spin" />
+              Saving…
+            </>
+          ) : (
+            "Save profile"
+          )}
+        </Button>
+      </div>
+      <FieldGroup>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field>
+            <FieldLabel htmlFor="settings-first-name">
+              First name
+            </FieldLabel>
+            <Input
+              id="settings-first-name"
+              autoComplete="given-name"
+              value={firstName}
+              onChange={(event) => setFirstName(event.target.value)}
+              required
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="settings-last-name">
+              Last name
+            </FieldLabel>
+            <Input
+              id="settings-last-name"
+              autoComplete="family-name"
+              value={lastName}
+              onChange={(event) => setLastName(event.target.value)}
+              required
+            />
+          </Field>
+        </div>
 
-    if (oldPassword.length < 1) {
-      toast.error("Enter your current password.");
-      return;
-    }
-    // Same rule as signup and the server (/user/update-password).
-    if (newPassword.length < 8 || /\s/.test(newPassword)) {
-      toast.error("Password must be at least 8 characters and can't contain spaces");
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      toast.error("New passwords do not match.");
-      return;
-    }
-    if (oldPassword === newPassword) {
-      toast.error("New password must be different from your current password.");
-      return;
-    }
+        <Field>
+          <FieldLabel htmlFor="settings-email">Email</FieldLabel>
+          <Input
+            id="settings-email"
+            type="email"
+            autoComplete="email"
+            value={email}
+            disabled
+            readOnly
+            className="cursor-not-allowed bg-muted/60 text-muted-foreground"
+          />
+          <p className="text-xs text-muted-foreground">
+            Email can’t be changed from your profile.
+          </p>
+        </Field>
 
-    setSavingPassword(true);
-    try {
-      const res = await putData<{ message?: string }>(
-        userApi.updatePassword,
-        {
-          oldPassword,
-          newPassword,
-        },
-        { silent: true },
-      );
-      setOldPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
-      toast.success(res?.message || "Password updated successfully");
-    } catch (error) {
-      showApiErrorToast(error, "Could not update your password.");
-    } finally {
-      setSavingPassword(false);
-    }
-  }
+        <Field>
+          <FieldLabel htmlFor="settings-phone">Phone</FieldLabel>
+          <AuthPhoneInput
+            id="settings-phone"
+            value={phone}
+            onChange={setPhone}
+            placeholder="Enter phone number"
+          />
+        </Field>
+
+        <AddressFields
+          idPrefix="settings"
+          value={{
+            address: streetAddress,
+            city,
+            state,
+            zip,
+            lat: Number.isFinite(Number(latitude))
+              ? Number(latitude)
+              : null,
+            lng: Number.isFinite(Number(longitude))
+              ? Number(longitude)
+              : null,
+            label: streetAddress,
+          }}
+          onChange={(next) => {
+            setStreetAddress(next.address);
+            setCity(next.city);
+            setState(next.state);
+            setZip(next.zip);
+            setLatitude(next.lat != null ? String(next.lat) : "");
+            setLongitude(next.lng != null ? String(next.lng) : "");
+            if (next.state && !country) setCountry("US");
+          }}
+          addressPlaceholder="Start typing your address…"
+        />
+      </FieldGroup>
+    </form>
+  );
 
   const formCard = (
         <div className="overflow-hidden rounded-2xl border border-input bg-card/95 shadow-[0_1px_0_rgba(15,23,42,0.04),0_18px_48px_-28px_rgba(0,63,125,0.4)] backdrop-blur-sm">
@@ -499,204 +554,26 @@ export function AccountSettingsView({
                   account as soon as the upload finishes.
                 </p>
               </div>
+              <CloseAccountButton className="shrink-0 sm:self-start" />
             </div>
           </div>
 
           <div className="px-5 py-6 sm:px-8 sm:py-8">
-            <Tabs defaultValue="profile" className="gap-6">
-              <TabsList
-                variant="line"
-                className="h-auto w-full justify-start gap-0 border-b border-input pb-0"
-              >
-                <TabsTrigger
-                  value="profile"
-                  className="h-10 flex-none rounded-none px-4 data-active:text-primary"
-                >
-                  <UserRound className="size-4" />
-                  Profile
-                </TabsTrigger>
-                <TabsTrigger
-                  value="password"
-                  className="h-10 flex-none rounded-none px-4 data-active:text-primary"
-                >
-                  <KeyRound className="size-4" />
-                  Password
-                </TabsTrigger>
-              </TabsList>
-
-              <TabsContent value="profile" className="mt-2 outline-none">
-                <form onSubmit={onSaveProfile} className="grid gap-6">
-                  <FieldGroup>
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                      <Field>
-                        <FieldLabel htmlFor="settings-first-name">
-                          First name
-                        </FieldLabel>
-                        <Input
-                          id="settings-first-name"
-                          autoComplete="given-name"
-                          value={firstName}
-                          onChange={(event) => setFirstName(event.target.value)}
-                          required
-                        />
-                      </Field>
-                      <Field>
-                        <FieldLabel htmlFor="settings-last-name">
-                          Last name
-                        </FieldLabel>
-                        <Input
-                          id="settings-last-name"
-                          autoComplete="family-name"
-                          value={lastName}
-                          onChange={(event) => setLastName(event.target.value)}
-                          required
-                        />
-                      </Field>
-                    </div>
-
-                    <Field>
-                      <FieldLabel htmlFor="settings-email">Email</FieldLabel>
-                      <Input
-                        id="settings-email"
-                        type="email"
-                        autoComplete="email"
-                        value={email}
-                        disabled
-                        readOnly
-                        className="cursor-not-allowed bg-muted/60 text-muted-foreground"
-                      />
-                      <p className="text-xs text-muted-foreground">
-                        Email can’t be changed from your profile.
-                      </p>
-                    </Field>
-
-                    <Field>
-                      <FieldLabel htmlFor="settings-phone">Phone</FieldLabel>
-                      <AuthPhoneInput
-                        id="settings-phone"
-                        value={phone}
-                        onChange={setPhone}
-                        placeholder="Enter phone number"
-                      />
-                    </Field>
-
-                    <AddressFields
-                      idPrefix="settings"
-                      value={{
-                        address: streetAddress,
-                        city,
-                        state,
-                        zip,
-                        lat: Number.isFinite(Number(latitude))
-                          ? Number(latitude)
-                          : null,
-                        lng: Number.isFinite(Number(longitude))
-                          ? Number(longitude)
-                          : null,
-                        label: streetAddress,
-                      }}
-                      onChange={(next) => {
-                        setStreetAddress(next.address);
-                        setCity(next.city);
-                        setState(next.state);
-                        setZip(next.zip);
-                        setLatitude(next.lat != null ? String(next.lat) : "");
-                        setLongitude(next.lng != null ? String(next.lng) : "");
-                        if (next.state && !country) setCountry("US");
-                      }}
-                      addressPlaceholder="Start typing your address…"
-                    />
-                  </FieldGroup>
-
-                  <div className="flex flex-wrap items-center gap-3 border-t border-input pt-5">
-                    <Button
-                      type="submit"
-                      disabled={savingProfile || uploadingImage}
-                    >
-                      {savingProfile ? (
-                        <>
-                          <Loader2 className="size-4 animate-spin" />
-                          Saving…
-                        </>
-                      ) : (
-                        "Save profile"
-                      )}
-                    </Button>
-                    <Button asChild type="button" variant="ghost">
-                      <Link href={customerPaths.site}>Back to home</Link>
-                    </Button>
-                  </div>
-                </form>
-              </TabsContent>
-
-              <TabsContent value="password" className="mt-2 outline-none">
-                <form onSubmit={onSavePassword} className="grid gap-6">
-                  <div className="rounded-xl border border-input bg-muted/40 px-4 py-3 text-sm leading-6 text-muted-foreground">
-                    Choose a strong password you do not use elsewhere. You will
-                    stay signed in after updating it.
-                  </div>
-
-                  <FieldGroup>
-                    <Field>
-                      <FieldLabel htmlFor="settings-old-password">
-                        Current password
-                      </FieldLabel>
-                      <PasswordInput
-                        id="settings-old-password"
-                        autoComplete="current-password"
-                        placeholder="Enter your current password"
-                        value={oldPassword}
-                        onChange={(event) => setOldPassword(event.target.value)}
-                        required
-                      />
-                    </Field>
-                    <Field>
-                      <FieldLabel htmlFor="settings-new-password">
-                        New password
-                      </FieldLabel>
-                      <PasswordInput
-                        id="settings-new-password"
-                        autoComplete="new-password"
-                        placeholder="At least 8 characters"
-                        value={newPassword}
-                        onChange={(event) => setNewPassword(event.target.value)}
-                        required
-                        minLength={8}
-                      />
-                    </Field>
-                    <Field>
-                      <FieldLabel htmlFor="settings-confirm-password">
-                        Confirm new password
-                      </FieldLabel>
-                      <PasswordInput
-                        id="settings-confirm-password"
-                        autoComplete="new-password"
-                        placeholder="Re-enter your new password"
-                        value={confirmPassword}
-                        onChange={(event) =>
-                          setConfirmPassword(event.target.value)
-                        }
-                        required
-                        minLength={8}
-                      />
-                    </Field>
-                  </FieldGroup>
-
-                  <div className="flex flex-wrap items-center gap-3 border-t border-input pt-5">
-                    <Button type="submit" disabled={savingPassword}>
-                      {savingPassword ? (
-                        <>
-                          <Loader2 className="size-4 animate-spin" />
-                          Updating…
-                        </>
-                      ) : (
-                        "Update password"
-                      )}
-                    </Button>
-                  </div>
-                </form>
-              </TabsContent>
-            </Tabs>
+            <SettingsTabs
+              tabs={[
+                {
+                  value: "profile",
+                  label: "Profile",
+                  icon: UserRound,
+                  content: profileForm,
+                },
+                { value: "password", label: "Password", icon: KeyRound, content: <ChangePasswordForm /> },
+                { value: "preferences", label: "Preferences", icon: SlidersHorizontal, content: <CustomerPreferencesPanel /> },
+                { value: "notifications", label: "Notifications", icon: Bell, content: <CustomerNotificationsPanel /> },
+                { value: "sign-ins", label: "Recent sign-ins", icon: ShieldCheck, content: <RecentSignIns /> },
+                { value: "data", label: "Your data", icon: FileDown, content: <AccountDataPanel /> },
+              ]}
+            />
           </div>
         </div>
   );

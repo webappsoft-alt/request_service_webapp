@@ -67,6 +67,8 @@ Newest first. Format: **what** — why · files.
 
 ### 2026-12-15
 
+- **Admin app: Scrape History on Pros by State & City** (client request). Needs the backend change of the same date. New tab (`/companies/coverage?tab=history`): a table of scrape runs with the key ending, credits, new pros, duplicates and status, a search and a state filter. Each run has its own page (`/companies/coverage/scrapes/:id`) with its states and cities.
+  - Files (admin): `components/shared/scrape-history.jsx`, `pages/scrape-run-detail.jsx`, `lib/scrape-runs.js` (new); `pages/pro-coverage.jsx`, `App.jsx`, `lib/workspace-tabs.js`, `store/api/companiesApi.js`.
 - **Settings: Close account at the top right of the page** (client request). It moved out of the tab: customers see it in the profile header, Pros beside "Edit profile". The last tab is now "Your data" with only the PDF (still `?tab=data`). The fields of the confirm window now have placeholders, and it no longer says that records are kept or that booked jobs are not cancelled (client: sensitive). Pros still see what happens to their open work.
   - Files: `components/account/{account-security-panels,account-settings-view}.tsx`, `components/portal/views/business-profile-detail-view.tsx`.
 - **Admin app: Restore asks first** (client request). Restore on Customers, Professionals and both detail pages opens a window with the name, who deleted the account and when, and what comes back. It replaces the one-click restore in the entry below. The button only shows for deleted accounts.

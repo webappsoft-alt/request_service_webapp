@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { AuthShell, authLinkClass } from "@/components/auth/auth-shell";
 import { Button } from "@/components/ui/button";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { PasswordInput } from "@/components/auth/password-input";
 import { AuthPhoneInput } from "@/components/auth/auth-phone-input";
 import { Input } from "@/components/ui/input";
@@ -14,7 +14,7 @@ import {
   AddressFields,
   type AddressFieldsValue,
 } from "@/components/shared/address-fields";
-import { postData, showApiErrorToast } from "@/components/api/apiFuntions";
+import { extractErrorMessage, postData, showApiErrorToast } from "@/components/api/apiFuntions";
 import { authApi } from "@/components/api/ApiRoutesFile";
 import {
   TurnstileField,
@@ -26,6 +26,7 @@ import {
   savePendingRegistration,
   type PendingCustomerRegistration,
 } from "@/lib/auth/pending-registration";
+import { cleanReferralCode, isReferralCodeError } from "@/lib/auth/referral-code";
 
 const emptyAddress: AddressFieldsValue = {
   address: "",
@@ -43,9 +44,6 @@ function CustomerRegisterFormInner() {
   const nextPath = searchParams.get("next")?.trim() || "";
   const safeNext =
     nextPath.startsWith("/") && !nextPath.startsWith("//") ? nextPath : null;
-  // Referral link from another customer (`?ref=CODE`); only short letter/number codes are kept.
-  const refParam = (searchParams.get("ref") || "").trim().toUpperCase();
-  const referralCode = /^[A-Z0-9]{4,20}$/.test(refParam) ? refParam : undefined;
   const loginHref = safeNext
     ? `/login?next=${encodeURIComponent(safeNext)}`
     : "/login";
@@ -57,6 +55,9 @@ function CustomerRegisterFormInner() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [addressFields, setAddressFields] =
     useState<AddressFieldsValue>(emptyAddress);
+  // Filled from a friend's link (`?ref=CODE`); the customer can change or clear it.
+  const [referralCode, setReferralCode] = useState(() => cleanReferralCode(searchParams.get("ref")));
+  const [referralError, setReferralError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState("");
   const humanChecked = !turnstileEnabled || Boolean(turnstileToken);
@@ -123,11 +124,27 @@ function CustomerRegisterFormInner() {
       phone: phone.trim(),
       zip: addressFields.zip.trim() || undefined,
       location: buildLocation(),
-      referralCode,
+      referralCode: referralCode || undefined,
     };
 
     setSubmitting(true);
     try {
+      if (draft.referralCode) {
+        try {
+          await postData(
+            authApi.checkReferral,
+            { code: draft.referralCode, email: draft.email, phone: draft.phone },
+            { silent: true, skipLogoutOn401: true },
+          );
+        } catch (error) {
+          // Only a refused code stops here; on any other failure the API checks it again at sign-up.
+          if (isReferralCodeError(error)) {
+            setReferralError(extractErrorMessage(error));
+            document.getElementById("referral-code")?.focus();
+            return;
+          }
+        }
+      }
       const data = await postData<{ message?: string }>(
         authApi.sendOtp,
         { email: draft.email, phone: draft.phone },
@@ -248,6 +265,25 @@ function CustomerRegisterFormInner() {
               />
             </Field>
           </div>
+          <Field data-invalid={referralError ? true : undefined}>
+            <FieldLabel htmlFor="referral-code">Referral code (optional)</FieldLabel>
+            <Input
+              id="referral-code"
+              name="referralCode"
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              placeholder="Have a friend’s code? Enter it here"
+              value={referralCode}
+              onChange={(event) => {
+                setReferralCode(cleanReferralCode(event.target.value));
+                setReferralError("");
+              }}
+              aria-invalid={referralError ? true : undefined}
+              aria-describedby={referralError ? "referral-code-error" : undefined}
+            />
+            {referralError ? <FieldError id="referral-code-error">{referralError}</FieldError> : null}
+          </Field>
         </FieldGroup>
         <TurnstileField onToken={setTurnstileToken} />
         <Button type="submit" size="xl" disabled={!canSubmit || submitting}>

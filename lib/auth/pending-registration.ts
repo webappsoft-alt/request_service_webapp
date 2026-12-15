@@ -35,7 +35,7 @@ export type PendingCustomerRegistration = {
     zip?: string;
     state?: string;
   };
-  /** From a friend's link (`/register?ref=CODE`); the backend ignores unknown codes. */
+  /** Typed, or from a friend's link (`/register?ref=CODE`). The API refuses a wrong code. */
   referralCode?: string;
 };
 

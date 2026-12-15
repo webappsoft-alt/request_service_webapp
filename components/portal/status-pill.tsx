@@ -1,13 +1,15 @@
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
+export type StatusPillTone = "neutral" | "success" | "warning" | "danger" | "primary";
+
 export function StatusPill({
   label,
   tone = "neutral",
   className,
 }: {
   label: string;
-  tone?: "neutral" | "success" | "warning" | "danger" | "primary";
+  tone?: StatusPillTone;
   className?: string;
 }) {
   return (

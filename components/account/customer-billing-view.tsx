@@ -11,6 +11,8 @@ import { PortalPage } from "@/components/portal/portal-page";
 import { StatusPill, moneyTone } from "@/components/portal/status-pill";
 import { Button } from "@/components/ui/button";
 import { CenteredSpinner } from "@/components/ui/spinner";
+import { getCustomerRewards, type CustomerRewards } from "@/lib/api/customer-portal";
+import { useCachedResource } from "@/lib/client-cache";
 import { customerPaths } from "@/lib/customer-paths";
 import { formatDate, formatMoney, formatShortDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -39,6 +41,26 @@ const methodLabel = (method: string) => {
   if (clean === "ach") return "ACH";
   return clean ? clean.charAt(0).toUpperCase() + clean.slice(1) : "Payment";
 };
+
+/** Referral credit, shown once there is some. Same cached data as Plans & rewards. */
+function ReferralCreditCard() {
+  const { data } = useCachedResource<CustomerRewards>("customer:rewards", getCustomerRewards);
+  if (!data?.creditBalance) return null;
+  return (
+    <section className="rounded-xl border border-input bg-card px-4 py-3.5 shadow-xs">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="text-sm font-semibold">Referral credit</h3>
+        <span className="text-lg font-semibold text-primary tabular-nums">{formatMoney(data.creditBalance)}</span>
+      </div>
+      <p className="mt-1 text-xs text-muted-foreground">
+        Credit isn&apos;t taken off invoices automatically.{" "}
+        <Link href={customerPaths.plans} className="font-medium text-primary hover:underline">
+          View details
+        </Link>
+      </p>
+    </section>
+  );
+}
 
 /**
  * Billing & payments: balance due, paid this year, every invoice (pay / view / PDF on the invoice
@@ -247,6 +269,7 @@ export function CustomerBillingView() {
             </div>
 
             <aside className="space-y-4">
+              <ReferralCreditCard />
               <SpendingInsight paid={totals.paid} outstanding={totals.outstanding} />
 
               {byPro.length ? (

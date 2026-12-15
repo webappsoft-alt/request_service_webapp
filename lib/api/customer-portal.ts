@@ -227,9 +227,18 @@ export async function downloadMyData() {
   URL.revokeObjectURL(url);
 }
 
+/** pending → approved (reward added to the credit balance) or rejected. handled = completed. */
+export type ReferralStatus = "pending" | "approved" | "handled" | "rejected";
+
 export type CustomerRewards = {
   referralCode: string;
   referredCount: number;
+  /** USD for one approved referral; 0 = no reward offered. Added only after an admin approves. */
+  rewardAmount?: number;
+  /** USD of referral credit. Not taken off invoices: nothing spends it yet. */
+  creditBalance?: number;
+  referralCounts?: Record<ReferralStatus | "total", number>;
+  referrals?: { id: string; name: string; status: ReferralStatus; rewardAmount: number; joinedAt: string | null; creditedAt?: string | null }[];
   memberships: { provider: { id: string; companyName: string; slug: string }; membership: string }[];
 };
 

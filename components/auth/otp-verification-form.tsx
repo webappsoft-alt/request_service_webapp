@@ -38,6 +38,7 @@ import {
   savePendingRegistration,
   type PendingRegistration,
 } from "@/lib/auth/pending-registration";
+import { isReferralCodeError } from "@/lib/auth/referral-code";
 import type { DemoRole } from "@/lib/auth/demo-session";
 import { proPaths } from "@/lib/pro-paths";
 import { cn } from "@/lib/utils";
@@ -176,9 +177,11 @@ function OtpVerificationFormInner({
   const successHref = isProvider
     ? proPaths.dashboard
     : safeNext || "/";
-  const registerHrefWithNext = safeNext
-    ? `${registerHref}?next=${encodeURIComponent(safeNext)}`
-    : registerHref;
+  // "Go back to sign up" keeps the return page and the referral code.
+  const registerQuery = new URLSearchParams();
+  if (safeNext) registerQuery.set("next", safeNext);
+  if (pending?.kind === "customer" && pending.referralCode) registerQuery.set("ref", pending.referralCode);
+  const registerHrefWithNext = registerQuery.size ? `${registerHref}?${registerQuery}` : registerHref;
 
   useEffect(() => {
     const draft = readPendingRegistration();
@@ -292,7 +295,15 @@ function OtpVerificationFormInner({
       );
       router.replace(successHref);
     } catch (error) {
-      showApiErrorToast(error, "Invalid verification code.");
+      if (draft.kind === "customer" && draft.referralCode && isReferralCodeError(error)) {
+        // Checked on the sign-up form, so this is rare (the friend's account closed meanwhile): don't block the sign-up.
+        const next = { ...draft, referralCode: undefined };
+        savePendingRegistration(next);
+        setPending(next);
+        toast.error("The referral code no longer works, so we removed it. Tap Verify again to finish.");
+      } else {
+        showApiErrorToast(error, "Invalid verification code.");
+      }
       // The token was spent on the failed attempt; a retry needs a new one.
       if (sentCheck) askForHumanCheck();
     } finally {

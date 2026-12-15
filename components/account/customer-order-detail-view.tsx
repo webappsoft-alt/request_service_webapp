@@ -31,6 +31,7 @@ import {
 import { toast } from "sonner";
 import { putData, showApiErrorToast } from "@/components/api/apiFuntions";
 import { ordersApi } from "@/components/api/ApiRoutesFile";
+import { OrderLifecycleStepper, type LifecycleStep } from "@/components/account/order-lifecycle-stepper";
 import { PortalPage } from "@/components/portal/portal-page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -76,15 +77,7 @@ function normalizeWebsiteUrl(raw: string): string {
   return `https://${value}`;
 }
 
-type TimelineStep = {
-  id: string;
-  label: string;
-  detail?: string;
-  done: boolean;
-  current?: boolean;
-};
-
-function buildTimelineSteps(order: CustomerOrderDetail): TimelineStep[] {
+function buildTimelineSteps(order: CustomerOrderDetail): LifecycleStep[] {
   const statusUpper = String(order.status || "").toUpperCase();
   const jobStatus = String(order.jobStatus || "").toLowerCase();
 
@@ -749,47 +742,7 @@ export function CustomerOrderDetailView({
               </div>
             </div>
 
-            <div className="mt-6">
-              <ol className="relative grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-                {timelineSteps.map((step, idx) => (
-                  <li key={step.id} className="relative flex flex-col items-start">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={cn(
-                          "flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-colors",
-                          step.done
-                            ? "bg-primary text-primary-foreground shadow-xs"
-                            : step.current
-                              ? "border-2 border-primary bg-background text-primary"
-                              : "border border-input bg-muted text-muted-foreground",
-                        )}
-                      >
-                        {step.done ? (
-                          <Check className="size-3.5 stroke-[2.5]" />
-                        ) : (
-                          idx + 1
-                        )}
-                      </span>
-                      <span
-                        className={cn(
-                          "text-xs font-medium",
-                          step.done || step.current
-                            ? "text-foreground"
-                            : "text-muted-foreground",
-                        )}
-                      >
-                        {step.label}
-                      </span>
-                    </div>
-                    {step.detail ? (
-                      <p className="mt-1 pl-8 text-[11px] text-muted-foreground">
-                        {step.detail}
-                      </p>
-                    ) : null}
-                  </li>
-                ))}
-              </ol>
-            </div>
+            <OrderLifecycleStepper steps={timelineSteps} className="mt-6" />
           </section>
 
           {/* PROJECT STAGES — the estimate's stages and the crew's shared updates (pro jobs) */}

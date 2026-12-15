@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import type { ExternalRating, Review } from "@/lib/types";
 
 /** The business's rating from its listing source — rating only (no source name), never mixed into ours. */
-function ExternalRatingSummary({ external }: { external: ExternalRating }) {
+export function ExternalRatingSummary({ external }: { external: ExternalRating }) {
   const count = external.totalReviews || 0;
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border-soft bg-card px-4 py-3">
@@ -19,7 +19,7 @@ function ExternalRatingSummary({ external }: { external: ExternalRating }) {
   );
 }
 
-function initials(name: string) {
+export function initials(name: string) {
   return name
     .replace(/\./g, "")
     .split(/\s+/)
@@ -29,21 +29,22 @@ function initials(name: string) {
     .join("");
 }
 
-function Stars({ value }: { value: number }) {
+export function Stars({ value }: { value: number }) {
   return (
-    <span className="flex items-center gap-0.5" aria-label={`${value} out of 5 stars`}>
-      {Array.from({ length: 5 }, (_, index) => (
-        <Star
-          key={index}
-          className={cn(
-            "size-3.5",
-            index < Math.round(value)
-              ? "fill-warning text-warning"
-              : "text-muted-foreground/30"
-          )}
-          aria-hidden="true"
-        />
-      ))}
+    <span role="img" className="flex items-center gap-0.5" aria-label={`${value.toFixed(1)} out of 5 stars`}>
+      {Array.from({ length: 5 }, (_, index) => {
+        const fill = Math.max(0, Math.min(1, value - index));
+        return (
+          <span key={index} className="relative size-3.5 shrink-0" aria-hidden="true">
+            <Star className="absolute inset-0 size-3.5 text-muted-foreground/30" />
+            {fill > 0 ? (
+              <span className="absolute inset-y-0 left-0 overflow-hidden" style={{ width: `${fill * 100}%` }}>
+                <Star className="size-3.5 max-w-none fill-warning text-warning" />
+              </span>
+            ) : null}
+          </span>
+        );
+      })}
     </span>
   );
 }

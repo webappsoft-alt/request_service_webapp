@@ -399,6 +399,9 @@ export const publicApi = {
   professional: (slug: string) => `public/professionals/${slug}`,
   /** GET related professionals for a pro or fixed service */
   professionalsRelated: "public/professionals/related",
+  /** GET visible customer reviews for a professional (page, limit, rating, sort, search) */
+  professionalReviews: (idOrSlug: string) =>
+    `public/professionals/${idOrSlug}/reviews`,
   /** GET public portfolio showcase for a professional by id or slug */
   professionalPortfolio: (idOrSlug: string) =>
     `public/professionals/${idOrSlug}/portfolio`,

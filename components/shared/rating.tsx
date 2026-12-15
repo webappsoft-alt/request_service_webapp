@@ -24,7 +24,7 @@ export function Rating({
       </span>
       {typeof count === "number" ? (
         <span className="text-sm text-muted-foreground">
-          ({count.toLocaleString("en-US")} reviews)
+          ({count.toLocaleString("en-US")} {count === 1 ? "review" : "reviews"})
         </span>
       ) : null}
     </div>

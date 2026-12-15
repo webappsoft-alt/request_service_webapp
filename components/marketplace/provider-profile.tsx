@@ -17,6 +17,7 @@ import {
 import { FixedServiceCatalog } from "@/components/marketplace/fixed-service-catalog";
 import { ProviderChat } from "@/components/marketplace/provider-chat";
 import { ProviderReviews } from "@/components/marketplace/provider-reviews";
+import { ProviderReviewsBrowser } from "@/components/marketplace/provider-reviews-browser";
 import { ProviderCard } from "@/components/shared/provider-card";
 import { ProviderLogo } from "@/components/shared/provider-logo";
 import { Rating } from "@/components/shared/rating";
@@ -300,12 +301,22 @@ export function ProviderProfile({
                 <p className="eyebrow text-muted-foreground">Reviews</p>
                 <h2 className="mt-1 text-2xl font-semibold">What customers say</h2>
               </div>
-              <ProviderReviews
-                reviews={provider.reviews}
-                rating={provider.rating}
-                reviewCount={provider.reviewCount}
-                externalRating={provider.externalRating}
-              />
+              {isLive ? (
+                <ProviderReviewsBrowser
+                  key={provider.id}
+                  providerId={provider.id}
+                  companyName={provider.companyName}
+                  reviewCount={provider.reviewCount}
+                  externalRating={provider.externalRating}
+                />
+              ) : (
+                <ProviderReviews
+                  reviews={provider.reviews}
+                  rating={provider.rating}
+                  reviewCount={provider.reviewCount}
+                  externalRating={provider.externalRating}
+                />
+              )}
             </section>
           </div>
 

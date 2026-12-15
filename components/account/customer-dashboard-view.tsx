@@ -35,6 +35,7 @@ import { Button } from "@/components/ui/button";
 import { customerPaths } from "@/lib/customer-paths";
 import { formatMoney, formatShortDate } from "@/lib/format";
 import { formatOrderMoney, orderServiceTitle } from "@/lib/orders/order-display";
+import { cn } from "@/lib/utils";
 import { isActiveVisit, isUpcomingVisit, sortUpcoming } from "@/lib/orders/customer-visits";
 import type { CustomerOrderListItem } from "@/lib/types/order-booking";
 import { formatOrderStatus } from "@/lib/orders/order-status";
@@ -289,7 +290,7 @@ export function CustomerDashboardView() {
   /** Tracker: the visit happening now, else the next booked one with a time. */
   const trackedVisit =
     upcomingVisits.find(isActiveVisit) || upcomingVisits.find((order) => Boolean(order.booking?.startTime)) || null;
-  const comingUp = upcomingVisits.filter((order) => order !== trackedVisit).slice(0, 3);
+  const comingUp = upcomingVisits.filter((order) => order !== trackedVisit);
 
   const [pendingChangeOrders, setPendingChangeOrders] = useState<
     CustomerChangeOrder[]
@@ -448,38 +449,47 @@ export function CustomerDashboardView() {
       {/* Phase 1 redesign: what's happening now + what needs the customer + what's next.
           (Replaces the change-order banner; change orders are rows in "Needs your attention".) */}
       <div style={enterStyle(6)} className={`${ENTER_CLASS} grid gap-4 xl:grid-cols-3`}>
-        <div className="space-y-4 xl:col-span-2">
-          {trackedVisit ? <VisitTrackerCard order={trackedVisit} /> : null}
+        {trackedVisit ? <VisitTrackerCard order={trackedVisit} className="min-w-0 xl:col-span-2" /> : null}
+        {/* Beside the tracker this card takes the tracker's height (its content is out of the flow
+            there) and the visits scroll inside; on its own or on phones it stops at 20rem. */}
+        <section
+          className={cn(
+            "relative min-w-0 overflow-hidden rounded-xl border border-input bg-card shadow-xs",
+            trackedVisit ? "xl:min-h-60" : "xl:col-span-3",
+          )}
+        >
+          <div className={cn("flex max-h-80 flex-col", trackedVisit && "xl:absolute xl:inset-0 xl:max-h-none")}>
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-input px-4 py-3">
+              <h2 className="text-sm font-semibold">Coming up</h2>
+              <Link href={customerPaths.appointments} className="text-xs font-medium text-primary hover:text-primary/80">
+                All appointments
+              </Link>
+            </div>
+            {comingUp.length ? (
+              <ul className="min-h-0 flex-1 divide-y divide-input overflow-y-auto overscroll-contain">
+                {comingUp.map((order) => (
+                  <li key={order.id}>
+                    <VisitRow order={order} compact />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="flex flex-1 flex-col items-start justify-center gap-2 px-4 py-6">
+                <p className="text-sm font-medium">{trackedVisit ? "Nothing else booked" : "No visits booked"}</p>
+                <p className="text-xs text-muted-foreground">Book a fixed-price service or request a quote.</p>
+                <Button asChild size="sm" variant="outline" className="mt-1">
+                  <Link href="/services">Book a service</Link>
+                </Button>
+              </div>
+            )}
+          </div>
+        </section>
+        <div className="min-w-0 xl:col-span-3">
           <CustomerActionCenter
             rows={attentionRows}
             loading={(estimatesLoading && !estimates.length) || (invoicesLoading && !invoices.length)}
           />
         </div>
-        <section className="flex flex-col overflow-hidden rounded-xl border border-input bg-card shadow-xs">
-          <div className="flex items-center justify-between gap-3 border-b border-input px-4 py-3">
-            <h2 className="text-sm font-semibold">Coming up</h2>
-            <Link href={customerPaths.appointments} className="text-xs font-medium text-primary hover:text-primary/80">
-              All appointments
-            </Link>
-          </div>
-          {comingUp.length ? (
-            <ul className="divide-y divide-input">
-              {comingUp.map((order) => (
-                <li key={order.id}>
-                  <VisitRow order={order} compact />
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="flex flex-1 flex-col items-start justify-center gap-2 px-4 py-6">
-              <p className="text-sm font-medium">{trackedVisit ? "Nothing else booked" : "No visits booked"}</p>
-              <p className="text-xs text-muted-foreground">Book a fixed-price service or request a quote.</p>
-              <Button asChild size="sm" variant="outline" className="mt-1">
-                <Link href="/services">Book a service</Link>
-              </Button>
-            </div>
-          )}
-        </section>
       </div>
 
       <div style={enterStyle(7)} className={`${ENTER_CLASS} grid gap-4 xl:grid-cols-3`}>

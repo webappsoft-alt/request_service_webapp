@@ -72,7 +72,7 @@ export type CustomerInvoicesPagination = {
 
 export type CustomerInvoicesQuery = { page?: number; limit?: number; search?: string };
 
-/** Identifies which page/search the rows in `items` belong to. */
+/** Cache key of one list request: "all" (no page) or one page + search. */
 export function customerInvoicesKey(arg?: CustomerInvoicesQuery | void) {
   if (!arg || arg.page == null) return "all";
   return JSON.stringify({
@@ -82,14 +82,25 @@ export function customerInvoicesKey(arg?: CustomerInvoicesQuery | void) {
   });
 }
 
+/** One server page of the Invoices table. */
+export type CustomerInvoicesPage = {
+  items: CustomerInvoice[];
+  pagination: CustomerInvoicesPagination | null;
+};
+
+/** Saved pages / searches kept in memory; the oldest is dropped after this. */
+const MAX_CACHED_PAGES = 30;
+
 type CustomerInvoicesState = {
+  /** Every invoice (dashboard, Billing & payments). The Invoices table uses `pages`. */
   items: CustomerInvoice[];
   loading: boolean;
   loaded: boolean;
-  /** Any list request in flight (incl. silent background refreshes). */
-  fetching: boolean;
-  loadedKey: string | null;
-  pagination: CustomerInvoicesPagination | null;
+  /** Invoices table pages by `customerInvoicesKey`: shown at once on a revisit, then refreshed. */
+  pages: Record<string, CustomerInvoicesPage>;
+  /** Last page loaded: stays on screen while a page that isn't saved yet loads. */
+  lastPageKey: string | null;
+  pageError: string | null;
   error: string | null;
   detail: CustomerInvoice | null;
   detailLoading: boolean;
@@ -100,9 +111,9 @@ const initialState: CustomerInvoicesState = {
   items: [],
   loading: false,
   loaded: false,
-  fetching: false,
-  loadedKey: null,
-  pagination: null,
+  pages: {},
+  lastPageKey: null,
+  pageError: null,
   error: null,
   detail: null,
   detailLoading: false,
@@ -333,27 +344,42 @@ const customerInvoicesSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(fetchCustomerInvoices.pending, (state) => {
+      .addCase(fetchCustomerInvoices.pending, (state, action) => {
+        if (customerInvoicesKey(action.meta.arg) !== "all") {
+          state.pageError = null;
+          return;
+        }
         state.loading = !state.loaded;
-        state.fetching = true;
         state.error = null;
       })
       .addCase(fetchCustomerInvoices.fulfilled, (state, action) => {
+        const key = customerInvoicesKey(action.meta.arg);
+        if (key !== "all") {
+          // Re-added at the end, so the first key is always the oldest.
+          delete state.pages[key];
+          state.pages[key] = action.payload;
+          state.lastPageKey = key;
+          const keys = Object.keys(state.pages);
+          if (keys.length > MAX_CACHED_PAGES) delete state.pages[keys[0]];
+          return;
+        }
         state.loading = false;
-        state.fetching = false;
         state.loaded = true;
         state.items = action.payload.items;
-        state.pagination = action.payload.pagination;
-        state.loadedKey = customerInvoicesKey(action.meta.arg);
       })
       .addCase(fetchCustomerInvoices.rejected, (state, action) => {
-        state.loading = false;
-        state.fetching = false;
-        state.loaded = true;
-        state.error =
+        const message =
           typeof action.payload === "string"
             ? action.payload
             : "Could not load invoices.";
+        if (customerInvoicesKey(action.meta.arg) !== "all") {
+          // Saved pages stay on screen when a refresh fails.
+          state.pageError = message;
+          return;
+        }
+        state.loading = false;
+        state.loaded = true;
+        state.error = message;
       })
       .addCase(fetchCustomerInvoiceDetail.pending, (state) => {
         state.detailLoading = !state.detail;
@@ -380,9 +406,11 @@ const customerInvoicesSlice = createSlice({
             payments: [payment, ...(state.detail.payments || [])],
           };
         }
-        const index = state.items.findIndex((item) => item.id === invoice?.id);
-        if (index !== -1 && invoice) {
-          state.items[index] = { ...state.items[index], ...invoice };
+        if (!invoice) return;
+        // Same invoice in the full list and in every saved table page.
+        for (const list of [state.items, ...Object.values(state.pages).map((page) => page.items)]) {
+          const index = list.findIndex((item) => item.id === invoice.id);
+          if (index !== -1) list[index] = { ...list[index], ...invoice };
         }
       });
   },
@@ -393,16 +421,14 @@ export const { clearCustomerInvoices, clearCustomerInvoiceDetail } =
 
 export const selectCustomerInvoices = (state: RootState) =>
   state.customerInvoices?.items ?? [];
-export const selectCustomerInvoicesPagination = (state: RootState) =>
-  state.customerInvoices?.pagination ?? null;
-/**
- * Table spinner only when the table would show a different page/search (or on
- * first load). Refreshing the rows already on screen stays silent.
- */
-export const selectCustomerInvoicesTableLoading =
+/** The saved page for this page/search, or null when it was never loaded. */
+export const selectCustomerInvoicesPage =
   (arg: CustomerInvoicesQuery) => (state: RootState) =>
-    Boolean(state.customerInvoices?.fetching) &&
-    state.customerInvoices?.loadedKey !== customerInvoicesKey(arg);
+    state.customerInvoices?.pages?.[customerInvoicesKey(arg)] ?? null;
+export const selectCustomerInvoicesLastPage = (state: RootState) =>
+  state.customerInvoices?.pages?.[state.customerInvoices.lastPageKey ?? ""] ?? null;
+export const selectCustomerInvoicesPageError = (state: RootState) =>
+  state.customerInvoices?.pageError ?? null;
 export const selectCustomerInvoicesLoading = (state: RootState) =>
   Boolean(state.customerInvoices?.loading);
 export const selectCustomerInvoiceDetail = (state: RootState) =>

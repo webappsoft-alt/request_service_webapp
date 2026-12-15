@@ -16,9 +16,9 @@ import { selectAuth, selectIsAuthenticated } from "@/store/authSlice";
 import {
   CUSTOMER_INVOICES_PAGE_LIMIT,
   fetchCustomerInvoices,
-  selectCustomerInvoices,
-  selectCustomerInvoicesPagination,
-  selectCustomerInvoicesTableLoading,
+  selectCustomerInvoicesLastPage,
+  selectCustomerInvoicesPage,
+  selectCustomerInvoicesPageError,
 } from "@/store/customerInvoicesSlice";
 
 function statusLabel(status: string) {
@@ -36,15 +36,19 @@ export function CustomerInvoicesDashboardView() {
   const dispatch = useAppDispatch();
   const auth = useAppSelector(selectAuth);
   const isAuthenticated = useAppSelector(selectIsAuthenticated);
-  const invoices = useAppSelector(selectCustomerInvoices);
-  const pagination = useAppSelector(selectCustomerInvoicesPagination);
-  const loaded = useAppSelector((state) => Boolean(state.customerInvoices?.loaded));
   const [page, setPage] = useState(1);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const query = { page, limit: CUSTOMER_INVOICES_PAGE_LIMIT, search };
-  // Spinner only when page/search changes the dataset; revisits refresh silently.
-  const tableLoading = useAppSelector(selectCustomerInvoicesTableLoading(query));
+  // A page already loaded shows at once and refreshes silently. The spinner is only for a
+  // page/search that isn't saved yet; the last rows stay under it.
+  const saved = useAppSelector(selectCustomerInvoicesPage(query));
+  const lastPage = useAppSelector(selectCustomerInvoicesLastPage);
+  const pageError = useAppSelector(selectCustomerInvoicesPageError);
+  const shown = saved ?? lastPage;
+  const invoices = shown?.items ?? [];
+  const pagination = shown?.pagination ?? null;
+  const tableLoading = !saved && !pageError;
 
   // Debounce typing so search hits the API once the customer pauses.
   useEffect(() => {
@@ -74,7 +78,7 @@ export function CustomerInvoicesDashboardView() {
     );
   }, [auth.hydrated, isAuthenticated, router, dispatch, page, search]);
 
-  if (!auth.hydrated || (!loaded && !invoices.length)) {
+  if (!auth.hydrated || (!shown && !pageError)) {
     return (
       <PortalPage
         eyebrow="Activity"
@@ -109,7 +113,7 @@ export function CustomerInvoicesDashboardView() {
         rows={invoices}
         rowKey={(row) => row.id}
         rowHref={(row) => customerPaths.invoice(row.id)}
-        empty="No invoices yet."
+        empty={(!shown && pageError) || "No invoices yet."}
         columns={[
           {
             id: "number",

@@ -71,8 +71,11 @@ const slugify = (text: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 
+/** The fields "Book again" reads: works for list rows and the order detail. */
+type BookAgainOrder = Pick<CustomerOrderListItem, "orderType" | "service" | "provider">;
+
 /** Known marketplace category slug for an order's category name ("" when none matches). */
-function categorySlug(order: CustomerOrderListItem) {
+function categorySlug(order: BookAgainOrder) {
   const name = String(order.service?.category || "").trim().toLowerCase();
   if (!name) return "";
   const match = serviceCategories.find(
@@ -86,7 +89,7 @@ function categorySlug(order: CustomerOrderListItem) {
  * "Book again" target on existing flows: fixed services → that category's services page (the
  * booking dialog lives there); custom jobs → the quote request form (to the same pro when known).
  */
-export function bookAgainHref(order: CustomerOrderListItem) {
+export function bookAgainHref(order: BookAgainOrder) {
   const category = categorySlug(order);
   if (order.orderType !== "pro_service") return category ? `/services/${category}` : "/services";
   const params = new URLSearchParams();

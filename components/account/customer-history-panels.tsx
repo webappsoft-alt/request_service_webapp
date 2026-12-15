@@ -39,19 +39,42 @@ const DOCUMENT_KINDS: { value: DocumentKind; label: string }[] = [
   { value: "other", label: "Other" },
 ];
 
-function Panel({ title, icon, action, children }: { title: string; icon: ReactNode; action?: ReactNode; children: ReactNode }) {
+/** A list in its own window, opened from the Service history header. */
+function Panel({
+  title,
+  description,
+  icon,
+  action,
+  onClose,
+  children,
+}: {
+  title: string;
+  description: string;
+  icon: ReactNode;
+  action: ReactNode;
+  onClose: () => void;
+  children: ReactNode;
+}) {
   return (
-    <section className="rounded-xl border border-input bg-card shadow-xs">
-      <div className="flex items-center justify-between gap-2 border-b border-input px-4 py-3">
-        <h2 className="flex items-center gap-2 text-sm font-semibold">
-          {icon}
-          {title}
-        </h2>
-        {action}
-      </div>
-      <div className="px-4 py-3">{children}</div>
-    </section>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            {icon}
+            {title}
+          </DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        <div className="flex justify-end">{action}</div>
+        <div className="min-h-32">{children}</div>
+      </DialogContent>
+    </Dialog>
   );
+}
+
+/** Empty list inside the window. */
+function PanelEmpty({ children }: { children: ReactNode }) {
+  return <p className="rounded-lg border border-dashed border-input px-4 py-8 text-center text-sm text-muted-foreground">{children}</p>;
 }
 
 /* ───────────── documents ───────────── */
@@ -143,7 +166,7 @@ function UploadDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (doc
 const DOCS_KEY = "customer:documents:";
 
 /** The customer's own uploaded documents (stored per account; soft delete), 10 per request. */
-export function CustomerDocumentsPanel() {
+export function CustomerDocumentsPanel({ onClose }: { onClose: () => void }) {
   const [adding, setAdding] = useState(false);
   const [kind, setKind] = useState<DocumentKind | "all">("all");
   const [page, setPage] = useState(1);
@@ -189,10 +212,12 @@ export function CustomerDocumentsPanel() {
   return (
     <Panel
       title="Documents"
+      description="Reports, receipts, permits and manuals. Invoices from your pros stay in Billing."
+      onClose={onClose}
       icon={<FileText className="size-4 text-primary" aria-hidden />}
       action={
-        <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setAdding(true)} disabled={!data}>
-          <Plus className="size-3.5" /> Add
+        <Button size="sm" onClick={() => setAdding(true)} disabled={!data}>
+          <Plus className="size-3.5" /> Add document
         </Button>
       }
     >
@@ -203,7 +228,7 @@ export function CustomerDocumentsPanel() {
           <Loader2 className="size-4 animate-spin" /> Loading…
         </p>
       ) : !allCount ? (
-        <p className="py-1 text-sm text-muted-foreground">Keep reports, receipts, permits and manuals here. Invoices from your pros stay in Billing.</p>
+        <PanelEmpty>No documents yet.</PanelEmpty>
       ) : (
         <>
           {kindsWithDocs.length > 1 ? (
@@ -293,7 +318,7 @@ function warrantyState(endsAt?: string | null) {
 }
 
 /** Warranties the customer tracks, plus warranty dates entered on equipment in My home. */
-export function CustomerWarrantyPanel() {
+export function CustomerWarrantyPanel({ onClose }: { onClose: () => void }) {
   const { home, error, saving, saveSection } = useCustomerHome();
   const [editing, setEditing] = useState<number | "new" | null>(null);
   const confirmRemove = useConfirmRemove();
@@ -334,10 +359,12 @@ export function CustomerWarrantyPanel() {
   return (
     <Panel
       title="Warranties"
+      description="Labor and parts warranties from your jobs, and home or manufacturer warranties."
+      onClose={onClose}
       icon={<ShieldCheck className="size-4 text-primary" aria-hidden />}
       action={
-        <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setEditing("new")} disabled={!home}>
-          <Plus className="size-3.5" /> Add
+        <Button size="sm" onClick={() => setEditing("new")} disabled={!home}>
+          <Plus className="size-3.5" /> Add warranty
         </Button>
       }
     >
@@ -348,7 +375,7 @@ export function CustomerWarrantyPanel() {
           <Loader2 className="size-4 animate-spin" /> Loading…
         </p>
       ) : !rows.length ? (
-        <p className="py-1 text-sm text-muted-foreground">Track labor and parts warranties from your jobs, and home or manufacturer warranties.</p>
+        <PanelEmpty>No warranties yet.</PanelEmpty>
       ) : (
         <>
         <ul className="divide-y divide-input">

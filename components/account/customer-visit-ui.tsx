@@ -8,6 +8,7 @@ import {
   Home,
   MessageCircle,
   Phone,
+  Star,
   Truck,
   Wallet,
   type LucideIcon,
@@ -37,6 +38,21 @@ export function visitTone(order: CustomerOrderListItem) {
 
 export function VisitStatusPill({ order }: { order: CustomerOrderListItem }) {
   return <StatusPill label={formatOrderStatus(order.displayStatus || order.status)} tone={visitTone(order)} />;
+}
+
+/** The customer's own rating, 1–5 stars. */
+export function VisitStars({ value }: { value: number }) {
+  return (
+    <span role="img" className="inline-flex items-center gap-0.5 align-middle" aria-label={`${value} out of 5`}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <Star
+          key={n}
+          className={cn("size-3.5", n <= value ? "fill-amber-400 text-amber-400" : "text-muted-foreground/30")}
+          aria-hidden
+        />
+      ))}
+    </span>
+  );
 }
 
 /** Booked → Confirmed → On the way → Arrived & working → Done. */
@@ -103,7 +119,7 @@ export function VisitTrackerCard({
   return (
     <section
       className={cn(
-        "overflow-hidden rounded-xl border bg-card shadow-xs",
+        "flex flex-col overflow-hidden rounded-xl border bg-card shadow-xs",
         active ? "border-primary/30" : "border-input",
         className,
       )}
@@ -140,24 +156,27 @@ export function VisitTrackerCard({
 
       <VisitSteps order={order} className="px-4 pt-4 sm:px-5" />
 
-      <div className="mt-4 flex flex-wrap gap-2 border-t border-input px-4 py-3 sm:px-5">
-        <Button asChild size="sm">
-          <Link href={customerPaths.order(order.id)}>
-            View visit <ArrowRight className="size-3.5" />
-          </Link>
-        </Button>
-        {phone ? (
-          <Button asChild size="sm" variant="outline">
-            <a href={`tel:${phone.replace(/[^\d+]/g, "")}`}>
-              <Phone className="size-3.5" /> Call
-            </a>
+      {/* mt-auto: the buttons stay at the bottom when the card is stretched to match its neighbour. */}
+      <div className="mt-auto pt-4">
+        <div className="flex flex-wrap gap-2 border-t border-input px-4 py-3 sm:px-5">
+          <Button asChild size="sm">
+            <Link href={customerPaths.order(order.id)}>
+              View visit <ArrowRight className="size-3.5" />
+            </Link>
           </Button>
-        ) : null}
-        <Button asChild size="sm" variant="outline">
-          <Link href={customerPaths.messages}>
-            <MessageCircle className="size-3.5" /> Message
-          </Link>
-        </Button>
+          {phone ? (
+            <Button asChild size="sm" variant="outline">
+              <a href={`tel:${phone.replace(/[^\d+]/g, "")}`}>
+                <Phone className="size-3.5" /> Call
+              </a>
+            </Button>
+          ) : null}
+          <Button asChild size="sm" variant="outline">
+            <Link href={customerPaths.messages}>
+              <MessageCircle className="size-3.5" /> Message
+            </Link>
+          </Button>
+        </div>
       </div>
     </section>
   );

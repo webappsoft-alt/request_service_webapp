@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import {
   // ArrowLeft, (back button moved to the header arrow)
   CalendarDays,
+  CalendarPlus,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -44,6 +45,8 @@ import {
 import { customerPaths } from "@/lib/customer-paths";
 import type { OrderInvoiceSummary } from "@/lib/types/provider-order";
 import { formatDate } from "@/lib/format";
+import { VisitStars } from "@/components/account/customer-visit-ui";
+import { bookAgainHref } from "@/lib/orders/customer-visits";
 import {
   formatOrderAddressLine,
   formatOrderDateTime,
@@ -406,9 +409,12 @@ function CustomerOrderActions({
 
 export function CustomerOrderDetailView({
   orderId,
+  from = "orders",
 }: {
   orderId: string;
   embedded?: boolean;
+  /** The list this page was opened from: the back arrow returns there. */
+  from?: "orders" | "history";
 }) {
   const router = useRouter();
   const dispatch = useAppDispatch();
@@ -418,7 +424,11 @@ export function CustomerOrderDetailView({
   const list = useAppSelector(selectCustomerOrders);
   const loading = useAppSelector(selectCustomerOrderDetailLoading);
   const error = useAppSelector(selectCustomerOrderDetailError);
-  const nextPath = customerPaths.order(orderId);
+  const fromHistory = from === "history";
+  const nextPath = fromHistory ? customerPaths.historyJob(orderId) : customerPaths.order(orderId);
+  const backHref = fromHistory ? customerPaths.history : customerPaths.orders;
+  const backLabel = fromHistory ? "Service history" : "All orders";
+  const eyebrow = fromHistory ? "Service history" : "Activity";
 
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   /** CRM job change orders — separate scope, price, and invoice from this job. */
@@ -510,9 +520,9 @@ export function CustomerOrderDetailView({
   if (!auth.hydrated || loading || (!activeOrder && !error)) {
     return (
       <PortalPage
-        backHref={customerPaths.orders}
-        backLabel="All orders"
-        eyebrow="Activity"
+        backHref={backHref}
+        backLabel={backLabel}
+        eyebrow={eyebrow}
         title="Order details"
         description="Review schedule, status, and work progress for your service order."
         /* Client: "All orders" outline button → icon-only back arrow (backHref).
@@ -535,9 +545,9 @@ export function CustomerOrderDetailView({
   if (error && !activeOrder) {
     return (
       <PortalPage
-        backHref={customerPaths.orders}
-        backLabel="All orders"
-        eyebrow="Activity"
+        backHref={backHref}
+        backLabel={backLabel}
+        eyebrow={eyebrow}
         title="Order not found"
         description="Could not locate the requested order."
         /* Client: "All orders" outline button → icon-only back arrow (backHref).
@@ -580,13 +590,14 @@ export function CustomerOrderDetailView({
     : "";
   const isProService = activeOrder.orderType === "pro_service";
   const items = activeOrder.items || [];
+  const givenRating = Number(activeOrder.completionDetails?.customerSignOff?.rating) || 0;
 
   return (
     <>
       <PortalPage
-        backHref={customerPaths.orders}
-        backLabel="All orders"
-        eyebrow="Activity"
+        backHref={backHref}
+        backLabel={backLabel}
+        eyebrow={eyebrow}
         title={
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <span>{activeOrder.orderNumber}</span>
@@ -620,6 +631,15 @@ export function CustomerOrderDetailView({
                 <Link href={customerPaths.invoice(activeOrder.invoiceId)}>
                   <Receipt className="size-3.5" />
                   View invoice
+                </Link>
+              </Button>
+            ) : null}
+
+            {fromHistory ? (
+              <Button asChild variant="outline" size="sm">
+                <Link href={bookAgainHref(activeOrder)}>
+                  <CalendarPlus className="size-3.5" />
+                  Book again
                 </Link>
               </Button>
             ) : null}
@@ -671,6 +691,11 @@ export function CustomerOrderDetailView({
                     ? "Professional Service Work Order"
                     : "Direct Fixed Service Order"}
               </p>
+              {givenRating ? (
+                <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                  You rated <VisitStars value={givenRating} />
+                </p>
+              ) : null}
             </div>
 
             {/* 3. Appointment Window */}

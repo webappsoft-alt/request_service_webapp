@@ -22,13 +22,14 @@ export function useServerPage<T>(key: string, family: string, loader: () => Prom
 }
 
 /** Appointments / Service history: one page of 10 visits per request (`GET /orders?group=`). */
-export function useCustomerVisitPage(group: CustomerVisitGroup, page: number, filters: { category?: string; year?: string } = {}) {
+export function useCustomerVisitPage(group: CustomerVisitGroup, page: number, filters: { category?: string; year?: string; search?: string } = {}) {
   const category = filters.category || "all";
   const year = filters.year || "all";
+  const search = filters.search?.trim() || "";
   return useServerPage<CustomerVisitPage>(
-    `customer:orders:${group}:${category}:${year}:${page}`,
+    `customer:orders:${group}:${category}:${year}:${page}${search ? `:${search.toLowerCase()}` : ""}`,
     group,
-    () => fetchCustomerVisitPage(group, { page, limit: PAGE_SIZE, category, year }),
+    () => fetchCustomerVisitPage(group, { page, limit: PAGE_SIZE, category, year, search }),
   );
 }
 

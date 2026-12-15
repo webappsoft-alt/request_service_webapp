@@ -18,6 +18,8 @@ export const customerPaths = {
   appointments: "/account/dashboard/appointments",
   /** Completed work: photos, ratings, invoices, book again. */
   history: "/account/dashboard/history",
+  /** Full details of one finished job (order detail page inside Service history). */
+  historyJob: (id: string) => `/account/dashboard/history/${id}`,
   /** Balance, invoices and payments in one place. */
   billing: "/account/dashboard/billing",
   /** Phase 2: the customer's own home profile, equipment, people and reminders. */

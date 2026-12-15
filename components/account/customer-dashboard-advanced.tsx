@@ -246,7 +246,6 @@ export function buildCustomerActions({
 }
 
 export function CustomerActionCenter({ rows, loading, index = 1 }: { rows: ActionRow[]; loading?: boolean; index?: number }) {
-  const shown = rows.slice(0, 6);
   return (
     <section style={enterStyle(index)} className={cn(ENTER_CLASS, "overflow-hidden rounded-xl border border-input bg-card shadow-xs")}>
       <div className="flex items-center justify-between gap-3 border-b border-input px-5 py-3.5">
@@ -258,9 +257,10 @@ export function CustomerActionCenter({ rows, loading, index = 1 }: { rows: Actio
           <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary tabular-nums">{rows.length}</span>
         ) : null}
       </div>
-      {shown.length ? (
-        <ul className="divide-y divide-input">
-          {shown.map((row) => {
+      {rows.length ? (
+        // About 5 rows; the rest scroll inside the card.
+        <ul className="max-h-96 divide-y divide-input overflow-y-auto overscroll-contain">
+          {rows.map((row) => {
             const Icon = row.icon;
             return (
               <li key={row.key}>
@@ -297,9 +297,6 @@ export function CustomerActionCenter({ rows, loading, index = 1 }: { rows: Actio
           </div>
         </div>
       )}
-      {rows.length > shown.length ? (
-        <p className="border-t border-input px-5 py-2.5 text-xs text-muted-foreground">+{rows.length - shown.length} more below</p>
-      ) : null}
     </section>
   );
 }

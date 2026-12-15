@@ -80,21 +80,22 @@ export function CustomerContactPanel({ chatHref = customerPaths.supportChat }: {
     <section className="rounded-xl border border-input bg-card px-4 py-3.5 shadow-xs sm:px-5">
       <h2 className="text-sm font-semibold">Other ways to reach us</h2>
       <p className="mt-1 text-xs text-muted-foreground">Message your pro about a job, or reach our support team.</p>
-      <div className="mt-3 grid gap-2">
-        <Button asChild variant="outline" className="justify-start">
+      {/* Two equal buttons, the email under them with the same edges; one column on very narrow cards. */}
+      <div className="mt-3 grid max-w-sm grid-cols-[repeat(auto-fit,minmax(9.25rem,1fr))] gap-2">
+        <Button asChild size="sm" className="px-2">
           <Link href={customerPaths.messages}>
-            <MessagesSquare className="size-4" /> Message your pros
+            <MessagesSquare className="size-3.5" /> Message your pros
           </Link>
         </Button>
-        <Button asChild variant="outline" className="justify-start">
+        <Button asChild size="sm" className="px-2">
           <Link href={chatHref}>
-            <MessageCircle className="size-4" /> Chat with support
+            <MessageCircle className="size-3.5" /> Chat with support
           </Link>
         </Button>
         {siteConfig.supportEmail ? (
-          <Button asChild variant="outline" className="justify-start">
+          <Button asChild size="sm" className="col-span-full min-w-0">
             <a href={`mailto:${siteConfig.supportEmail}`}>
-              <Mail className="size-4" /> {siteConfig.supportEmail}
+              <Mail className="size-3.5" /> <span className="truncate">{siteConfig.supportEmail}</span>
             </a>
           </Button>
         ) : null}

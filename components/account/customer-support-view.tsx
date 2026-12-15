@@ -141,7 +141,7 @@ export function CustomerSupportView({
   const pendingCount = items.filter((item) => statusOf(item.status).label === "Pending").length;
 
   const newInquiryButton = (
-    <Button size="sm" variant="outline" onClick={() => setComposeOpen(true)}>
+    <Button size="sm" onClick={() => setComposeOpen(true)}>
       <Plus className="size-4" />
       New inquiry
     </Button>
@@ -199,7 +199,7 @@ export function CustomerSupportView({
       ) : (
         <>
           {pendingCount > 0 ? (
-            <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+            <div className="rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-medium text-blue-950 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
               {pendingCount} {pendingCount === 1 ? "inquiry is" : "inquiries are"} awaiting review by
               our support team.
             </div>

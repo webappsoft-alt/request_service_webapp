@@ -545,11 +545,18 @@ export type CustomerVisitPage = {
  */
 export async function fetchCustomerVisitPage(
   group: CustomerVisitGroup,
-  { page = 1, limit = 10, category, year }: { page?: number; limit?: number; category?: string; year?: string } = {},
+  {
+    page = 1,
+    limit = 10,
+    category,
+    year,
+    search,
+  }: { page?: number; limit?: number; category?: string; year?: string; search?: string } = {},
 ): Promise<CustomerVisitPage> {
   const params: Record<string, string | number> = { group, page, limit };
   if (category && category !== "all") params.category = category;
   if (year && year !== "all") params.year = year;
+  if (search?.trim()) params.search = search.trim();
   const response = await getData(ordersApi.list, params, { silent: true, force: true });
   const { orders, pagination } = parseOrdersList(response);
   const meta = asRecord(asRecord(response)?.meta) ?? {};

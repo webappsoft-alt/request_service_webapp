@@ -14,7 +14,6 @@ import {
   shouldInterruptFor,
 } from "@/modules/kitchen-rooms/lib/voice/barge-in";
 import { VoiceCoordinator } from "@/modules/kitchen-rooms/lib/voice/voice-coordinator";
-import { ENGLISH_ONLY_REPLY, isNonEnglish } from "@/modules/kitchen-rooms/lib/ai/english-only";
 import { sanitizeToolResultForModel } from "@/modules/kitchen-rooms/lib/ai/turn-guards";
 import { RealtimeStandby, type StandbyTransport } from "@/modules/kitchen-rooms/lib/voice/realtime-standby";
 
@@ -520,8 +519,6 @@ export class OpenAIRealtimeWebRTCClient {
    * already speaking. Placement confirmations (tool_choice none) are queued in
    * order so each added item is spoken as it lands.
    */
-  /** Set once the current reply was cut off for not being English. */
-  private englishGuardFired = false;
   /** Body for the queued response.create, when it is a scripted line. */
   private queuedResponseBody: Record<string, any> | null = null;
 
@@ -548,16 +545,6 @@ export class OpenAIRealtimeWebRTCClient {
         console.warn("Could not clear Realtime output audio:", error);
       }
     }
-  }
-
-  /** Say the fixed English-only line (used for non-English turns or replies). */
-  private speakEnglishOnly(): void {
-    this.callbacks.onTranscriptDelta?.(ENGLISH_ONLY_REPLY);
-    this.requestResponse({
-      max_output_tokens: 80,
-      tool_choice: "none",
-      instructions: `English only. Say exactly, in natural American English and nothing else: ${JSON.stringify(ENGLISH_ONLY_REPLY)}`,
-    });
   }
 
   private enqueueResponse(response: Record<string, any>): void {
@@ -969,15 +956,6 @@ export class OpenAIRealtimeWebRTCClient {
       return;
     }
 
-    // English only: a turn in another language is never acted on; the
-    // assistant answers with the fixed English line instead.
-    if (isNonEnglish(clean) && !(bargeIn && isEchoOfAssistant(clean, this.currentTranscript))) {
-      this.dropItem(itemId);
-      if (bargeIn) this.interrupt();
-      this.speakEnglishOnly();
-      return;
-    }
-
     const lumaStillTalking =
       this.outputBufferActive || this.responseAudioPending || this.hasActiveResponse;
     if (
@@ -1147,7 +1125,6 @@ export class OpenAIRealtimeWebRTCClient {
         this.responseAudioPending = false;
         this.audioBufferFinishedForResponse = false;
         this.pendingCompletedTranscript = null;
-        this.englishGuardFired = false;
         this.isInterrupted = false;
         this.suppressToolResponseSpeech = false;
         this.currentTranscript = "";
@@ -1317,18 +1294,6 @@ export class OpenAIRealtimeWebRTCClient {
         if (this.isInterrupted || this.suppressToolResponseSpeech) break;
         if (msg.delta) {
           this.currentTranscript += msg.delta;
-          // Hard stop if the model starts speaking another language.
-          if (
-            !this.englishGuardFired &&
-            this.currentTranscript.trim().length >= 12 &&
-            isNonEnglish(this.currentTranscript)
-          ) {
-            this.englishGuardFired = true;
-            this.cancelActiveResponse();
-            this.currentTranscript = "";
-            this.speakEnglishOnly();
-            break;
-          }
           this.callbacks.onTranscriptDelta?.(this.currentTranscript);
         }
         break;

@@ -337,7 +337,7 @@ interface ProjectContextType {
   addIslandWall: () => void;
   addObject: (
     item: CatalogItem,
-    options?: { wall?: "north" | "south" | "east" | "west"; x?: number; y?: number; z?: number; rotation?: number; name?: string }
+    options?: { wall?: "north" | "south" | "east" | "west"; x?: number; y?: number; z?: number; rotation?: number; name?: string; generatedAssetId?: string }
   ) => void;
   addMultipleObjects: (objs: DesignObject[]) => void;
   addDesignObject: (obj: DesignObject) => void;
@@ -1708,7 +1708,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const addObject = (
     item: CatalogItem,
-    options?: { wall?: "north" | "south" | "east" | "west"; x?: number; y?: number; z?: number; rotation?: number; name?: string }
+    options?: { wall?: "north" | "south" | "east" | "west"; x?: number; y?: number; z?: number; rotation?: number; name?: string; generatedAssetId?: string }
   ) => {
     const project = projectRef.current;
     const isSinkItem = item.category === "sink_faucet" || item.id.includes("sink") || item.name.toLowerCase().includes("sink");
@@ -2241,6 +2241,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
       finishColor: (item as any).finishColor,
       secondaryColor: (item as any).secondaryColor,
       ...((item as any).hardwareFinish ? { hardwareFinish: (item as any).hardwareFinish } : {}),
+      ...(options?.generatedAssetId ? { generatedAssetId: options.generatedAssetId } : {}),
     };
 
     const clampedNewObj = clampObjectToRoom(newObj, project.dimensions);

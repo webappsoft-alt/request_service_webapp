@@ -245,14 +245,65 @@ const IMAGE_EDIT_REFERENCE =
 // pieces" ask for new images. "Make the painting bigger" (an existing one,
 // named with the/this/that/it) does not.
 const NEW_ARTWORK = /\b(?:create|make|design|come\s+up\s+with|give\s+me|produce|paint)\s+(?:me\s+|us\s+)?(?!the\b|this\b|that\b|these\b|those\b|it\b|them\b|my\b|our\b)(?:[\w'-]+\s+){0,4}?(?:paintings?|artworks?|art\s*pieces?|pieces?\s+of\s+art|wall\s*art|canvas(?:es)?|murals?|posters?|art\s*prints?)\b/i;
+// A subject the user can name for a new image: rooms, surfaces, fixtures,
+// furniture, decor and appliances. A style or material alone ("something
+// modern", "marble") is not a subject.
 const DESIGN_TARGET =
-  /\b(?:kitchens?|bathrooms?|baths?|rooms?|ceilings?|walls?|wall\s+finishes?|countertops?|counters?|floors?|flooring|cabinets?|furniture|decor(?:ations?)?|doors?|windows?|appliances?|sinks?|faucets?|backsplashes?|tiles?|vanities?|islands?|tables?|chairs?|paintings?|murals?|artworks?|wall\s+art|lighting|lights?|range\s+hoods?|chimneys?)\b/i;
-// Applying, placing, editing the room or browsing is never a new image.
-const NOT_GENERATION = /\b(?:apply|place|put|install|use|save|undo|redo|remove|delete|clear|show\s+me|open|browse|see|catalog|shelf)\b/i;
+  /\b(?:kitchens?|bathrooms?|baths?|rooms?|ceilings?|walls?|wall\s+finishes?|countertops?|counters?|floors?|flooring|cabinets?|cabinetry|uppers?|furniture|decor(?:ations?)?|doors?|windows?|appliances?|sinks?|faucets?|backsplashes?|tiles?|vanit(?:y|ies)|islands?|tables?|chairs?|stools?|benches?|sofas?|couch(?:es)?|banquettes?|paintings?|murals?|artworks?|wall\s+art|art\s*pieces?|posters?|prints?|lighting|lights?|lamps?|pendants?|chandeliers?|sconces?|range\s+hoods?|hoods?|chimneys?|ranges?|stoves?|ovens?|cooktops?|refrigerators?|fridges?|freezers?|dishwashers?|microwaves?|toilets?|(?:bath)?tubs?|showers?|vases?|flowers?|bouquets?|plants?|planters?|rugs?|runners?|mirrors?|shelves|shelf|shelving|bookcases?|sideboards?|pantr(?:y|ies)|beams?|moldings?|mouldings?|handles?|knobs?|pulls?|hardware|fixtures?|curtains?|blinds?|dining\s+sets?|bars?|layouts?|interiors?|spaces?)\b/i;
+// Free-form subjects: "an image of a cozy reading nook", "a picture showing
+// open shelving". Vague fillers ("an image of something") do not count.
+const SUBJECT_PHRASE =
+  /\b(?:images?|pictures?|photos?|renders?|renderings?|designs?|concepts?|ideas?|mock-?ups?|visuals?|drawings?|sketch(?:es)?)\s+(?:of|for|with|showing)\s+(?:an?\s+|the\s+|my\s+|our\s+|some\s+|this\s+)?(?!(?:something|anything|whatever|it|this|that|me|us|you|them|one|stuff|things?)\b)[a-z]{3,}/i;
+// "more", "another one", "other options" while a generated image is active
+// ask for more of THAT subject.
+const MORE_OF_ACTIVE = /\b(?:more|another|other|different|similar|again|variations?|versions?|options?|alternatives?)\b/i;
+// A short yes to an assistant suggestion ("Want me to generate a marble
+// countertop?" -> "yes please").
+const AFFIRMATION =
+  /^(?:(?:yes|yeah|yep|yup|sure|ok(?:ay)?|alright|please|go\s+ahead|do\s+it|let'?s\s+do\s+it|sounds\s+good|perfect|great|that'?s\s+(?:it|right)|exactly|correct|that\s+one)\b[\s,.!]*)+(?:please|thanks?(?:\s+you)?)?[\s.!]*$/i;
 
 export function hasSpecificDesignTarget(text: string | undefined | null): boolean {
-  return DESIGN_TARGET.test(String(text || ""));
+  const t = String(text || "");
+  // Typed fast, letters get stretched ("sofaa", "doooor"): also try the text
+  // with repeated letters collapsed. The original is checked first, so real
+  // double letters ("door", "stool") still match.
+  return DESIGN_TARGET.test(t) || DESIGN_TARGET.test(t.replace(/(\p{L})\1+/gu, "$1"));
 }
+
+export interface ImageSubjectCheck {
+  /** The user's own words for this turn (never the model's tool prompt). */
+  userText: string | null | undefined;
+  /** Recent chat turns, oldest first; the current user turn may be last. */
+  recentTurns?: readonly { sender: "user" | "assistant"; text: string }[];
+  /** A generated image is open, so "more options" refers to it. */
+  hasActiveImage?: boolean;
+}
+
+/**
+ * True only when the USER has said what the new image should show. The
+ * model's own prompt is not evidence: for "can you generate an image?" it
+ * invents a subject, and generating that is exactly the bug this blocks.
+ * Accepted: a subject in this turn; "more/another" while an image is
+ * active; or a short "yes" to an assistant turn that named a subject.
+ */
+export function userNamedImageSubject({ userText, recentTurns = [], hasActiveImage }: ImageSubjectCheck): boolean {
+  const text = String(userText || "").replace(/\s+/g, " ").trim();
+  if (!text) return false;
+  if (hasSpecificDesignTarget(text) || SUBJECT_PHRASE.test(text)) return true;
+  if (hasActiveImage && MORE_OF_ACTIVE.test(text)) return true;
+  if (!AFFIRMATION.test(text)) return false;
+  // The assistant turn just before this one.
+  const turns = [...recentTurns];
+  while (turns.length && turns[turns.length - 1].sender === "user") turns.pop();
+  const lastAssistant = turns[turns.length - 1]?.text || "";
+  // "Which item would you like: a ceiling, a door...?" lists examples; a
+  // "yes" to that question still names nothing.
+  if (/\b(?:what|which)\b[^?]*\?/i.test(lastAssistant)) return false;
+  return hasSpecificDesignTarget(lastAssistant);
+}
+
+// Applying, placing, editing the room or browsing is never a new image.
+const NOT_GENERATION = /\b(?:apply|place|put|install|use|save|undo|redo|remove|delete|clear|show\s+me|open|browse|see|catalog|shelf)\b/i;
 
 /**
  * True when the words ask for a NEW AI design image ("create some door

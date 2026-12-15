@@ -8,6 +8,7 @@ import {
   designOptionPrompt,
   hasSpecificDesignTarget,
   isDesignGenerationRequest,
+  userNamedImageSubject,
   normalizeImageGenerationRequests,
   resolveImageOptionIndex,
   type ImageGenerationRequest,
@@ -355,7 +356,7 @@ function toCaptionTurns(
     .filter(
       (message) =>
         (message.role === "user" || message.role === "assistant") &&
-        message.content.trim().length > 0,
+        (message.content.trim().length > 0 || Boolean(message.hasAudio && message.audioPath)),
     )
     .map((message) => ({
       id: message.id,
@@ -363,6 +364,15 @@ function toCaptionTurns(
       text: message.content.trim(),
       createdAt: message.createdAt,
       isVoiceMessage: message.isVoiceMessage === true,
+      // Recorded voice messages play from the server, on any device.
+      ...(message.hasAudio && message.audioPath
+        ? {
+            audioUrl: kitchenApiUrl(message.audioPath),
+            waveform: Array.isArray(message.audioWaveform) ? message.audioWaveform : undefined,
+            durationSec:
+              typeof message.audioDurationSec === "number" ? message.audioDurationSec : undefined,
+          }
+        : {}),
     }));
 }
 
@@ -746,7 +756,35 @@ export function AIDesignAssistantSidebar({
   projectRef.current = project;
   const activeVoiceSessionIdRef = useRef<string>("session-" + Date.now());
   const lastRecordedAssistantSpeechRef = useRef<string>("");
-  const lastRecordedUserSpeechRef = useRef<string>("");
+  // Saves one user turn to the project history. Failures are logged and
+  // reported once (they used to be swallowed by .catch(() => {})).
+  const userTurnSaveWarnedRef = useRef(false);
+  const persistUserTurn = useCallback(
+    (
+      projectId: string,
+      turn: {
+        clientMessageId: string;
+        content: string;
+        isVoiceMessage: boolean;
+        metadata?: Record<string, unknown>;
+      },
+    ) => {
+      ProjectApi.recordMessageTurn(projectId, {
+        sessionId: activeVoiceSessionIdRef.current,
+        role: "user",
+        ...turn,
+      }).catch((error) => {
+        console.error("[Conversation History] User turn not saved:", error);
+        if (!userTurnSaveWarnedRef.current) {
+          userTurnSaveWarnedRef.current = true;
+          toast.error(
+            "Your message couldn't be saved to the project history. Check the server connection.",
+          );
+        }
+      });
+    },
+    [],
+  );
   const viewModeRef = useRef(viewMode);
   viewModeRef.current = viewMode;
   const catalogCategoryRef = useRef(catalogCategory);
@@ -995,7 +1033,8 @@ export function AIDesignAssistantSidebar({
           sessionId: activeVoiceSessionIdRef.current,
           role: "assistant",
           content: clean,
-        }).catch(() => {});
+          metadata: { channel: assistantModeRef.current === "voice" ? "voice" : "chat" },
+        }).catch((error) => console.warn("[Conversation History] Assistant turn not saved:", error));
       }
 
       if (!isOpenRef.current || typeof window === "undefined") return;
@@ -1338,6 +1377,9 @@ export function AIDesignAssistantSidebar({
       openingId?: string,
     ): Promise<{ success: boolean; message: string }> => {
       const inferred = inferApplyTargetFromType(img.itemType);
+      // Everything placed from this image is tagged with its project asset,
+      // so a later edit of the image can update it in the room.
+      const generatedAssetId = img.projectAssetId || undefined;
       // Appliances: place the catalog appliance styled as the image.
       if (
         (img.applianceSpec || isApplianceItemType(img.itemType)) &&
@@ -1360,7 +1402,7 @@ export function AIDesignAssistantSidebar({
         if (!onAddObject) {
           return { success: false, message: "Adding objects is unavailable in this view." };
         }
-        onAddObject(item, { name: img.title || item.name });
+        onAddObject(item, { name: img.title || item.name, generatedAssetId });
         const uploadId = await saveChatImageToUploads(img, { markApplied: true });
         updateGeneratedImageMeta(img.id, { appliedTarget: "3D Appliance", savedUploadId: uploadId });
         if (designMode === "2d") onSelectDesignMode?.("split");
@@ -1405,7 +1447,7 @@ export function AIDesignAssistantSidebar({
         if (!onAddMultipleObjects) {
           return { success: false, message: "Adding objects is unavailable in this view." };
         }
-        onAddMultipleObjects([placed.object]);
+        onAddMultipleObjects([{ ...placed.object, generatedAssetId }]);
         const uploadId = await saveChatImageToUploads(img, { markApplied: true });
         updateGeneratedImageMeta(img.id, {
           appliedTarget: "3D Model",
@@ -1456,7 +1498,7 @@ export function AIDesignAssistantSidebar({
           toast.error(msg);
           return { success: false, message: msg };
         }
-        onApplyMaterials({ ceiling: ceilingMaterialFromSpec(spec, uploadId, img.title || spec.name) });
+        onApplyMaterials({ ceiling: { ...ceilingMaterialFromSpec(spec, uploadId, img.title || spec.name), generatedAssetId } });
         onEnsureCeilingVisible?.();
         updateGeneratedImageMeta(img.id, {
           appliedTarget: "Ceiling",
@@ -1519,17 +1561,17 @@ export function AIDesignAssistantSidebar({
         let size = "";
         if (plan.action === "add_object") {
           if (!onAddMultipleObjects) return { success: false, message: "Adding objects is unavailable in this view." };
-          onAddMultipleObjects([plan.object]);
+          onAddMultipleObjects([{ ...plan.object, generatedAssetId }]);
           id = plan.object.id;
           const d = plan.object.dimensions;
           size = `${Math.round(d.width)}" W x ${Math.round(d.depth)}" D x ${Math.round(d.height)}" H`;
         } else if (plan.action === "add_opening" || plan.action === "update_opening") {
           if (plan.action === "add_opening") {
             if (!onAddOpening) return { success: false, message: `Adding ${kind}s is unavailable in this view.` };
-            onAddOpening(plan.opening);
+            onAddOpening({ ...plan.opening, generatedAssetId });
           } else {
             if (!onUpdateOpening) return { success: false, message: `Updating ${kind}s is unavailable in this view.` };
-            onUpdateOpening(plan.opening);
+            onUpdateOpening({ ...plan.opening, generatedAssetId });
           }
           id = plan.opening.id;
           size = `${Math.round(plan.opening.widthInches)}" W x ${Math.round(plan.opening.heightInches)}" H`;
@@ -1545,6 +1587,7 @@ export function AIDesignAssistantSidebar({
           countertop: {
             ...liveMats.countertop,
             id: `custom-top-${uploadId}`,
+            generatedAssetId,
             name: img.title || "Custom AI Countertop",
             customUploadId: uploadId,
           },
@@ -1564,6 +1607,7 @@ export function AIDesignAssistantSidebar({
           flooring: {
             ...liveMats.flooring,
             id: `custom-floor-${uploadId}`,
+            generatedAssetId,
             name: img.title || "Custom AI Flooring",
             customUploadId: uploadId,
           },
@@ -1583,6 +1627,7 @@ export function AIDesignAssistantSidebar({
           wallPaint: {
             ...liveMats.wallPaint,
             id: `custom-wall-${uploadId}`,
+            generatedAssetId,
             name: img.title || "Custom AI Wall Finish",
             accentWall: wall || "all",
             customUploadId: uploadId,
@@ -1603,6 +1648,7 @@ export function AIDesignAssistantSidebar({
           backsplash: {
             ...liveMats.backsplash,
             id: `custom-bs-${uploadId}`,
+            generatedAssetId,
             name: img.title || "Custom AI Backsplash",
             customUploadId: uploadId,
           },
@@ -1639,6 +1685,101 @@ export function AIDesignAssistantSidebar({
       saveChatImageToUploads,
       updateGeneratedImageMeta,
     ],
+  );
+
+  /**
+   * After an image is edited, every place it was used in the room (3D models,
+   * appliances, cabinets, doors, windows, ceiling and surface finishes) is
+   * switched to the edited version, keeping each item's position. Items are
+   * found by the project asset they were placed from (generatedAssetId).
+   * Returns a short label for each thing that was updated.
+   */
+  const syncPlacedDesignVersions = useCallback(
+    async (assetId: string, next: GeneratedChatImage): Promise<string[]> => {
+      const live = projectContext?.getLatestProject?.() ?? projectRef.current;
+      const updated: string[] = [];
+      // Fields that make up an object's identity in the room, never replaced.
+      const keepPlacement = ({ id: _id, position: _p, rotation: _r, name: _n, ...rest }: DesignObject) => rest;
+
+      for (const obj of (live.objects || []).filter((o) => o.generatedAssetId === assetId)) {
+        if (!onUpdateObject) break;
+        let fresh: Partial<DesignObject> | null = null;
+        if (obj.cabinetSpec && next.cabinetSpec) {
+          const uploadId = await saveChatImageToUploads(next, { markApplied: true });
+          const plan = planArchitecturalApply(
+            { kind: "cabinet", spec: next.cabinetSpec },
+            {
+              uploadId,
+              label: next.title,
+              project: {
+                dimensions: live.dimensions,
+                openings: live.openings || [],
+                objects: (live.objects || []).filter((o) => o.id !== obj.id),
+              },
+            },
+          );
+          if (plan.ok && plan.action === "add_object") fresh = keepPlacement(plan.object);
+        } else if (obj.parametricSpec && next.objectSpec) {
+          const spec = await withArtImage(next.objectSpec, next.imageDataUrl);
+          const placed = createPlacedSpecObject(spec, {
+            dimensions: live.dimensions,
+            objects: (live.objects || []).filter((o) => o.id !== obj.id),
+            openings: live.openings || [],
+          });
+          if (placed.ok) fresh = keepPlacement(placed.object);
+        } else if (!obj.parametricSpec && !obj.cabinetSpec && next.applianceSpec) {
+          const item = applianceCatalogItem(next.applianceSpec, CATALOG_ITEMS);
+          if (item) {
+            fresh = {
+              catalogId: item.id,
+              category: item.category,
+              subcategory: (item as any).subcategory,
+              renderType: (item as any).renderType,
+              dimensions: { ...item.defaultDimensions },
+              applianceStyle: (item as any).applianceStyle,
+              hasWaterDispenser: item.hasWaterDispenser,
+              waterDispenserRequested: item.waterDispenserRequested,
+              applianceFinish: item.applianceFinish,
+              finishColor: (item as any).finishColor,
+              secondaryColor: (item as any).secondaryColor,
+              unitPrice: item.price,
+              laborHours: item.laborHours,
+            };
+          }
+        }
+        if (fresh) {
+          onUpdateObject(obj.id, { ...fresh, generatedAssetId: assetId });
+          updated.push(obj.name);
+        }
+      }
+
+      for (const opening of (live.openings || []).filter((o) => o.generatedAssetId === assetId)) {
+        const kind = opening.windowSpec || opening.type === "window" ? "window" : "door";
+        if ((kind === "door" && !next.doorSpec) || (kind === "window" && !next.windowSpec)) continue;
+        const res = await handleApplyGeneratedImageToDesign(next, kind, undefined, opening.id);
+        if (res.success) updated.push(opening.name || kind);
+      }
+
+      // A finish counts only while it is still the custom image (a catalog
+      // finish chosen later replaces the id, and must not be overwritten).
+      const mats = live.materials as unknown as Record<string, { id?: string; generatedAssetId?: string; accentWall?: string } | undefined>;
+      const slots = [
+        ["countertop", "countertop", "countertops"],
+        ["flooring", "flooring", "flooring"],
+        ["backsplash", "backsplash", "backsplash"],
+        ["wallPaint", "wall", "walls"],
+        ["ceiling", "ceiling", "ceiling"],
+      ] as const;
+      for (const [key, target, label] of slots) {
+        const mat = mats?.[key];
+        if (mat?.generatedAssetId !== assetId || !String(mat.id || "").startsWith("custom-")) continue;
+        const wall = key === "wallPaint" ? (mat.accentWall as "north" | "south" | "east" | "west" | "all" | undefined) : undefined;
+        const res = await handleApplyGeneratedImageToDesign(next, target, wall);
+        if (res.success) updated.push(label);
+      }
+      return updated;
+    },
+    [handleApplyGeneratedImageToDesign, onUpdateObject, projectContext, saveChatImageToUploads],
   );
 
   // Images still being generated, shown in chat as placeholder cards.
@@ -1699,6 +1840,8 @@ export function AIDesignAssistantSidebar({
       );
       const errors: string[] = [];
       const persistenceWarnings: string[] = [];
+      // Images whose 3D model could not be built with them (backend model3d).
+      const modelFailures: string[] = [];
       const buildImage = (
         data: any,
         request: NormalizedImageGenerationRequest,
@@ -1851,6 +1994,7 @@ export function AIDesignAssistantSidebar({
                 notifyProjectAssetsUpdated(proj.id);
               }
               const generatedImage = buildImage(data, request, optionIndex);
+              if (data.model3d?.status === "failed") modelFailures.push(generatedImage.title);
               byOption[taskIndex] = generatedImage;
               showImage(generatedImage);
               if (galleryJobIdRef.current === jobId) {
@@ -1938,6 +2082,9 @@ export function AIDesignAssistantSidebar({
       const userMessage =
         shortNote +
         (errors.length > 0 ? ` (${errors.length} couldn't be generated.)` : "") +
+        (modelFailures.length > 0
+          ? ` The 3D model for ${modelFailures.length === 1 ? `"${modelFailures[0]}"` : `${modelFailures.length} of them`} couldn't be built, so ask me to generate ${modelFailures.length === 1 ? "it" : "them"} again before placing.`
+          : "") +
         (omittedByLimit
           ? ` ${omittedByLimit} additional image${omittedByLimit === 1 ? " was" : "s were"} omitted by the ${MAX_DESIGN_IMAGES}-image request limit.`
           : "");
@@ -1977,14 +2124,31 @@ export function AIDesignAssistantSidebar({
       const isNewDesignRequest =
         isDesignGenerationRequest(countText) ||
         isDesignGenerationRequest(cleanPrompt);
+      // Never generate until the USER has said what to generate. The model's
+      // prompt is not evidence: for "can you generate an image?" it invents a
+      // subject. Only edits of an existing image are exempt.
+      const isEditOfExisting =
+        !isNewDesignRequest &&
+        Boolean(
+          editingChatImageRef.current ||
+            (args.editPrevious && activeGeneratedImageRef.current),
+        );
       if (
-        isNewDesignRequest &&
-        !hasSpecificDesignTarget(countText || cleanPrompt)
+        !isEditOfExisting &&
+        !userNamedImageSubject({
+          // The user's latest words (typed, spoken or a voice note), never
+          // the model's prompt.
+          userText: lastUserTextRef.current,
+          recentTurns: conversationHistoryRef.current,
+          hasActiveImage: Boolean(activeGeneratedImageRef.current),
+        })
       ) {
+        const ask =
+          "Sure! What would you like me to create: a whole room style, or a specific item like a ceiling, door, countertop, cabinet, lighting or decor?";
         return {
           success: false,
-          message:
-            "Which item, surface, or room style would you like me to generate designs for?",
+          userMessage: ask,
+          message: `NOT EXECUTED: the user has not said what the image should show, so no image was generated. Ask them in one short friendly sentence, for example: "${ask}" Do not suggest or pick a subject yourself, and do not call generate_design_image until they name one.`,
         };
       }
 
@@ -2060,6 +2224,8 @@ export function AIDesignAssistantSidebar({
             ? undefined
             : sourceImage?.imageDataUrl,
           sourceImageStoragePath: sourceImage?.imageStoragePath,
+          // The edit replaces this asset in Project Assets instead of adding a copy.
+          sourceProjectAssetId: sourceImage?.projectAssetId,
           previousObjectSpec: sourceImage?.objectSpec,
           previousCeilingSpec: sourceImage?.ceilingSpec,
           previousDoorSpec: sourceImage?.doorSpec,
@@ -2168,6 +2334,20 @@ export function AIDesignAssistantSidebar({
         activeGeneratedImageRef.current = genImg;
       }
       generatedImageThisTurnRef.current = true;
+
+      // The edit replaced its source asset: update everything already placed
+      // from it in the room so 2D/3D show the edited version too.
+      let syncedPlaces: string[] = [];
+      if (genImg.isEdit && data.projectAsset?.replacedSource && genImg.projectAssetId) {
+        try {
+          syncedPlaces = await syncPlacedDesignVersions(genImg.projectAssetId, genImg);
+        } catch (err) {
+          console.error("Could not update the placed versions of the edited image:", err);
+        }
+      }
+      const syncedLine = syncedPlaces.length
+        ? ` I also updated it in your room (${syncedPlaces.join(", ")}).`
+        : "";
       setEditingChatImage(null);
       // Voice: show it on the designs page (the call stays connected).
       setViewMode(assistantModeRef.current === "voice" ? "generated_designs" : "voice_orb");
@@ -2194,7 +2374,7 @@ export function AIDesignAssistantSidebar({
             ? ` ${genImg.objectSpecNote}`
             : archLine + (genImg.archSpecNote ? ` ${genImg.archSpecNote}` : ""));
       const assistantSummaryText = genImg.isEdit
-        ? `Updated ${genImg.title}.${modelLine || " You can save it, refine it further, or place it in your 2D/3D design."}`
+        ? `Updated ${genImg.title}.${syncedLine || modelLine || " You can save it, refine it further, or place it in your 2D/3D design."}`
         : `Generated ${genImg.title}.${modelLine || " You can save it, ask for changes, or place it directly in your design."}`;
 
       appendChatTurn("assistant", assistantSummaryText, {
@@ -2236,6 +2416,7 @@ export function AIDesignAssistantSidebar({
       // "...and apply it to our door" / "for the window": build it straight
       // away instead of leaving it as a picture in chat.
       const wantsApplyNow =
+        syncedPlaces.length === 0 &&
         Boolean(genImg.doorSpec || genImg.windowSpec || genImg.ceilingSpec || genImg.cabinetSpec) &&
         /\b(apply|put|install|use|place|replace)\b[^.]*\b(door|window|ceiling|cabinet|island|room|design|it)\b|\b(on|to|for)\s+(?:our|my|the|this)\s+(?:existing\s+|current\s+)?(?:front\s+|entry\s+)?(door|window|ceiling)\b/i.test(
           cleanPrompt,
@@ -2262,6 +2443,9 @@ export function AIDesignAssistantSidebar({
         message:
           droppedLine +
           appliedLine +
+          (syncedPlaces.length
+            ? `Every placed copy in the room was updated to the edited version: ${syncedPlaces.join(", ")}. `
+            : "") +
           (genImg.isEdit
             ? `Updated the ${genImg.itemType} image "${genImg.title}" and displayed it in chat.`
             : `Generated the ${genImg.itemType} image "${genImg.title}" and displayed it in chat.`) +
@@ -2285,7 +2469,7 @@ export function AIDesignAssistantSidebar({
               : ""),
       };
     },
-    [appendChatTurn, handleApplyGeneratedImageToDesign, generateDesignImageSet, startImageJob, endImageJob],
+    [appendChatTurn, handleApplyGeneratedImageToDesign, generateDesignImageSet, startImageJob, endImageJob, syncPlacedDesignVersions],
   );
 
   // Context bundle for action registry tool execution
@@ -2600,6 +2784,8 @@ export function AIDesignAssistantSidebar({
       typed?: boolean;
       /** Original final speech transcript used for authorization and history. */
       rawTranscript?: string;
+      /** The caller already saved this user turn (live voice, voice notes). */
+      skipPersist?: boolean;
     },
   ) => {
     // Concurrency: a command that arrives while another is executing is queued
@@ -2675,6 +2861,9 @@ export function AIDesignAssistantSidebar({
       : normalizeArchitecturalTranscript(query);
     const lower = normalizedQuery.toLowerCase().trim();
     if (!lower) return;
+    // Voice notes and queued turns skip appendChatTurn; keep the latest user
+    // words current for the guards that read them.
+    lastUserTextRef.current = rawTranscript;
 
     // Architectural domain parsing tokens
     const hasCabinetSize = /\b(12|18|24|30|36|42|48)\b/.test(lower);
@@ -2699,17 +2888,17 @@ export function AIDesignAssistantSidebar({
     if (!options?.skipUserAppend) {
       appendChatTurn("user", rawTranscript, { isVoiceMessage: isVoiceTranscript });
     }
-    if (
-      projectRef.current?.id &&
-      rawTranscript !== lastRecordedUserSpeechRef.current
-    ) {
-      lastRecordedUserSpeechRef.current = rawTranscript;
-      ProjectApi.recordMessageTurn(projectRef.current.id, {
-        sessionId: activeVoiceSessionIdRef.current,
-        role: "user",
+    // Every user turn is saved once, by id (a repeated "undo" is two turns).
+    if (projectRef.current?.id && !options?.skipPersist) {
+      persistUserTurn(projectRef.current.id, {
+        clientMessageId: `turn-${commandId}-${now}`,
         content: rawTranscript,
         isVoiceMessage: isVoiceTranscript,
-      }).catch(() => {});
+        metadata: {
+          channel: isVoiceTranscript ? "live_voice" : "chat",
+          typed: Boolean(options?.typed),
+        },
+      });
     }
     const agentCtx = getGlobalAgentContext();
     agentCtx.addUserTurn(rawTranscript);
@@ -2887,12 +3076,22 @@ export function AIDesignAssistantSidebar({
           return;
         }
 
-        let data = await res.json();
+        let data = await res.json().catch(() => ({}));
         if (
           commandId !== activeCommandIdRef.current ||
           abortController.signal.aborted
         ) {
           return;
+        }
+        if (!res.ok) {
+          // A server/network failure is not a misunderstanding: say plainly
+          // that nothing ran instead of asking the user to rephrase.
+          data = {
+            reply:
+              (typeof data?.reply === "string" && data.reply.trim()) ||
+              "I couldn't reach the design assistant just now, so nothing in your room changed. Please send that again.",
+            actions: [],
+          };
         }
         // Hallucinated execution guard: a reply that says something was done
         // while no tool was called gets one corrective round; if the model
@@ -3459,14 +3658,28 @@ export function AIDesignAssistantSidebar({
                 a?.action === "apply_generated_image",
             ));
 
+        // If the model answered in words without calling a tool, nothing is
+        // applied behind its back. The one exception is a design request that
+        // names its subject in the user's own words ("please create sofa
+        // design"): the image is generated, and the reply then comes from that
+        // real result, never from the model's text, so the two always agree.
+        const modelAnsweredWithoutTools =
+          !modelActed && cleanConversationalText(rawReply).trim().length > 0;
+        let fallbackGeneration: { success: boolean; pending?: boolean; message?: string } | null = null;
         if (!ranImageTool) {
           const wantsPlaceActiveImage =
+            !modelAnsweredWithoutTools &&
             Boolean(activeGeneratedImageRef.current) &&
             /\b(place|put|apply|use|set|install|save)\b.*\b(ceiling|ceil|countertop|counter|floor(?:ing)?|wall|backsplash|door|window|cabinet|island|uploads?|this|it)\b/i.test(
               normalizedQuery,
             );
-          const wantsGenerateImage =
+          const namesNewDesign =
             !isCapabilityQuestion(normalizedQuery) &&
+            hasSpecificDesignTarget(normalizedQuery) &&
+            isDesignGenerationRequest(normalizedQuery);
+          const wantsGenerateImage = modelAnsweredWithoutTools
+            ? namesNewDesign
+            : !isCapabilityQuestion(normalizedQuery) &&
             ((hasSpecificDesignTarget(normalizedQuery) &&
               (isDesignGenerationRequest(normalizedQuery) ||
                 /\b(generate|render|draw|create\s+(?:an?\s+)?(?:custom\s+)?image)\b.*\b(ceiling|ceil|countertop|counter|floor(?:ing)?|wall|backsplash|tile|vanity|sink|faucet|chandelier|hood|design|image)\b/i.test(
@@ -3522,6 +3735,7 @@ export function AIDesignAssistantSidebar({
               prompt: rawTranscript,
               editPrevious: isFollowUpEdit,
             });
+            fallbackGeneration = r as typeof fallbackGeneration;
             allResultLines.push(
               `${r.success ? "SUCCESS" : "FAILED"} (generate_design_image): ${r.message || ""}`,
             );
@@ -3671,8 +3885,18 @@ export function AIDesignAssistantSidebar({
             .join(" ")}`;
         })();
 
+        // The app generated the image itself: report that real outcome, not
+        // the model's text (which may have declined or asked a question).
+        const fallbackReply = fallbackGeneration
+          ? fallbackGeneration.pending
+            ? "I'm creating that design for you now."
+            : fallbackGeneration.success
+              ? String((fallbackGeneration as any).userMessage || "Here's your design.").replace(/([^.!?])$/, "$1.")
+              : `I couldn't create that design: ${fallbackGeneration.message || "the image could not be generated"}`
+          : "";
         const clean =
           deterministicFailureMessage ||
+          fallbackReply ||
           withoutBareAck(cleanConversationalText(finalReply || "")) ||
           resultsSummary ||
           cleanConversationalText(rawReply) ||
@@ -4006,7 +4230,8 @@ export function AIDesignAssistantSidebar({
               sessionId: activeVoiceSessionIdRef.current,
               role: "assistant",
               content: transcript,
-            }).catch(() => {});
+              metadata: { channel: "voice" },
+            }).catch((error) => console.warn("[Conversation History] Assistant turn not saved:", error));
           }
 
         },
@@ -4032,25 +4257,22 @@ export function AIDesignAssistantSidebar({
           lastDeterministicIntentRef.current = null;
           localDetExecRef.current = null;
 
-          // Asynchronously persist user voice input into project chat history in DB (deduplicated)
-          if (
-            rawText &&
-            projectRef.current?.id &&
-            rawText !== lastRecordedUserSpeechRef.current
-          ) {
-            lastRecordedUserSpeechRef.current = rawText;
-            ProjectApi.recordMessageTurn(projectRef.current.id, {
-              sessionId: activeVoiceSessionIdRef.current,
-              role: "user",
+          // Save the spoken turn (idempotent on the Realtime turn id, so a
+          // repeated phrase is still its own message).
+          if (rawText && projectRef.current?.id) {
+            persistUserTurn(projectRef.current.id, {
+              clientMessageId: `live-${turnId || Date.now()}`,
               content: rawText,
               isVoiceMessage: true,
-            }).catch(() => {});
+              metadata: { channel: "live_voice", turnId, normalized: clean !== rawText ? clean : undefined },
+            });
           }
           const processVoiceCommand = handleProcessVoiceCommandRef.current;
           if (!processVoiceCommand) return false;
           processVoiceCommand(clean, {
             forceApi: true,
             skipUserAppend: true,
+            skipPersist: true,
             rawTranscript: rawText,
           });
           return true;
@@ -4439,7 +4661,7 @@ export function AIDesignAssistantSidebar({
               toolName: toolCall.name,
               toolArguments: toolCall.arguments,
               toolResult: result,
-            }).catch(() => {});
+            }).catch((error) => console.warn("[Conversation History] Tool turn not saved:", error));
           }
 
           // Hand the model the room AFTER this call, so its next step/reply is
@@ -5314,6 +5536,9 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
           itemType: targetPayload.itemType || "Decor",
           prompt: targetPayload.notes || "",
           savedUploadId: targetPayload.uploadId,
+          // Project Assets entries are keyed by their asset id, so editing one
+          // replaces that asset (the server checks it belongs to this project).
+          projectAssetId: targetPayload.uploadId,
         };
         const assistantText = `Loaded "${title}" from Uploads. Add your prompt below to edit this image.`;
 
@@ -5938,74 +6163,70 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
     setIsTranscribingClip(true);
     try {
       const savedLocally = await localAudioSaved;
-      const formData = new FormData();
-      formData.append("file", result.blob, "voice-message.wav");
-      const sttRes = await fetch(kitchenApiUrl("/ai/stt"), {
-        method: "POST",
-        body: formData,
-      });
-      const sttData = await sttRes.json().catch(() => ({}));
-      const rawTranscript =
-        typeof sttData.transcript === "string" ? sttData.transcript.trim() : "";
-
-      updateChatTurnText(userAudioTurnId, rawTranscript);
-      if (savedLocally && voiceProjectId) {
+      let rawTranscript = "";
+      let savedOnServer = false;
+      if (voiceProjectId) {
+        // One request: the server stores the audio, transcribes it and saves
+        // the message, so audio, transcript and metadata stay together. The
+        // recording is kept even if the transcription hears nothing.
+        let saved: Awaited<ReturnType<typeof ProjectApi.recordVoiceMessage>> | null = null;
         try {
-          const updated = await updateRecordedVoiceMessage(
-            voiceProjectId,
-            userAudioTurnId,
-            {
-              transcript: rawTranscript,
-            },
-          );
-          if (!updated) throw new Error("Saved voice recording was not found.");
+          saved = await ProjectApi.recordVoiceMessage(voiceProjectId, {
+            blob: result.blob,
+            clientMessageId: `voice-${userAudioTurnId}`,
+            sessionId: activeVoiceSessionIdRef.current,
+            durationSec: result.durationSec,
+            waveform: result.peaks,
+            metadata: { channel: "voice_note", assistantMode: assistantModeRef.current },
+          });
         } catch (error) {
-          console.error("[Voice History] Could not save transcript locally:", error);
+          console.error("[Voice History] Voice message not saved on the server:", error);
           toast.error(
-            "The voice recording is saved, but its transcript could not be stored.",
+            savedLocally
+              ? "The voice message is saved on this device, but it couldn't be saved to the project. Check the server connection."
+              : "The voice message couldn't be saved. Check the server connection and try again.",
           );
         }
+        if (saved) {
+          savedOnServer = true;
+          rawTranscript = saved.transcript.trim();
+          if (savedLocally) {
+            await updateRecordedVoiceMessage(voiceProjectId, userAudioTurnId, {
+              transcript: rawTranscript,
+              serverMessageId: saved.message.id,
+            }).catch((error) =>
+              console.warn("[Voice History] Local copy could not be linked to the saved message:", error),
+            );
+          }
+        } else {
+          // Not saved on the server: still answer the user from a direct
+          // transcription so the request is not lost.
+          const formData = new FormData();
+          formData.append("file", result.blob, "voice-message.wav");
+          const sttRes = await fetch(kitchenApiUrl("/ai/stt"), { method: "POST", body: formData });
+          const sttData = await sttRes.json().catch(() => ({}));
+          rawTranscript = typeof sttData.transcript === "string" ? sttData.transcript.trim() : "";
+          if (savedLocally) {
+            await updateRecordedVoiceMessage(voiceProjectId, userAudioTurnId, {
+              transcript: rawTranscript,
+            }).catch(() => {});
+          }
+        }
+      } else {
+        const formData = new FormData();
+        formData.append("file", result.blob, "voice-message.wav");
+        const sttRes = await fetch(kitchenApiUrl("/ai/stt"), { method: "POST", body: formData });
+        const sttData = await sttRes.json().catch(() => ({}));
+        rawTranscript = typeof sttData.transcript === "string" ? sttData.transcript.trim() : "";
       }
+
+      updateChatTurnText(userAudioTurnId, rawTranscript);
 
       if (!rawTranscript) {
         speakText(
           "I couldn't quite catch that clearly. Could you say or type it again?",
         );
         return;
-      }
-
-      if (voiceProjectId && rawTranscript !== lastRecordedUserSpeechRef.current) {
-        lastRecordedUserSpeechRef.current = rawTranscript;
-        void ProjectApi.recordMessageTurn(voiceProjectId, {
-          sessionId: activeVoiceSessionIdRef.current,
-          role: "user",
-          content: rawTranscript,
-          isVoiceMessage: true,
-        })
-          .then(async (response) => {
-            const serverMessageId = response?.data?.id;
-            if (savedLocally && serverMessageId) {
-              const linked = await updateRecordedVoiceMessage(
-                voiceProjectId,
-                userAudioTurnId,
-                {
-                  transcript: rawTranscript,
-                  serverMessageId,
-                },
-              );
-              if (!linked) {
-                console.warn(
-                  "[Voice History] Saved recording could not be linked to project history.",
-                );
-              }
-            }
-          })
-          .catch((error) => {
-            console.warn("[Conversation History] Voice transcript sync failed:", error);
-            toast.error(
-              "The voice note is saved on this device, but its transcript could not sync to project history.",
-            );
-          });
       }
 
       setIsTranscribingClip(false);
@@ -6023,9 +6244,13 @@ ${describeSceneForAI(objs.slice(-80), live.dimensions)}`
       await handleProcessVoiceCommandRef.current?.(rawTranscript, {
         forceApi: true,
         skipUserAppend: true,
+        // Saved above together with its audio; otherwise save the text now.
+        skipPersist: savedOnServer,
+        voiceMessage: true,
         rawTranscript,
       });
-    } catch {
+    } catch (error) {
+      console.error("[Voice Message] Processing failed:", error);
       toast.error("Failed to transcribe recorded audio.");
     } finally {
       setIsTranscribingClip(false);

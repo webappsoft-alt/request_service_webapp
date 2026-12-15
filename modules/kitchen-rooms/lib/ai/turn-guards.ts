@@ -29,7 +29,59 @@ const CAPABILITY_QUESTION_START =
 const POLITE_QUESTION_START =
   /^(?:can|could|would)\s+you(?:\s+please)?\s+(?=(?:what|why|how|which|where|who|when|is|are|was|were|did|does|do|has|have)\b)/i;
 const ACTION_VERB =
-  /\b(?:add|place|put|insert|remove|delete|change|make|move|set|apply|resize|rotate|turn|undo|redo|clear|fill|replace|swap|paint|show|open|zoom|switch|enclose|build)\b/i;
+  /\b(?:add|place|put|insert|remove|delete|change|make|move|set|apply|resize|rotate|turn|undo|redo|clear|fill|replace|swap|paint|show|open|zoom|switch|enclose|build|increase|decrease|reduce|enlarge|shrink|extend|expand|widen|lengthen|shorten|raise|lower|flip|mirror|center|align)\b/i;
+
+/**
+ * Typo tolerance for the keyword backstops below. Users type fast ("increaeee
+ * the lenght", "delte the fridge", "chnage the flor"); the model understands
+ * those, so these guards must not refuse them either. A word matches a
+ * keyword when it is within one typo (two for long words), counting a swap of
+ * neighbouring letters as one typo. Short keywords (add, put, set) only match
+ * exactly: one typo away from them is a different common word.
+ */
+const FUZZY_ACTION_WORDS = [
+  "change", "place", "insert", "remove", "delete", "resize", "rotate", "replace",
+  "increase", "decrease", "reduce", "enlarge", "shrink", "extend", "expand",
+  "widen", "lengthen", "shorten", "paint", "apply", "switch", "build", "enclose",
+];
+const FUZZY_REMOVAL_WORDS = ["remove", "delete", "erase", "discard", "eliminate", "replace"];
+/** Real words one typo away from a keyword, which must not count as it. */
+const FUZZY_NOT_A_TYPO = new Set(["clean", "plate", "plane", "peace", "apple", "guild", "point", "remote", "related", "relate", "length", "lengths", "shorter", "wider", "widest", "ranges", "orange", "branch", "stretch", "widely", "insect", "insects"]);
+
+function editDistance(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+      }
+    }
+  }
+  return d[a.length][b.length];
+}
+
+/** True when some word in `text` is a likely misspelling of one of `keywords`. */
+export function hasFuzzyWord(text: string, keywords: readonly string[]): boolean {
+  const words = String(text || "")
+    .toLowerCase()
+    .replace(/(\p{L})\1{2,}/gu, "$1$1") // "increaeee" -> "increaee"
+    .split(/[^\p{L}]+/u)
+    .filter((w) => w.length >= 4 && !FUZZY_NOT_A_TYPO.has(w));
+  return words.some((w) =>
+    keywords.some((k) => {
+      const max = k.length >= 7 ? 2 : 1;
+      // Allow inflections: "deleting", "changed", "increased".
+      const stem = w.replace(/(?:ing|ed|es|s)$/, "");
+      return editDistance(w, k, max) <= max || (stem.length >= 4 && editDistance(stem, k, max) <= max);
+    }),
+  );
+}
+
+const hasActionVerb = (text: string) => ACTION_VERB.test(text) || hasFuzzyWord(text, FUZZY_ACTION_WORDS);
 const GENERATION_VERBS = /^(?:generate|create|render|design|make)\b/i;
 const IMAGE_EDIT_VERBS =
   /^(?:change|modify|edit|refine|darken|lighten|warm|cool|make)\b/i;
@@ -83,7 +135,7 @@ export function isNonRequest(text: string): boolean {
       if (ADVICE_IN_QUESTION.test(clause)) return true;
       // "what did you add?" asks about the past; "what's the price?" has no action.
       if (/\b(?:did|have|has)\s+(?:you|it|we|i|luma)\b/i.test(clause)) return true;
-      return QUESTION_START.test(clause) || !ACTION_VERB.test(clause);
+      return QUESTION_START.test(clause) || !hasActionVerb(clause);
     }
     // Statements without any request ("ok", "thanks") are filtered upstream;
     // every other statement is treated as a possible request.
@@ -162,7 +214,7 @@ export function isPureQuestion(text: string): boolean {
   if (!QUESTION_START.test(t) && !POLITE_QUESTION_START.test(t)) return false;
   // "What did you just change?" / "Did you add the sink?" ask about the past.
   if (/\b(?:did|have|has)\s+(?:you|it|we|i|luma)\b/i.test(t)) return true;
-  return !ACTION_VERB.test(t.replace(POLITE_QUESTION_START, ""));
+  return !hasActionVerb(t.replace(POLITE_QUESTION_START, ""));
 }
 
 /** How many undo/redo steps the user asked for ("undo" = 1, "undo twice" = 2). */
@@ -177,6 +229,14 @@ export function requestedHistorySteps(text: string): number {
 
 const REMOVAL_INTENT =
   /\b(?:remove|removing|removed|delete|deleting|erase|get\s+rid|rid\s+of|ditch|toss|nix|dump|bin|axe|kill|lose|cut|pull\s+out|take\s+out|no\s+longer|don'?t\s+need|not\s+needed|without\s+the|take\s+(?:\w+\s+){0,4}?(?:out|away|off|down)|clear|empty|discard|eliminate|drop|replace|swap|switch\s+out|instead\s+of|no\s+more|(?:don'?t|do\s+not)\s+(?:want|need|like)|without|start\s+over|from\s+scratch|reset|wipe|trash|scrap|lose\s+the|undo|fewer|less\s+cabinets?)\b/i;
+// Removal words in other languages the assistant speaks, so "fridge hata do"
+// or "quita la nevera" count as removal requests too.
+const REMOVAL_INTENT_OTHER =
+  /\b(?:hata|hatao|hatado|hatain|nikal|nikalo|nikaal|nikaalo|khatam|mita|mitao|quita|quitar|qu[ií]talo|elimina|eliminar|borra|borrar|saca|sacar|supprime[rz]?|enl[eè]ve[rz]?|retire[rz]?|entfern\w*|l[öo]sch\w*|rimuovi|togli|cancella|remova|remover|apague)\b/i;
+// Words in a non-Latin script (Urdu, Hindi, Arabic, Chinese...): the English
+// word checks cannot read them, so the model's understanding decides.
+const NON_LATIN_LETTER = /[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u;
+
 const TEMPLATE_INTENT =
   /\b(?:template|layout|start\s+over|from\s+scratch|replace|reset|scrap|fresh|new\s+(?:kitchen|bathroom|bath|room|design|plan)|redo\s+(?:the\s+)?(?:whole\s+)?(?:room|kitchen|bathroom|design))\b/i;
 
@@ -194,7 +254,8 @@ export function removalNotRequested(
   const text = String(userText || "").trim();
   if (!text) return null;
   const quoted = JSON.stringify(text.length > 160 ? `${text.slice(0, 157)}...` : text);
-  if (toolName === "delete_object" && !REMOVAL_INTENT.test(text)) {
+  if (NON_LATIN_LETTER.test(text)) return null;
+  if (toolName === "delete_object" && !REMOVAL_INTENT.test(text) && !REMOVAL_INTENT_OTHER.test(text) && !hasFuzzyWord(text, FUZZY_REMOVAL_WORDS)) {
     return `NOT EXECUTED: the user said ${quoted}, which does not ask to remove anything, so nothing was removed. Do exactly what they asked instead (e.g. "wall designs" means the wall surface finish: apply_materials_palette wallDesign or show_catalog_shelf "wall_designs", never wall cabinets). If you are unsure, show the closest catalog shelf.`;
   }
   if (toolName === "apply_template" && args?.replaceExisting === true && !TEMPLATE_INTENT.test(text)) {

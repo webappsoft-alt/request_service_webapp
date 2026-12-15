@@ -72,6 +72,27 @@ export interface RecordMessagePayload {
   toolName?: string;
   toolArguments?: any;
   toolResult?: any;
+  /** The client's turn id: re-saving the same turn updates it (safe retries). */
+  clientMessageId?: string;
+  /** channel ("live_voice" | "voice_note" | "chat"), turnId, language... */
+  metadata?: Record<string, unknown>;
+}
+
+export interface RecordVoiceMessagePayload {
+  blob: Blob;
+  clientMessageId: string;
+  sessionId?: string;
+  durationSec?: number;
+  waveform?: number[];
+  /** ISO-639-1 code when the user picked a language; omitted = detect. */
+  language?: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface RecordVoiceMessageResult {
+  message: ProjectConversationMessage;
+  transcript: string;
+  transcriptStatus: "ok" | "empty" | "failed";
 }
 
 export interface ProjectConversationMessage {
@@ -82,6 +103,14 @@ export interface ProjectConversationMessage {
   content: string;
   isVoiceMessage?: boolean;
   toolName?: string | null;
+  clientMessageId?: string | null;
+  /** True when a recording is stored; play it from audioPath. */
+  hasAudio?: boolean;
+  /** Kitchen API path of the recorded audio (use with kitchenApiUrl). */
+  audioPath?: string | null;
+  audioDurationSec?: number | null;
+  audioWaveform?: number[] | null;
+  transcriptStatus?: string | null;
   createdAt: string;
 }
 
@@ -341,17 +370,77 @@ export const ProjectApi = {
   },
 
   // Record a chat message or tool turn in the project history
+  /**
+   * Saves one conversation turn. Retries once on a network error or a 5xx
+   * (safe: pass clientMessageId and the server updates instead of
+   * duplicating) and rejects when the turn could not be saved, so callers
+   * can tell the user instead of losing it silently.
+   */
   async recordMessageTurn(projectId: string, payload: RecordMessagePayload) {
-    const res = await fetch(kitchenApiUrl(`/projects/${projectId}/messages`), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (res.ok && data?.data?.id) {
-      cacheRecordedConversationMessage(projectId, data.data);
+    const send = () =>
+      fetch(kitchenApiUrl(`/projects/${projectId}/messages`), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+    let res: Response;
+    try {
+      res = await send();
+      if (res.status >= 500) res = await send();
+    } catch {
+      res = await send();
     }
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.data?.id) {
+      throw new Error(
+        `Could not save the conversation turn (HTTP ${res.status}): ${data?.message || data?.error || "no message id returned"}`,
+      );
+    }
+    cacheRecordedConversationMessage(projectId, data.data);
     return data;
+  },
+
+  /**
+   * Saves a recorded voice message in ONE request: the server stores the
+   * audio, transcribes it and records the message, so audio, transcript and
+   * metadata can never get separated. Retries once (idempotent on
+   * clientMessageId).
+   */
+  async recordVoiceMessage(
+    projectId: string,
+    payload: RecordVoiceMessagePayload,
+  ): Promise<RecordVoiceMessageResult> {
+    const send = () => {
+      const form = new FormData();
+      const ext = /webm/i.test(payload.blob.type) ? "webm" : /ogg/i.test(payload.blob.type) ? "ogg" : "wav";
+      form.append("file", payload.blob, `voice-message.${ext}`);
+      form.append("clientMessageId", payload.clientMessageId);
+      if (payload.sessionId) form.append("sessionId", payload.sessionId);
+      if (payload.durationSec) form.append("durationSec", String(payload.durationSec));
+      if (payload.waveform?.length) form.append("waveform", JSON.stringify(payload.waveform));
+      if (payload.language) form.append("language", payload.language);
+      if (payload.metadata) form.append("metadata", JSON.stringify(payload.metadata));
+      return fetch(kitchenApiUrl(`/projects/${projectId}/messages/voice`), {
+        method: "POST",
+        body: form,
+      });
+    };
+    let res: Response;
+    try {
+      res = await send();
+      if (res.status >= 500) res = await send();
+    } catch {
+      res = await send();
+    }
+    const data = await res.json().catch(() => null);
+    const result = data?.data as RecordVoiceMessageResult | undefined;
+    if (!res.ok || !result?.message?.id) {
+      throw new Error(
+        `Could not save the voice message (HTTP ${res.status}): ${data?.message || data?.error || "no message id returned"}`,
+      );
+    }
+    cacheRecordedConversationMessage(projectId, result.message);
+    return result;
   },
 
   getCachedProjectConversation(projectId: string, limit = 100) {

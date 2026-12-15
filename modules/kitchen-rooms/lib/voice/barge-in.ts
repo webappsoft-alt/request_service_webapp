@@ -86,7 +86,8 @@ export function isPromptEcho(text: string): boolean {
 export function hasRealWords(text: string): boolean {
   const clean = (text || "").trim();
   if (!clean || isWhisperHallucination(clean) || isPromptEcho(clean)) return false;
-  const alnum = clean.replace(/[^a-z0-9]/gi, "");
+  // Letters of ANY script: Urdu, Hindi, Arabic or Chinese speech is real words.
+  const alnum = clean.replace(/[^\p{L}\p{N}]/gu, "");
   if (alnum.length < 2) return false;
   return !/^(?:uh+|um+|hm+|mm+|ah+|oh+|er+|huh)$/i.test(alnum);
 }

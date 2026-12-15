@@ -2,7 +2,7 @@
 
 import type { CeilingSpec, DoorSpec } from "@/modules/kitchen-rooms/lib/3d/parametric/architectural-spec";
 import React, { useEffect, useRef, useState } from "react";
-import { AudioLines, Check, Layers, Pause, Pencil, Play, X } from "lucide-react";
+import { AudioLines, Layers, Pause, Pencil, Play } from "lucide-react";
 import { VoiceCoordinator } from "@/modules/kitchen-rooms/lib/voice/voice-coordinator";
 import { DesignAssistantMark } from "./design-assistant-mark";
 import type { ParametricObjectSpec } from "@/modules/kitchen-rooms/lib/3d/parametric/spec";
@@ -478,7 +478,6 @@ export function LumaCaptionsDrawer({
         const isUser = turn.sender === "user";
         const prev = displayTurns[idx - 1];
         const startsGroup = !prev || prev.sender !== turn.sender;
-        const failed = turn.receipt?.filter((r) => !r.ok).length ?? 0;
         const isGeneratedImageTitle =
           Boolean(turn.generatedImage) &&
           turn.text.trim() === turn.generatedImage?.title.trim();
@@ -541,40 +540,6 @@ export function LumaCaptionsDrawer({
                     <FormattedText text={turn.text} />
                   </div>
                 ))}
-              {!isUser && turn.receipt && turn.receipt.length > 0 && (
-                <div className="mt-2.5 overflow-hidden rounded-xl border border-slate-200/80 bg-slate-50/70">
-                  <div className="flex items-center justify-between gap-2 border-b border-slate-200/70 px-2.5 py-1.5">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                      Changes applied
-                    </span>
-                    <span
-                      className={`rounded-full px-1.5 py-px text-[10px] font-semibold ${
-                        failed > 0 ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-700"
-                      }`}
-                    >
-                      {failed > 0
-                        ? `${turn.receipt.length - failed}/${turn.receipt.length} done`
-                        : `${turn.receipt.length} done`}
-                    </span>
-                  </div>
-                  <ul className="space-y-1 px-2.5 py-2" aria-label="Changes applied">
-                    {turn.receipt.slice(0, 8).map((r, i) => (
-                      <li key={i} className="flex items-start gap-2 text-[11.5px] leading-snug text-slate-700">
-                        <span
-                          aria-hidden
-                          className={`mt-px flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${
-                            r.ok ? "bg-emerald-500 text-white" : "bg-rose-500 text-white"
-                          }`}
-                        >
-                          {r.ok ? <Check className="h-2.5 w-2.5" strokeWidth={3} /> : <X className="h-2.5 w-2.5" strokeWidth={3} />}
-                        </span>
-                        <span className="sr-only">{r.ok ? "Done:" : "Failed:"}</span>
-                        <span className={r.ok ? "" : "text-rose-700"}>{r.text}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
               {turn.generatedImage && (
                 <div className="mt-2 w-full min-w-0 max-w-full space-y-2 overflow-hidden">
                   <div className="relative w-full max-w-full overflow-hidden">

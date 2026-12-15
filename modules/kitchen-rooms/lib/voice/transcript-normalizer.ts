@@ -228,6 +228,21 @@ const WHISPER_HALLUCINATION_PATTERNS: RegExp[] = [
   /thank\s+you\s+for\s+watching/i,
   /thanks\s+for\s+watching/i,
   /amara\.org/i,
+  // The same silence/outro hallucinations in other languages (transcription
+  // auto-detects the language now).
+  /subt[ií]tulos\s+(?:realizados|por|hechos)/i,
+  /sous-titr(?:es|age)/i,
+  /untertitel/i,
+  /legendas?\s+(?:pela|por)/i,
+  /sottotitoli/i,
+  /продолжение\s+следует/i,
+  /субтитры/i,
+  /ご視聴ありがとうございました/,
+  /チャンネル登録/,
+  /字幕/,
+  /请不吝点赞|訂閱|订阅/,
+  /시청해\s*주셔서\s*감사합니다/,
+  /اشتركوا\s+في\s+القناة/,
 ];
 
 /**

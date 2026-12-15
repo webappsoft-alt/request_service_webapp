@@ -35,6 +35,8 @@ export interface WallOpening {
   doorSpec?: DoorSpec;
   /** AI-generated window design; when present the 3D window is built from it. */
   windowSpec?: WindowSpec;
+  /** Project asset (AI image) this was applied from; an edit of that image updates it. */
+  generatedAssetId?: string;
 }
 
 export interface WallCurves {
@@ -167,6 +169,8 @@ export interface DesignObject {
   parametricSpec?: ParametricObjectSpec;
   /** AI-generated cabinet built in Three.js from this spec (lib/3d/parametric/build-cabinet). */
   cabinetSpec?: CabinetSpec;
+  /** Project asset (AI image) this was placed from; an edit of that image updates it. */
+  generatedAssetId?: string;
 }
 
 export interface CabinetConfiguration {
@@ -215,6 +219,8 @@ export interface MaterialPalette {
     material: "quartz" | "granite" | "marble" | "butcher_block" | "terrazzo" | "concrete";
     pricePerSqFt: number;
     customUploadId?: string;
+    /** Project asset (AI image) this was applied from; an edit of that image updates it. */
+    generatedAssetId?: string;
   };
   backsplash: {
     id: string;
@@ -222,6 +228,8 @@ export interface MaterialPalette {
     color: string;
     material: "subway_tile" | "herringbone" | "slab_quartz" | "slat_wood";
     customUploadId?: string;
+    /** Project asset (AI image) this was applied from; an edit of that image updates it. */
+    generatedAssetId?: string;
   };
   flooring: {
     id: string;
@@ -241,6 +249,8 @@ export interface MaterialPalette {
       | "luxury_vinyl"
       | "tile";
     customUploadId?: string;
+    /** Project asset (AI image) this was applied from; an edit of that image updates it. */
+    generatedAssetId?: string;
   };
   wallPaint: {
     id: string;
@@ -249,6 +259,8 @@ export interface MaterialPalette {
     design?: "paint" | "subway_tile" | "slat_wood" | "shiplap" | "brick" | "marble_slab" | "venetian_plaster";
     accentWall?: "north" | "south" | "east" | "west" | "all";
     customUploadId?: string;
+    /** Project asset (AI image) this was applied from; an edit of that image updates it. */
+    generatedAssetId?: string;
     walls?: {
       north?: { design?: string; color?: string };
       south?: { design?: string; color?: string };
@@ -262,6 +274,8 @@ export interface MaterialPalette {
     design: "smooth_white" | "coffered_beams" | "timber_beams" | "shiplap_wood" | "tray_cove" | "slat_wood_ceiling";
     color?: string;
     customUploadId?: string;
+    /** Project asset (AI image) this was applied from; an edit of that image updates it. */
+    generatedAssetId?: string;
     /** AI-generated ceiling design; when present the 3D ceiling is built from it. */
     ceilingSpec?: CeilingSpec;
   };

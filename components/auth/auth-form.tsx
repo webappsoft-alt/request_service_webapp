@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { PasswordInput } from "@/components/auth/password-input";
+import { GoogleSignInButton, getGoogleClientId } from "@/components/auth/google-sign-in-button";
 import { Input } from "@/components/ui/input";
 import type { DemoRole } from "@/lib/auth/demo-session";
 import { proPaths } from "@/lib/pro-paths";
@@ -88,6 +89,9 @@ function AuthFormInner({
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [socialLoading, setSocialLoading] = useState(false);
+  /** Either sign-in is running: the rest of the form is locked. */
+  const busy = submitting || socialLoading;
 
   const resetTokenFromQuery = searchParams.get("token")?.trim() || "";
   const resetToken = resetTokenFromQuery || readPasswordResetToken();
@@ -125,12 +129,77 @@ function AuthFormInner({
     ? `${registerHref}?next=${encodeURIComponent(safeNext)}`
     : registerHref;
 
+  /** Shared by the password and Google sign-ins: store the session, toast, redirect. */
+  function completeLogin(data: unknown) {
+    const credentials = toAuthCredentials(data);
+    if (!credentials) {
+      showApiErrorToast("Login succeeded but session data was incomplete.");
+      return;
+    }
+    // Safety net: never store a session of another account type on this page (the API
+    // refuses these; an older API build might not). Previous: the session was stored and the
+    // route guard bounced e.g. a customer from /pro/login to the customer home page.
+    if (
+      !acceptPortalLogin(
+        credentials.user?.role,
+        isProvider ? "provider" : "customer",
+        (href) => router.push(href),
+      )
+    )
+      return;
+
+    dispatch(setCredentials(credentials));
+    const isTechnician = isTechnicianRole(credentials.user?.role);
+    toast.success(
+      (typeof credentials.message === "string" && credentials.message) ||
+        (isTechnician
+          ? "Signed in to your technician portal."
+          : isProvider
+            ? "Signed in to your business account."
+            : "Welcome back."),
+    );
+    const redirectNext = searchParams.get("next")?.trim() || "";
+    const safeRedirect =
+      !isProvider &&
+      redirectNext.startsWith("/") &&
+      !redirectNext.startsWith("//")
+        ? redirectNext
+        : null;
+    router.push(
+      isTechnician
+        ? technicianPaths.dashboard
+        : safeRedirect || (isProvider ? proPaths.dashboard : "/"),
+    );
+  }
+
+  /** Google sign-in (login pages only): existing accounts of this page's type, nothing created. */
+  async function onGoogleCredential(idToken: string) {
+    if (submitting || socialLoading) return;
+    dispatch(clearAuthError());
+    setSocialLoading(true);
+    dispatch(setAuthLoading(true));
+    try {
+      const data = await postData(
+        authApi.googleSocialLogin,
+        { idToken, expectedRole: isProvider ? "pro" : "customer" },
+        { silent: true, skipLogoutOn401: true },
+      );
+      completeLogin(data);
+    } catch (error) {
+      showLoginErrorToast(error, "Google sign-in failed. Please try again.", (href) => router.push(href));
+    } finally {
+      setSocialLoading(false);
+      dispatch(setAuthLoading(false));
+    }
+  }
+
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     dispatch(clearAuthError());
 
     switch (mode) {
       case "login": {
+        if (socialLoading) return;
         setSubmitting(true);
         dispatch(setAuthLoading(true));
         try {
@@ -143,46 +212,7 @@ function AuthFormInner({
             },
             { silent: true, skipLogoutOn401: true },
           );
-
-          const credentials = toAuthCredentials(data);
-          if (!credentials) {
-            showApiErrorToast("Login succeeded but session data was incomplete.");
-            return;
-          }
-          // Safety net: never store a session of another account type on this page (the API
-          // refuses these; an older API build might not). Previous: the session was stored and the
-          // route guard bounced e.g. a customer from /pro/login to the customer home page.
-          if (
-            !acceptPortalLogin(
-              credentials.user?.role,
-              isProvider ? "provider" : "customer",
-              (href) => router.push(href),
-            )
-          )
-            return;
-
-          dispatch(setCredentials(credentials));
-          const isTechnician = isTechnicianRole(credentials.user?.role);
-          toast.success(
-            (typeof credentials.message === "string" && credentials.message) ||
-              (isTechnician
-                ? "Signed in to your technician portal."
-                : isProvider
-                  ? "Signed in to your business account."
-                  : "Welcome back."),
-          );
-          const redirectNext = searchParams.get("next")?.trim() || "";
-          const safeRedirect =
-            !isProvider &&
-            redirectNext.startsWith("/") &&
-            !redirectNext.startsWith("//")
-              ? redirectNext
-              : null;
-          router.push(
-            isTechnician
-              ? technicianPaths.dashboard
-              : safeRedirect || (isProvider ? proPaths.dashboard : "/"),
-          );
+          completeLogin(data);
         } catch (error) {
           showLoginErrorToast(error, "Invalid email or password.", (href) => router.push(href));
         } finally {
@@ -275,7 +305,12 @@ function AuthFormInner({
         mode === "login" ? (
           <>
             Don&apos;t have an account?{" "}
-            <Link href={registerHrefWithNext} className={authLinkClass}>
+            <Link
+              href={registerHrefWithNext}
+              className={cn(authLinkClass, busy && "pointer-events-none opacity-50")}
+              aria-disabled={busy || undefined}
+              tabIndex={busy ? -1 : undefined}
+            >
               Sign up
             </Link>
           </>
@@ -319,6 +354,7 @@ function AuthFormInner({
                   }
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
+                  disabled={busy}
                   required
                 />
               </Field>
@@ -340,6 +376,7 @@ function AuthFormInner({
                   }
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
+                  disabled={busy}
                   required
                 />
               </Field>
@@ -355,6 +392,7 @@ function AuthFormInner({
                   placeholder="Repeat password"
                   value={confirmPassword}
                   onChange={(event) => setConfirmPassword(event.target.value)}
+                  disabled={busy}
                   required
                 />
                 <FieldDescription>Must match the password above.</FieldDescription>
@@ -364,13 +402,18 @@ function AuthFormInner({
 
           {mode === "login" ? (
             <div className="flex justify-end">
-              <Link href={forgotHref} className={cn("text-sm", authLinkClass)}>
+              <Link
+                href={forgotHref}
+                className={cn("text-sm", authLinkClass, busy && "pointer-events-none opacity-50")}
+                aria-disabled={busy || undefined}
+                tabIndex={busy ? -1 : undefined}
+              >
                 Forgot password
               </Link>
             </div>
           ) : null}
 
-          <Button type="submit" size="xl" disabled={!canSubmit || submitting}>
+          <Button type="submit" size="xl" disabled={!canSubmit || busy}>
             {submitting
               ? mode === "login"
                 ? "Signing in…"
@@ -383,6 +426,22 @@ function AuthFormInner({
                   ? "Send reset code"
                   : "Update password"}
           </Button>
+
+          {/* Google sign-in: login pages only (customer + Pro), never on sign-up. */}
+          {mode === "login" && getGoogleClientId() ? (
+            <>
+              <div className="flex items-center gap-3 text-xs text-muted-foreground" aria-hidden="true">
+                <span className="h-px flex-1 bg-border" />
+                or
+                <span className="h-px flex-1 bg-border" />
+              </div>
+              <GoogleSignInButton
+                onCredential={onGoogleCredential}
+                loading={socialLoading}
+                disabled={socialLoading || submitting}
+              />
+            </>
+          ) : null}
         </form>
       )}
     </AuthShell>

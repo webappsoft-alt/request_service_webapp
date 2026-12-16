@@ -2,6 +2,8 @@
 
 export const authApi = {
   login: "auth/login",
+  /** POST { idToken, expectedRole: "customer" | "pro" } — Google sign-in, existing accounts only. */
+  googleSocialLogin: "auth/social/google",
   /** Server sign-out: revokes this session's tokens and closes its live sockets. Body: `{ refreshToken }` */
   logout: "auth/logout",
   customerRegister: "auth/customer/register",

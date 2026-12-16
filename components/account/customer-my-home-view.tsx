@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import { Home, Pencil, Plus, Trash2 } from "lucide-react";
@@ -27,6 +28,15 @@ import type { HomeEquipment, HomeProperty, HouseholdMember, MaintenanceReminder 
 import { customerPaths } from "@/lib/customer-paths";
 import { formatShortDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
+
+// Loaded only on this page, after the rest (Google Maps code is large).
+const HomeLocationMap = dynamic(() => import("@/components/account/home-location-map").then((mod) => mod.HomeLocationMap), {
+  ssr: false,
+  loading: () => <div className="h-56 animate-pulse rounded-lg border border-input bg-muted/70 sm:h-64" aria-hidden />,
+});
+
+/** Addresses shown before "Show all": keeps the card near the height of the one beside it. */
+const PRO_ADDRESS_PREVIEW = 4;
 
 type Editing =
   | { kind: "details" | "notes"; index: number | null }
@@ -69,14 +79,14 @@ const REMOVE_TEXT = {
   reminders: (what: string) => ({ title: "Remove this reminder?", description: `${what} will be removed from your maintenance reminders.` }),
 };
 
+/** "1,057 sq ft · 2 bed · 2 bath · Built 1951", only the parts that are filled in (the type is the eyebrow). */
 function propertySummary(property?: HomeProperty) {
   if (!property) return "";
   return [
-    labelOf(PROPERTY_TYPES, property.propertyType),
     property.squareFeet ? `${property.squareFeet.toLocaleString()} sq ft` : "",
     property.bedrooms != null ? `${property.bedrooms} bed` : "",
     property.bathrooms != null ? `${property.bathrooms} bath` : "",
-    property.yearBuilt ? `built ${property.yearBuilt}` : "",
+    property.yearBuilt ? `Built ${property.yearBuilt}` : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -119,6 +129,7 @@ export function CustomerMyHomeView() {
   const { home, error, saving, saveSection } = useCustomerHome();
   const [selected, setSelected] = useState(0);
   const [editing, setEditing] = useState<Editing>(null);
+  const [allProAddresses, setAllProAddresses] = useState(false);
   const confirmRemove = useConfirmRemove();
 
   const properties = home?.properties || [];
@@ -163,9 +174,9 @@ export function CustomerMyHomeView() {
 
   return (
     <PortalPage
-      eyebrow={propertySummary(property) || "My home"}
+      eyebrow={(property && labelOf(PROPERTY_TYPES, property.propertyType)) || "My home"}
       title={property ? property.label || address || "My home" : "My home"}
-      description={property && address && property.label ? address : "Details about your home that you keep in one place."}
+      description={property ? propertySummary(property) || undefined : "Details about your home that you keep in one place."}
       actions={
         home ? (
           <div className="flex flex-wrap gap-2">
@@ -267,6 +278,14 @@ export function CustomerMyHomeView() {
                   </Button>
                 }
               >
+                <HomeLocationMap
+                  key={property._id || index}
+                  address={[property.address, property.city, property.state, property.zip].filter(Boolean).join(", ")}
+                  street={property.address || ""}
+                  city={property.city || ""}
+                  point={property.lat != null && property.lng != null ? { lat: property.lat, lng: property.lng } : null}
+                  className="mb-3"
+                />
                 {Object.values(property.techNotes || {}).some((value) => String(value || "").trim()) ? (
                   <>
                     <Row label="Access" value={property.techNotes?.access} />
@@ -409,7 +428,7 @@ export function CustomerMyHomeView() {
             <Card title="Addresses your pros have on file">
               {proAddresses.length ? (
                 <ul className="divide-y divide-input">
-                  {proAddresses.map((item, i) => (
+                  {(allProAddresses ? proAddresses : proAddresses.slice(0, PRO_ADDRESS_PREVIEW)).map((item, i) => (
                     <li key={`${item.pro}-${i}`} className="py-2 text-sm">
                       <span className="block font-medium">
                         {[item.address, item.unit].filter(Boolean).join(", ") || item.label || "Address"}
@@ -424,6 +443,17 @@ export function CustomerMyHomeView() {
               ) : (
                 <Empty>None yet. When a pro adds your address to their records, it shows here.</Empty>
               )}
+              {proAddresses.length > PRO_ADDRESS_PREVIEW ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="-ml-2 h-7 px-2 text-xs"
+                  aria-expanded={allProAddresses}
+                  onClick={() => setAllProAddresses((open) => !open)}
+                >
+                  {allProAddresses ? "Show less" : `Show all ${proAddresses.length}`}
+                </Button>
+              ) : null}
               <p className="pt-1 text-xs text-muted-foreground">
                 To change one, ask that pro in{" "}
                 <Link href={customerPaths.messages} className="font-medium text-primary hover:underline">

@@ -116,6 +116,8 @@ export type GoogleAddressAutocompleteProps = {
   preferCityZipDisplay?: boolean;
   /** Hide the "use current location" crosshair (e.g. inside the blocked-location dialog). */
   hideLocateButton?: boolean;
+  /** Empty field on first show: fill it from the current location (only if location is not blocked). */
+  autoLocate?: boolean;
   /**
    * After the × clear button empties the field (it always calls onChange("") first): e.g. drop the
    * location from the URL. The × shows whenever the field has a value.
@@ -174,6 +176,7 @@ export function GoogleAddressAutocomplete({
   preferCityDisplay = false,
   preferCityZipDisplay = false,
   hideLocateButton = false,
+  autoLocate = false,
   onClear,
   "aria-invalid": ariaInvalid,
 }: GoogleAddressAutocompleteProps) {
@@ -544,6 +547,19 @@ export function GoogleAddressAutocomplete({
     }
   }
 
+  // Once, on first show: an empty field starts from where the user is. A blocked or unsupported
+  // location stays quiet here (the crosshair button still explains it).
+  const autoLocateRef = useRef(autoLocate && !value.trim() && !disabled);
+  useEffect(() => {
+    if (!autoLocateRef.current) return;
+    autoLocateRef.current = false;
+    void (async () => {
+      if (!navigator.geolocation || (await isGeolocationDenied())) return;
+      await locateCurrentPosition();
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once on mount
+  }, []);
+
   async function locateCurrentPosition() {
     if (!navigator.geolocation) {
       setError("Geolocation is not supported in this browser.");
@@ -585,6 +601,7 @@ export function GoogleAddressAutocomplete({
             formatted_address?: string;
             name?: string;
             address_components?: GooglePlaceResult["address_components"];
+            types?: string[];
             geometry?: {
               location?: { lat: () => number; lng: () => number };
               location_type?: string;
@@ -604,6 +621,8 @@ export function GoogleAddressAutocomplete({
         const results = response.results ?? [];
         const picked =
           results.find((item) => item.geometry?.location_type === "ROOFTOP") ??
+          // A plus code ("C422+752") is no street address: take the nearest real one when Google has it.
+          results.find((item) => !item.types?.includes("plus_code")) ??
           results[0];
         const parsed = placeAddressFromGooglePlace({
           formatted_address: picked?.formatted_address,

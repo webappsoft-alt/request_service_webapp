@@ -26,6 +26,9 @@ export type HomeProperty = {
   bedrooms?: number | null;
   bathrooms?: number | null;
   yearBuilt?: number | null;
+  /** Map pin from the Google address pick; null = the map looks the address up. */
+  lat?: number | null;
+  lng?: number | null;
   isPrimary?: boolean;
   photoUrl?: string;
   techNotes?: TechNotes;

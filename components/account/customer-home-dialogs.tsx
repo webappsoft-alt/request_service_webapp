@@ -248,6 +248,33 @@ export function PropertyDialog({ open, onOpenChange, initial, saving, onSave, mo
   const notes = value.techNotes || {};
   const setNote = (key: keyof NonNullable<HomeProperty["techNotes"]>, text: string) =>
     set({ techNotes: { ...notes, [key]: text } });
+  // Same address block as sign-up / booking: Google suggestions + US state dropdown. Also in the
+  // technician notes, because the map on that card is found from this address.
+  const addressFields = (idPrefix: string, addressLabel: string) => (
+    <AddressFields
+      idPrefix={idPrefix}
+      addressLabel={addressLabel}
+      addressPlaceholder="Start typing your address"
+      autoLocate
+      value={{ address: value.address || "", city: value.city || "", state: value.state || "", zip: value.zip || "", lat: value.lat ?? null, lng: value.lng ?? null }}
+      onChange={(next) => {
+        // New coordinates = picked from Google (or current location): keep them for the map pin.
+        // Typing by hand changes the text only, so the old pin is dropped and the map looks it up.
+        const picked = next.lat != null && next.lng != null && (next.lat !== value.lat || next.lng !== value.lng);
+        const typed = ["address", "city", "state", "zip"].some(
+          (key) => (next[key as "address"] || "") !== (value[key as "address"] || ""),
+        );
+        set({
+          address: next.address,
+          city: next.city,
+          state: next.state,
+          zip: next.zip,
+          lat: picked ? next.lat : typed ? null : (value.lat ?? null),
+          lng: picked ? next.lng : typed ? null : (value.lng ?? null),
+        });
+      }}
+    />
+  );
 
   return (
     <FormDialog
@@ -278,21 +305,7 @@ export function PropertyDialog({ open, onOpenChange, initial, saving, onSave, mo
               />
             </Field>
           </div>
-          {/* Same address block as sign-up / booking: Google suggestions + US state dropdown. */}
-          <AddressFields
-            idPrefix="my-home-property"
-            addressLabel="Street address"
-            addressPlaceholder="Start typing your address"
-            value={{
-              address: value.address || "",
-              city: value.city || "",
-              state: value.state || "",
-              zip: value.zip || "",
-              lat: null,
-              lng: null,
-            }}
-            onChange={(next) => set({ address: next.address, city: next.city, state: next.state, zip: next.zip })}
-          />
+          {addressFields("my-home-property", "Street address")}
           <Field label="Unit / apt (optional)">
             <Input value={value.unit || ""} maxLength={40} placeholder="e.g. Apt 4B" onChange={(e) => set({ unit: e.target.value })} />
           </Field>
@@ -314,6 +327,7 @@ export function PropertyDialog({ open, onOpenChange, initial, saving, onSave, mo
         </>
       ) : (
         <>
+          {addressFields("my-home-notes", "Home address (shown on the map)")}
           <Field label="Access">
             <Input value={notes.access || ""} maxLength={500} placeholder="Side gate, front door…" onChange={(e) => setNote("access", e.target.value)} />
           </Field>

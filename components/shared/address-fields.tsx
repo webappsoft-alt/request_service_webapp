@@ -27,6 +27,8 @@ type AddressFieldsProps = {
   required?: boolean;
   addressLabel?: string;
   addressPlaceholder?: string;
+  /** Empty address on first show: fill it from the current location. */
+  autoLocate?: boolean;
 };
 
 /**
@@ -41,6 +43,7 @@ export function AddressFields({
   required = false,
   addressLabel = "Address",
   addressPlaceholder = "Start typing your address",
+  autoLocate = false,
 }: AddressFieldsProps) {
   const autocompleteValue = value.label ?? value.address;
 
@@ -88,6 +91,7 @@ export function AddressFields({
           required={required}
           disabled={disabled}
           autoComplete="off"
+          autoLocate={autoLocate}
         />
       </Field>
 

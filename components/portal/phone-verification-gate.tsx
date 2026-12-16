@@ -49,7 +49,7 @@ export function PhoneVerificationGate({ children }: { children: ReactNode }) {
           overlayClassName="bg-slate-900/40 backdrop-blur-md"
           initialPhone={typeof user?.phone === "string" ? user.phone : ""}
           title="Verify your business phone"
-          description="Before you can receive leads or manage jobs, confirm your phone number. We'll text you a 4-digit code."
+          description="Before you can receive leads or manage jobs, confirm your phone number. We'll text you a 6-digit code."
           onVerified={() => {
             // refreshAuthMe inside the dialog flips isPhoneVerified and lifts the gate.
           }}

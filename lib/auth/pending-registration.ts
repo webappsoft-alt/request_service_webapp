@@ -2,7 +2,8 @@
 
 export const PENDING_REGISTRATION_KEY = "rs-pending-registration";
 
-export const REGISTRATION_OTP_LENGTH = 4;
+/** Every verification code (text or email) is 6 digits; must match the backend OTP_LENGTH. */
+export const REGISTRATION_OTP_LENGTH = 6;
 
 /** Seconds before another code can be texted (matches the API cooldown). */
 export const OTP_RESEND_SECONDS = 60;

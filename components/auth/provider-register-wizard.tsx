@@ -587,7 +587,7 @@ export function ProviderRegisterWizard() {
                 placeholder="Enter mobile number"
                 required
               />
-              <FieldDescription>We’ll text a 4-digit code here to verify your account.</FieldDescription>
+              <FieldDescription>We’ll text a 6-digit code here to verify your account.</FieldDescription>
             </Field>
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
               <Field>

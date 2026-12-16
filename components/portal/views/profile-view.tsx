@@ -1370,7 +1370,7 @@ export function ProfileView() {
           initialPhone={phoneToVerify}
           lockPhone
           title="Verify your new phone number"
-          description="We'll text a 4-digit code to this number. Your profile is saved once it's verified."
+          description="We'll text a 6-digit code to this number. Your profile is saved once it's verified."
           onCancel={() => settlePhoneVerification(false)}
           onVerified={(verifiedPhone) =>
             settlePhoneVerification(true, verifiedPhone)

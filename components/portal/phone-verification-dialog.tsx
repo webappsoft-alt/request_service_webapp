@@ -45,7 +45,7 @@ export function PhoneVerificationDialog({
   lockPhone = false,
   dismissible = true,
   title = "Verify your phone number",
-  description = "We'll text a 4-digit code to confirm this number belongs to your business.",
+  description = "We'll text a 6-digit code to confirm this number belongs to your business.",
   onCancel,
   onVerified,
   footer,
@@ -87,7 +87,7 @@ export function PhoneVerificationDialog({
 
   async function verifyCode() {
     if (code.length !== REGISTRATION_OTP_LENGTH) {
-      toast.error("Enter the 4-digit code");
+      toast.error(`Enter the ${REGISTRATION_OTP_LENGTH}-digit code`);
       return;
     }
     setVerifying(true);
@@ -134,7 +134,7 @@ export function PhoneVerificationDialog({
           </div>
           <DialogTitle className="text-lg">{step === "phone" ? title : "Enter the code"}</DialogTitle>
           <DialogDescription>
-            {step === "phone" ? description : `We texted a 4-digit code to ${maskedPhone}. It expires in 5 minutes.`}
+            {step === "phone" ? description : `We texted a ${REGISTRATION_OTP_LENGTH}-digit code to ${maskedPhone}. It expires in 5 minutes.`}
           </DialogDescription>
         </DialogHeader>
 

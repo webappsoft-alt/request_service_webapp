@@ -30,7 +30,7 @@ import {
 } from "@/lib/auth/pending-registration";
 import { cn } from "@/lib/utils";
 
-/** Password-reset OTP is 4 digits (matches registration OTP). */
+/** Password-reset OTP is 6 digits (matches registration OTP). */
 const OTP_LENGTH = REGISTRATION_OTP_LENGTH;
 
 function OtpBoxes({

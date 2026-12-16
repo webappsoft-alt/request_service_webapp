@@ -10,7 +10,7 @@ export const authApi = {
   checkEmail: "auth/check-email",
   /** POST { code, email?, phone? } — is this referral code usable? Saves nothing. */
   checkReferral: "auth/check-referral",
-  /** Signup step 1 — texts a 4-digit code. Body: `{ email, phone }` */
+  /** Signup step 1 — texts a 6-digit code. Body: `{ email, phone }` */
   sendOtp: "auth/send-otp",
   /** Same body and limits as sendOtp (60s cooldown, 4 per hour per number) */
   resendOtp: "auth/resend-otp",

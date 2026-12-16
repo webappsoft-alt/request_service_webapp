@@ -318,7 +318,7 @@ function SetPasswordDialog({
           <div className="flex flex-col gap-4" data-testid="setup-step-send">
             <ul className="flex flex-col gap-2 text-sm text-muted-foreground">
               <li className="flex items-center gap-2">
-                <Smartphone className="size-4 text-primary" aria-hidden="true" /> A 4-digit code by text to the claim phone
+                <Smartphone className="size-4 text-primary" aria-hidden="true" /> A 6-digit code by text to the claim phone
               </li>
               <li className="flex items-center gap-2">
                 <Mail className="size-4 text-primary" aria-hidden="true" /> A 6-digit code by email to the claim email

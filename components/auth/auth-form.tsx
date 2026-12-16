@@ -56,7 +56,7 @@ function copyFor(role: DemoRole, mode: AuthMode) {
         eyebrow: role === "provider" ? "Service companies" : "Homeowners",
         title: "Forgot password",
         description:
-          "Enter the email on your account. We’ll text a 4-digit code to the mobile number on file.",
+          "Enter the email on your account. We’ll text a 6-digit code to the mobile number on file.",
       };
     case "reset":
       return {

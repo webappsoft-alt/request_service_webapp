@@ -235,6 +235,11 @@ export async function getSignInActivityPage(page: number, limit = 10): Promise<S
   };
 }
 
+/** Marks this sign-in as in use, with its position when the person shared it (customers and Pros). */
+export async function reportLogin(position: { lat: number; lng: number } | Record<string, never> = {}) {
+  return dataOf<{ loginId: string | null; needsLocation: boolean }>(await postData(userApi.loginSession, position, { silent: true }));
+}
+
 /** Downloads the signed-in customer's or Pro's data as a PDF. */
 export async function downloadMyDataPdf() {
   const file = await getData<ArrayBuffer>(

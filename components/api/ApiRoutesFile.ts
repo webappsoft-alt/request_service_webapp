@@ -78,6 +78,8 @@ export const userApi = {
   preferences: "user/preferences",
   /** GET the customer's recent sign-ins. */
   signInActivity: "user/security/activity",
+  /** POST { lat?, lng? } — this sign-in is in use, and where it is. */
+  loginSession: "user/security/session",
   /** GET all of the customer's data as JSON. */
   exportData: "user/export",
   /** GET memberships (set by pros) + referral code and count. */

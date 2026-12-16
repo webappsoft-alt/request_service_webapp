@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { LoginLocation } from "@/components/auth/login-location";
 import { MarketingShell } from "@/components/layout/marketing-shell";
 
 export default function MarketingLayout({
@@ -6,5 +7,11 @@ export default function MarketingLayout({
 }: {
   children: ReactNode;
 }) {
-  return <MarketingShell>{children}</MarketingShell>;
+  return (
+    <MarketingShell>
+      {/* Customers land here after signing in. Does nothing for visitors. */}
+      <LoginLocation />
+      {children}
+    </MarketingShell>
+  );
 }

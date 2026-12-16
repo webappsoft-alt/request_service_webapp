@@ -82,6 +82,8 @@ export const userApi = {
   exportData: "user/export",
   /** GET memberships (set by pros) + referral code and count. */
   rewards: "user/rewards",
+  /** GET ?q=&limit= — header search: the customer's requests, estimates, orders, invoices, payments. */
+  search: "user/search",
   /** POST { confirm: "CLOSE", password, reason } — close the account. */
   closeAccount: "user/close-account",
 } as const;

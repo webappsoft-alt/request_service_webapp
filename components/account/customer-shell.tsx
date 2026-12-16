@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { ChevronDown, ArrowUpRight, House, LogOut, Menu, Search, X, type LucideIcon } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { ChevronDown, ArrowUpRight, House, LogOut, Menu, X, type LucideIcon } from "lucide-react";
 import { handleUserLogout } from "@/components/api/apiFuntions";
 import { UserAccountMenu } from "@/components/layout/user-account-menu";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
@@ -13,7 +13,7 @@ import {
   isViewingNotificationChat,
 } from "@/components/notifications/notification-bell";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { CustomerGlobalSearch } from "@/components/portal/global-search";
 import {
   Sheet,
   SheetClose,
@@ -405,7 +405,6 @@ const customerNotificationHref = (item: AppNotification) => notificationHref(ite
 
 export function CustomerShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
   const dispatch = useAppDispatch();
   const store = useAppStore();
   const authUser = useAppSelector(selectAuthUser);
@@ -415,7 +414,6 @@ export function CustomerShell({ children }: { children: ReactNode }) {
   const notificationsStatus = useAppSelector(
     (state) => state.customerInbox?.notificationsStatus ?? "idle",
   );
-  const [headerSearch, setHeaderSearch] = useState("");
   const pathnameRef = useRef(pathname);
   useEffect(() => {
     pathnameRef.current = pathname;
@@ -785,23 +783,9 @@ export function CustomerShell({ children }: { children: ReactNode }) {
               ) : null}
             </div>
 
-            {/* Provider-style Header Search */}
-            <div className="relative ml-auto hidden w-56 lg:block">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                placeholder="Search records…"
-                className="h-8 bg-[#f7f8fa] dark:bg-slate-800/80 pl-8 text-sm border-input"
-                aria-label="Search records"
-                value={headerSearch}
-                onChange={(event) => setHeaderSearch(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key !== "Enter") return;
-                  const q = headerSearch.trim();
-                  if (!q) return;
-                  router.push(`${customerPaths.estimates}?q=${encodeURIComponent(q)}`);
-                }}
-              />
-            </div>
+            {/* Header search: the customer's own records + portal pages (same dropdown as the Pro
+                portal). Previous: a plain box; Enter opened Estimates filtered by the text. */}
+            <CustomerGlobalSearch className="ml-auto hidden w-72 lg:block xl:w-[22rem]" />
 
             {/* Icon row: dark mode · bell · avatar (Messages + unread count live in the avatar menu).
                 Previous: a separate Messages icon here duplicated the menu's Messages item, and the

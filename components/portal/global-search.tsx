@@ -7,8 +7,13 @@ import {
   Building2,
   ClipboardList,
   CornerDownLeft,
+  CreditCard,
+  FileText,
   Handshake,
+  Inbox,
+  LayoutGrid,
   Loader2,
+  Receipt,
   Search,
   SearchX,
   UserRound,
@@ -17,10 +22,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { getData } from "@/components/api/apiFuntions";
-import { providerCrmApi } from "@/components/api/ApiRoutesFile";
+import { providerCrmApi, userApi } from "@/components/api/ApiRoutesFile";
+import { customerPaths } from "@/lib/customer-paths";
+import { customerNav } from "@/lib/data/customer-nav";
+import { portalNav } from "@/lib/data/portal-nav";
 import { cn } from "@/lib/utils";
-
-type SearchModule = "customers" | "employees" | "contractors" | "jobs" | "estimates" | "vendors";
 
 type SearchItem = {
   id: string;
@@ -28,10 +34,36 @@ type SearchItem = {
   subtitle?: string;
   status?: string;
   kind?: "estimate" | "opportunity";
+  /** Customer estimates open by their share token. */
+  token?: string;
+  /** Pages group: where the item goes. */
+  href?: string;
 };
-type SearchGroup = { module: SearchModule; items: SearchItem[] };
+type SearchGroup = { module: string; items: SearchItem[] };
+type ModuleMeta = { label: string; icon: LucideIcon; list: string; tint: string };
 
-const MODULES: Record<SearchModule, { label: string; icon: LucideIcon; list: string; tint: string }> = {
+/** One portal's search: API, groups, links and the "Pages" shortcuts. */
+type SearchConfig = {
+  endpoint: string;
+  placeholder: string;
+  emptyHint: string;
+  modules: Record<string, ModuleMeta>;
+  hrefFor: (module: string, item: SearchItem) => string;
+  /** Menu pages offered in the "Pages" group when their name matches. */
+  pages: { href: string; label: string; description?: string }[];
+  /** Enter with nothing picked. */
+  fallbackHref: (pathname: string, q: string) => string;
+};
+
+const PAGES_MODULE = "pages";
+const PAGES_META: ModuleMeta = {
+  label: "Pages",
+  icon: LayoutGrid,
+  list: "",
+  tint: "bg-primary/10 text-primary",
+};
+
+const MODULES: Record<string, ModuleMeta> = {
   customers: {
     label: "Customers",
     icon: Users,
@@ -70,7 +102,7 @@ const MODULES: Record<SearchModule, { label: string; icon: LucideIcon; list: str
   },
 };
 
-function hrefFor(module: SearchModule, item: SearchItem) {
+function proHrefFor(module: string, item: SearchItem) {
   switch (module) {
     case "customers":
       return `/pro/dashboard/customers/${item.id}`;
@@ -85,7 +117,116 @@ function hrefFor(module: SearchModule, item: SearchItem) {
       return item.kind === "opportunity" ? `/pro/dashboard/new-estimate/${item.id}` : `/pro/dashboard/estimates/${item.id}`;
     case "vendors":
       return `/pro/dashboard/vendors/${item.id}`;
+    default:
+      return item.href || "/pro/dashboard";
   }
+}
+
+/** Menu items + their sub-pages, once each (labels like "All estimates" keep the parent's description). */
+function flattenNav(items: { href: string; label: string; description?: string; children?: { href: string; label: string; description?: string }[] }[]) {
+  const seen = new Set<string>();
+  const out: { href: string; label: string; description?: string }[] = [];
+  for (const item of items) {
+    for (const entry of [item, ...(item.children || [])]) {
+      if (seen.has(entry.href)) continue;
+      seen.add(entry.href);
+      out.push({ href: entry.href, label: entry.label, description: entry.description || item.description });
+    }
+  }
+  return out;
+}
+
+/** "Enter" with nothing picked on the Pro side: the current module's list, filtered (previous behaviour). */
+function proFallback(pathname: string, q: string) {
+  const segments = pathname.split("/").filter(Boolean);
+  const modulePath = segments.length >= 3 ? `/${segments.slice(0, 3).join("/")}` : "/pro/dashboard/customers";
+  const listBase = modulePath === "/pro/dashboard" ? "/pro/dashboard/customers" : modulePath;
+  return q ? `${listBase}?q=${encodeURIComponent(q)}` : listBase;
+}
+
+const PRO_SEARCH: SearchConfig = {
+  endpoint: providerCrmApi.globalSearch,
+  placeholder: "Search customers, jobs, estimates…",
+  emptyHint: "Try a name, email, phone, a status like “paid”, or a number like JOB-251.",
+  modules: MODULES,
+  hrefFor: proHrefFor,
+  pages: flattenNav(portalNav),
+  fallbackHref: proFallback,
+};
+
+const CUSTOMER_MODULES: Record<string, ModuleMeta> = {
+  requests: {
+    label: "Quote requests",
+    icon: Inbox,
+    list: customerPaths.requests,
+    tint: "bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300",
+  },
+  estimates: {
+    label: "Estimates",
+    icon: FileText,
+    list: customerPaths.estimates,
+    tint: "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300",
+  },
+  orders: {
+    label: "Orders",
+    icon: Briefcase,
+    list: customerPaths.orders,
+    tint: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
+  },
+  invoices: {
+    label: "Invoices",
+    icon: Receipt,
+    list: customerPaths.invoices,
+    tint: "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300",
+  },
+  payments: {
+    label: "Payments",
+    icon: CreditCard,
+    list: customerPaths.payments,
+    tint: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
+  },
+};
+
+function customerHrefFor(module: string, item: SearchItem) {
+  switch (module) {
+    case "requests":
+      return customerPaths.quoteRequest(item.id);
+    case "estimates":
+      return item.token ? customerPaths.estimate(item.token) : customerPaths.estimates;
+    case "orders":
+      return customerPaths.order(item.id);
+    case "invoices":
+      return customerPaths.invoice(item.id);
+    case "payments":
+      return customerPaths.payment(item.id);
+    default:
+      return item.href || customerPaths.dashboard;
+  }
+}
+
+const CUSTOMER_SEARCH: SearchConfig = {
+  endpoint: userApi.search,
+  placeholder: "Search estimates, orders, invoices…",
+  emptyHint: "Try a pro's name, a service, a status like “paid”, or a number like EST-140.",
+  modules: CUSTOMER_MODULES,
+  hrefFor: customerHrefFor,
+  pages: flattenNav(customerNav.filter((item) => !item.external)),
+  // Previous header box: Enter opened Estimates filtered by the text.
+  fallbackHref: (_pathname, q) => (q ? `${customerPaths.estimates}?q=${encodeURIComponent(q)}` : customerPaths.estimates),
+};
+
+/** Menu pages whose name matches the query ("estimate" → Estimates, "pay" → Payments). */
+function matchPages(config: SearchConfig, q: string): SearchItem[] {
+  const needle = q.trim().toLowerCase();
+  if (needle.length < MIN_CHARS) return [];
+  const stem = needle.replace(/(es|s)$/, "");
+  return config.pages
+    .filter((page) => {
+      const label = page.label.toLowerCase();
+      return label.includes(needle) || (stem.length >= 3 && label.includes(stem));
+    })
+    .slice(0, 4)
+    .map((page) => ({ id: page.href, href: page.href, title: page.label, subtitle: page.description }));
 }
 
 /** "site_visit" → "Site visit". */
@@ -135,6 +276,18 @@ const DELAY_MS = 250;
  * Ctrl/⌘ K focuses it from anywhere in the portal.
  */
 export function GlobalSearch({ className }: { className?: string }) {
+  return <PortalSearch className={className} config={PRO_SEARCH} />;
+}
+
+/**
+ * Customer portal header search: quote requests, estimates, orders, invoices and payments (only
+ * the customer's own, from GET /user/search) plus matching portal pages.
+ */
+export function CustomerGlobalSearch({ className }: { className?: string }) {
+  return <PortalSearch className={className} config={CUSTOMER_SEARCH} />;
+}
+
+function PortalSearch({ className, config }: { className?: string; config: SearchConfig }) {
   const router = useRouter();
   const pathname = usePathname();
   const listId = useId();
@@ -148,10 +301,20 @@ export function GlobalSearch({ className }: { className?: string }) {
   const [highlighted, setHighlighted] = useState(-1);
   const ticket = useRef(0);
 
-  const flat = useMemo(
-    () => groups.flatMap((group) => group.items.map((item) => ({ module: group.module, item }))),
-    [groups],
+  const trimmed = query.trim();
+  const pageItems = useMemo(() => matchPages(config, trimmed), [config, trimmed]);
+  /** Pages first (when the query names one), then the records. */
+  const shown = useMemo<SearchGroup[]>(
+    () => (pageItems.length ? [{ module: PAGES_MODULE, items: pageItems }, ...groups] : groups),
+    [pageItems, groups],
   );
+  const flat = useMemo(
+    () => shown.flatMap((group) => group.items.map((item) => ({ module: group.module, item }))),
+    [shown],
+  );
+  const metaFor = (module: string) => (module === PAGES_MODULE ? PAGES_META : config.modules[module]);
+  const hrefOf = (module: string, item: SearchItem) =>
+    module === PAGES_MODULE ? item.href || "/" : config.hrefFor(module, item);
 
   useEffect(() => {
     const q = query.trim();
@@ -166,21 +329,23 @@ export function GlobalSearch({ className }: { className?: string }) {
     const timer = window.setTimeout(async () => {
       try {
         const response = await getData<{ data?: { groups?: SearchGroup[] } }>(
-          providerCrmApi.globalSearch,
+          config.endpoint,
           { q, limit: 5 },
           { silent: true, cacheTtlMs: 15_000 },
         );
         if (mine !== ticket.current) return;
-        const next = (response?.data?.groups || []).filter((group) => group.module in MODULES && group.items?.length);
+        const next = (response?.data?.groups || []).filter(
+          (group) => group.module in config.modules && group.items?.length,
+        );
         setGroups(next);
-        setHighlighted(next.length ? 0 : -1);
+        setHighlighted(next.length || matchPages(config, q).length ? 0 : -1);
         setStatus("ready");
       } catch {
         if (mine === ticket.current) setStatus("failed");
       }
     }, DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [query]);
+  }, [query, config]);
 
   // Close on outside click.
   useEffect(() => {
@@ -224,13 +389,9 @@ export function GlobalSearch({ className }: { className?: string }) {
     router.push(href);
   }
 
-  /** Enter with no suggestion picked: the current module's list, filtered (previous behaviour). */
+  /** Enter with no suggestion picked (Pro: the current module's list, filtered). */
   function searchCurrentList() {
-    const q = query.trim();
-    const segments = pathname.split("/").filter(Boolean);
-    const modulePath = segments.length >= 3 ? `/${segments.slice(0, 3).join("/")}` : "/pro/dashboard/customers";
-    const listBase = modulePath === "/pro/dashboard" ? "/pro/dashboard/customers" : modulePath;
-    go(q ? `${listBase}?q=${encodeURIComponent(q)}` : listBase);
+    go(config.fallbackHref(pathname, query.trim()));
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -244,7 +405,7 @@ export function GlobalSearch({ className }: { className?: string }) {
     } else if (event.key === "Enter") {
       event.preventDefault();
       const pick = open && highlighted >= 0 ? flat[highlighted] : null;
-      if (pick) go(hrefFor(pick.module, pick.item));
+      if (pick) go(hrefOf(pick.module, pick.item));
       else searchCurrentList();
     } else if (event.key === "Escape") {
       if (query) setQuery("");
@@ -265,7 +426,7 @@ export function GlobalSearch({ className }: { className?: string }) {
       <input
         ref={inputRef}
         type="text"
-        placeholder="Search customers, jobs, estimates…"
+        placeholder={config.placeholder}
         className={cn(
           "h-8 w-full min-w-0 rounded-lg border border-input bg-[#f7f8fa] pr-14 pl-8 text-sm outline-none transition-[color,box-shadow]",
           "placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40",
@@ -333,7 +494,7 @@ export function GlobalSearch({ className }: { className?: string }) {
                   </div>
                 ))}
               </div>
-            ) : status === "failed" ? (
+            ) : status === "failed" && !flat.length ? (
               <p className="px-4 py-6 text-center text-sm text-muted-foreground">
                 Search isn&apos;t available right now. Try again in a moment.
               </p>
@@ -341,11 +502,11 @@ export function GlobalSearch({ className }: { className?: string }) {
               <div className="flex flex-col items-center gap-1.5 px-4 py-7 text-center">
                 <SearchX className="size-5 text-muted-foreground" aria-hidden />
                 <p className="text-sm font-medium">No results for “{q}”</p>
-                <p className="text-xs text-muted-foreground">Try a name, email, phone, or a number like JOB-251.</p>
+                <p className="text-xs text-muted-foreground">{config.emptyHint}</p>
               </div>
             ) : (
-              groups.map((group) => {
-                const meta = MODULES[group.module];
+              shown.map((group) => {
+                const meta = metaFor(group.module);
                 const Icon = meta.icon;
                 return (
                   <div key={group.module} role="group" aria-label={meta.label}>
@@ -356,16 +517,18 @@ export function GlobalSearch({ className }: { className?: string }) {
                           {group.items.length}
                         </span>
                       </span>
-                      <button
-                        type="button"
-                        className="rounded px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/10"
-                        onMouseDown={(event) => {
-                          event.preventDefault();
-                          go(`${meta.list}?q=${encodeURIComponent(q)}`);
-                        }}
-                      >
-                        See all
-                      </button>
+                      {meta.list ? (
+                        <button
+                          type="button"
+                          className="rounded px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/10"
+                          onMouseDown={(event) => {
+                            event.preventDefault();
+                            go(`${meta.list}?q=${encodeURIComponent(q)}`);
+                          }}
+                        >
+                          See all
+                        </button>
+                      ) : null}
                     </div>
                     <div className="p-1">
                       {group.items.map((item) => {
@@ -387,7 +550,7 @@ export function GlobalSearch({ className }: { className?: string }) {
                             onMouseEnter={() => setHighlighted(mine)}
                             onMouseDown={(event) => {
                               event.preventDefault();
-                              go(hrefFor(group.module, item));
+                              go(hrefOf(group.module, item));
                             }}
                           >
                             <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg", meta.tint)}>

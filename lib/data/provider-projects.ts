@@ -1,7 +1,6 @@
 import { slugifyJob } from "@/lib/data/jobs";
 import { getAreaName } from "@/lib/data/service-areas";
 import { getProviderPhotos } from "@/lib/data/provider-media";
-import { getAllProviders } from "@/lib/data/providers";
 import { getServiceCategoryById } from "@/lib/data/services";
 import { formatLocation } from "@/lib/format";
 import type { Provider, ProviderProject } from "@/lib/types";
@@ -323,13 +322,4 @@ export function getRelatedProviderProjects(provider: Provider, slug: string, lim
   return getProviderProjects(provider)
     .filter((item) => item.slug !== slug)
     .slice(0, limit);
-}
-
-export function getAllProviderProjectParams() {
-  return getAllProviders().flatMap((provider) =>
-    getProviderProjects(provider).map((project) => ({
-      slug: provider.slug,
-      project: project.slug,
-    }))
-  );
 }

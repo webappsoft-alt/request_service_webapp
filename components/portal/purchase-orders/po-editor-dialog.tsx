@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { extractErrorMessage } from "@/components/api/extractErrorMessage";
-import { CrmEntityPicker, FieldBlock, round2, toDateInput } from "@/components/portal/purchase-orders/po-ui";
+import { CrmEntityPicker, FieldBlock, qtyProblem, round2, toDateInput } from "@/components/portal/purchase-orders/po-ui";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -142,7 +142,8 @@ export function PoEditorDialog({
   }, [open, po, defaults?.vendorId, defaults?.vendorName, defaults?.jobId, defaults?.jobNumber, defaults?.title, defaults?.lines]);
 
   const totals = useMemo(() => {
-    const subtotal = lines.reduce((sum, line) => sum + (Number(line.qtyOrdered) || 0) * (Number(line.unitCost) || 0), 0);
+    // Each line is rounded to cents first, as the saved PO does.
+    const subtotal = lines.reduce((sum, line) => sum + round2((Number(line.qtyOrdered) || 0) * (Number(line.unitCost) || 0)), 0);
     const total = Math.max(0, subtotal + (Number(tax) || 0) + (Number(shipping) || 0) - (Number(discount) || 0));
     return { subtotal: round2(subtotal), total: round2(total) };
   }, [lines, tax, shipping, discount]);
@@ -168,8 +169,13 @@ export function PoEditorDialog({
         unitCost: round2(Number(line.unitCost) || 0),
         sourceLineId: line.sourceLineId || "",
       }));
-    if (!items.length || items.some((item) => !(item.qtyOrdered > 0))) {
+    if (!items.length) {
       toast.error("Each item needs a name and a quantity above 0.");
+      return;
+    }
+    const wrong = items.find((item) => qtyProblem(item.qtyOrdered));
+    if (wrong) {
+      toast.error(`"${wrong.itemName}" ${qtyProblem(wrong.qtyOrdered)}.`);
       return;
     }
     const bad = lines.find((line) => line.qtyReceived > 0 && (Number(line.qtyOrdered) || 0) < line.qtyReceived);

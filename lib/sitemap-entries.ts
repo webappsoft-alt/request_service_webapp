@@ -10,8 +10,6 @@ import { blogCategoriesFor, fetchPublicBlogs } from "@/lib/data/public-blogs";
 import { getAllJobs } from "@/lib/data/jobs";
 import { getLocationDirectory } from "@/lib/data/locations";
 import { proTrades } from "@/lib/data/pro-trades";
-import { getAllProviderProjectParams } from "@/lib/data/provider-projects";
-import { providers } from "@/lib/data/providers";
 import { fetchFixedServiceSitemapPaths } from "@/lib/data/fixed-service-seo-path";
 import { fetchProSitemapPaths } from "@/lib/data/pro-seo-path";
 import { fetchPublicProfessionalsForSeo } from "@/lib/data/public-professional-seo";
@@ -109,6 +107,7 @@ async function proLandingPaths(): Promise<Entry[]> {
   ];
 }
 
+/** Live Pros only. Previous: the sample companies of lib/data/providers.ts and their projects were added too. */
 async function professionalPaths(): Promise<Entry[]> {
   const seen = new Set<string>();
   const entries: Entry[] = [];
@@ -128,10 +127,6 @@ async function professionalPaths(): Promise<Entry[]> {
       for (const pro of items) add(publicPaths.professional(pro.slug, pro.seoPath), 0.7);
       if (!hasNextPage) break;
     }
-  }
-  for (const provider of providers) add(publicPaths.professional(provider.slug), 0.7);
-  for (const { slug, project } of getAllProviderProjectParams()) {
-    add(publicPaths.professionalProject(slug, project), 0.55, "monthly");
   }
   return entries;
 }

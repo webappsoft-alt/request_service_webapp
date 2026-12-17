@@ -145,6 +145,16 @@ export function newIdempotencyKey() {
 
 export const round2 = (value: number) => Math.round((Number(value) || 0) * 100) / 100;
 
+/** PO quantities keep up to 4 decimals (the API refuses more); money keeps 2. */
+export const roundQty = (value: number) => Math.round((Number(value) || 0) * 10000) / 10000;
+
+/** Why a typed quantity can't be used as it is ("" = fine). Never rounded without telling the Pro. */
+export function qtyProblem(value: string | number) {
+  const qty = Number(value);
+  if (!(qty > 0)) return "needs a quantity above 0";
+  return Math.abs(qty - roundQty(qty)) > 1e-9 ? "can have up to 4 decimal places in its quantity" : "";
+}
+
 /** yyyy-mm-dd for <input type="date"> from an ISO date (local day). */
 export function toDateInput(value?: string | null) {
   if (!value) return "";

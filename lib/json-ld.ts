@@ -1,11 +1,9 @@
-import { displayEmail } from "@/lib/placeholder-email";
 import { siteConfig, absoluteUrl } from "@/lib/site";
 import { publicPaths } from "@/lib/public-paths";
 import type { PublicProfessionalSeoData } from "@/lib/data/public-professional-seo";
-import { getServiceAreaNames } from "@/lib/data/service-areas";
 import { serviceCategories } from "@/lib/data/services";
 import type { JobRecord } from "@/lib/data/jobs";
-import type { BlogPost, FaqItem, Provider, ServiceCategory } from "@/lib/types";
+import type { BlogPost, FaqItem, ServiceCategory } from "@/lib/types";
 
 export function organizationJsonLd() {
   return {
@@ -107,57 +105,6 @@ export function serviceCategoryJsonLd(category: ServiceCategory) {
       name: "United States",
     },
     url: absoluteUrl(publicPaths.service(category.slug)),
-  };
-}
-
-export function providerJsonLd(provider: Provider, categories: ServiceCategory[]) {
-  return {
-    "@context": "https://schema.org",
-    "@type": "LocalBusiness",
-    name: provider.companyName,
-    description: provider.description,
-    telephone: provider.phone,
-    email: displayEmail(provider.email) || undefined,
-    url: absoluteUrl(publicPaths.professional(provider.slug, provider.seoPath)),
-    address: {
-      "@type": "PostalAddress",
-      streetAddress: provider.street,
-      addressLocality: provider.city,
-      addressRegion: provider.state,
-      postalCode: provider.zip,
-      addressCountry: "US",
-    },
-    areaServed: getServiceAreaNames(provider.serviceArea).map((area) => ({
-      "@type": "Place",
-      name: area,
-      address: {
-        "@type": "PostalAddress",
-        addressLocality: provider.city,
-        addressRegion: provider.state,
-        addressCountry: "US",
-      },
-    })),
-    hasOfferCatalog: {
-      "@type": "OfferCatalog",
-      name: "Services",
-      itemListElement: categories.map((category) => ({
-        "@type": "Offer",
-        itemOffered: {
-          "@type": "Service",
-          name: category.name,
-        },
-      })),
-    },
-    priceRange: provider.startingPrice
-      ? `From $${provider.startingPrice}`
-      : undefined,
-    aggregateRating: {
-      "@type": "AggregateRating",
-      ratingValue: provider.rating,
-      reviewCount: provider.reviewCount,
-      bestRating: 5,
-      worstRating: 1,
-    },
   };
 }
 

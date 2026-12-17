@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, Loader2, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { extractErrorMessage } from "@/components/api/extractErrorMessage";
-import { FieldBlock, round2 } from "@/components/portal/purchase-orders/po-ui";
+import { FieldBlock, qtyProblem, round2, roundQty } from "@/components/portal/purchase-orders/po-ui";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -213,7 +213,7 @@ export function PoFromMaterialsDialog({
         setVendors(list);
         setRows(
           data.lines.map((line) => {
-            const remaining = round2(Math.max(0, line.quantity - line.orderedQty));
+            const remaining = roundQty(Math.max(0, line.quantity - line.orderedQty));
             const hasCost = line.unitCost !== null && line.unitCost > 0;
             return {
               line,
@@ -235,9 +235,9 @@ export function PoFromMaterialsDialog({
   }, [open, sourceType, sourceId, changeOrderId]);
 
   const vendorById = useMemo(() => new Map((vendors || []).map((vendor) => [vendor.id, vendor])), [vendors]);
-  const leftOf = (row: Row) => round2(Math.max(0, row.line.quantity - row.line.orderedQty));
+  const leftOf = (row: Row) => roundQty(Math.max(0, row.line.quantity - row.line.orderedQty));
   const picked = useMemo(
-    () => (rows || []).filter((row) => row.picked && round2(Math.max(0, row.line.quantity - row.line.orderedQty)) > 0),
+    () => (rows || []).filter((row) => row.picked && roundQty(Math.max(0, row.line.quantity - row.line.orderedQty)) > 0),
     [rows],
   );
   const allOrdered = Boolean(rows?.length) && rows!.every((row) => leftOf(row) <= 0);
@@ -291,11 +291,12 @@ export function PoFromMaterialsDialog({
       toast.error(`${unassigned.rows.length} ticked line${unassigned.rows.length === 1 ? " has" : "s have"} no vendor. Pick one on the line, or use Vendor for all lines.`);
       return;
     }
-    if (picked.some((row) => !((Number(row.qty) || 0) > 0))) {
-      toast.error("Each ticked line needs a quantity above 0.");
+    const wrong = picked.find((row) => qtyProblem(row.qty));
+    if (wrong) {
+      toast.error(`"${wrong.line.itemName}" ${qtyProblem(wrong.qty)}.`);
       return;
     }
-    const over = picked.find((row) => (Number(row.qty) || 0) > leftOf(row) + 0.0001);
+    const over = picked.find((row) => (Number(row.qty) || 0) > leftOf(row) + 1e-9);
     if (over) {
       toast.error(`Only ${leftOf(over)} ${over.line.unit} of "${over.line.itemName}" is left to order.`);
       return;

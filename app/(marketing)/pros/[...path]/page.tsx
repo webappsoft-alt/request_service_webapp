@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { getProviderBySlug } from "@/lib/data/providers";
 import { tryResolveProPath } from "@/lib/data/pro-seo-path";
 import { parseProProfilePath } from "@/lib/pro-profile-path";
 import { ProfileView, profileMetadata } from "./profile-page";
@@ -22,9 +21,6 @@ type Props = {
 async function targetOf(path: string[]) {
   const parsed = parseProProfilePath(path);
   if (!parsed) return null;
-  if (parsed.kind === "legacy" && getProviderBySlug(parsed.key)) {
-    return { slug: parsed.key, seoPath: null, project: parsed.project };
-  }
   // Same fetch as the layout (deduped by the fetch cache).
   const resolved = await tryResolveProPath(parsed.key);
   if (!resolved && parsed.kind === "seo") return null;

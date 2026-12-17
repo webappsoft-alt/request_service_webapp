@@ -5,7 +5,7 @@ import { Loader2, Paperclip } from "lucide-react";
 import { toast } from "sonner";
 import { extractErrorMessage } from "@/components/api/extractErrorMessage";
 import { ATTACHMENT_ACCEPT_ATTRIBUTE, extractUploadedUrl, uploadAnyFile } from "@/components/api/uploadFile";
-import { FieldBlock, newIdempotencyKey, round2, todayInput } from "@/components/portal/purchase-orders/po-ui";
+import { FieldBlock, newIdempotencyKey, qtyProblem, round2, roundQty, todayInput } from "@/components/portal/purchase-orders/po-ui";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -49,7 +49,7 @@ export function PoReceiveDialog({
   onSaved: (po: PurchaseOrder) => void;
 }) {
   const openLines = useMemo(
-    () => po.items.filter((line) => round2(line.qtyOrdered - (line.qtyReceived || 0)) > 0),
+    () => po.items.filter((line) => roundQty(line.qtyOrdered - (line.qtyReceived || 0)) > 0),
     [po.items],
   );
   const [qty, setQty] = useState<Record<string, string>>({});
@@ -62,7 +62,7 @@ export function PoReceiveDialog({
 
   useEffect(() => {
     if (!open) return;
-    setQty(Object.fromEntries(openLines.map((line) => [line.id as string, String(round2(line.qtyOrdered - (line.qtyReceived || 0)))])));
+    setQty(Object.fromEntries(openLines.map((line) => [line.id as string, String(roundQty(line.qtyOrdered - (line.qtyReceived || 0)))])));
     setDay(todayInput());
     setBillNumber(po.supplierBillNumber || "");
     setNote("");
@@ -84,8 +84,14 @@ export function PoReceiveDialog({
   }
 
   async function save() {
+    const typed = (line: (typeof openLines)[number]) => Number(qty[line.id as string]) || 0;
+    const wrong = openLines.find((line) => typed(line) > 0 && qtyProblem(typed(line)));
+    if (wrong) {
+      toast.error(`"${wrong.itemName}" ${qtyProblem(typed(wrong))}.`);
+      return;
+    }
     const lines = openLines
-      .map((line) => ({ lineId: line.id as string, qty: round2(Number(qty[line.id as string]) || 0) }))
+      .map((line) => ({ lineId: line.id as string, qty: typed(line) }))
       .filter((row) => row.qty > 0);
     if (!lines.length) {
       toast.error("Enter a quantity received for at least one item.");
@@ -120,7 +126,7 @@ export function PoReceiveDialog({
         <div className="space-y-2">
           {openLines.length ? (
             openLines.map((line) => {
-              const open = round2(line.qtyOrdered - (line.qtyReceived || 0));
+              const open = roundQty(line.qtyOrdered - (line.qtyReceived || 0));
               return (
                 <div key={line.id} className="flex items-center gap-3 rounded-md border border-border-soft p-2">
                   <div className="min-w-0 flex-1">

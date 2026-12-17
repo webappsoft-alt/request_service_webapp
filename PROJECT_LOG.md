@@ -67,6 +67,12 @@ Newest first. Format: **what** — why · files.
 
 ### 2026-12-17
 
+- **Audit fixes, phase 1** (client request; API part in the backend log).
+  - **Service job pages work again (L19).** Why: a server component passed an `onClick` to a link, so all 83 pages failed. The link is now its own client component (`components/marketplace/service-job-link.tsx`).
+  - **No sample companies in the sitemap or SEO data (L20).** Sample Pros and projects are out of the sitemap, their pages are 404, and the made-up rating JSON-LD (`providerJsonLd`) is gone. Job pages and job cards no longer show sample companies. Real Pros are unchanged. Sample data is still used inside the request form and chat demo.
+  - **Purchase order forms (L02)** accept quantities with up to 4 decimals and say what is wrong instead of dropping a line.
+  - **Admin customer orders (L03):** every sortable column sends a key the API knows. The table now shows the real amount, schedule, category and "Refunded" (it read the wrong fields and showed $0, Unscheduled, General).
+  - Files: `app/(marketing)/services/[slug]/[job]/page.tsx`, `app/(marketing)/pros/[...path]/{layout,page,profile-page,project-page}.tsx`, `components/marketplace/{service-job-card,service-job-link}.tsx`, `lib/{sitemap-entries,json-ld}.ts`, `lib/data/provider-projects.ts`, `components/portal/purchase-orders/{po-ui,po-editor-dialog,po-action-dialogs,po-from-materials-dialog}.tsx`, `admin/src/pages/customer-orders.jsx`.
 - **The page behind a pop-up or dropdown no longer scrolls** (client request). Why: the smooth-scroll library (Lenis) moves the page by script, so it ignored the lock pop-ups put on the page.
   - Lenis now leaves the wheel and touch alone while anything holds the page, and stops a glide when a pop-up opens. This covers every Dialog, Sheet, Select and menu.
   - New `useScrollLock(active)` for hand-made overlays that had no lock: photo viewers (estimate, order, quote request, estimate files), blog like form, calendar right-click menus, expanded co-pilot, and the searchable, state and paginated dropdowns. Use it for any new hand-made overlay.

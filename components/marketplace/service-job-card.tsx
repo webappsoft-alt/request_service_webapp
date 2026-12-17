@@ -1,11 +1,9 @@
 import Image from "next/image";
-import Link from "next/link";
 import { ArrowRight, Check, Clock, MapPin, Star } from "lucide-react";
 import { formatLocation, formatStartingPrice } from "@/lib/format";
 import { getJobDetail, getJobPath } from "@/lib/data/jobs";
 import { getJobImage, getJobStartingPrice } from "@/lib/data/provider-media";
-import { getProvidersByCategoryId } from "@/lib/data/providers";
-import { getProviderPresence } from "@/lib/data/service-directory";
+import { ServiceJobLink } from "@/components/marketplace/service-job-link";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { ServiceCategory } from "@/lib/types";
@@ -54,25 +52,19 @@ export function ServiceJobCard({
   const price = listing?.price ?? getJobStartingPrice(category.id, job);
   const image = listing?.imageUrl || getJobImage(category.id, job, index);
   const detail = getJobDetail(job);
-  const provider = listing
-    ? null
-    : getProvidersByCategoryId(category.id)[0];
-  const presence = listing
-    ? listing.online
-      ? { online: true, responseLabel: listing.responseLabel || "Available now" }
-      : listing.responseLabel
-        ? { online: false, responseLabel: listing.responseLabel }
-        : null
-    : provider
-      ? getProviderPresence(provider.id)
+  // Company, rating and place only come from a live listing. Previous: a card without one showed the
+  // company, rating and review of a sample provider.
+  const presence = listing?.online
+    ? { online: true, responseLabel: listing.responseLabel || "Available now" }
+    : listing?.responseLabel
+      ? { online: false, responseLabel: listing.responseLabel }
       : null;
   const isList = layout === "list";
-  const review = provider?.reviews[0];
-  const companyName = listing?.companyName || provider?.companyName;
-  const ratingValue = listing?.rating ?? provider?.rating;
-  const reviewCount = listing?.reviewCount ?? provider?.reviewCount;
-  const city = listing?.city || provider?.city;
-  const state = listing?.state || provider?.state;
+  const companyName = listing?.companyName;
+  const ratingValue = listing?.rating;
+  const reviewCount = listing?.reviewCount;
+  const city = listing?.city;
+  const state = listing?.state;
   const categoryLabel = listing?.categoryName || category.shortName;
   const title = listing?.title || job;
   const points =
@@ -90,7 +82,6 @@ export function ServiceJobCard({
   const shownTags = orderedTags.slice(0, 2);
   const hiddenTags = orderedTags.slice(shownTags.length);
   const href = listing?.href ?? getJobPath(category.slug, job);
-  const canNavigate = Boolean(href && href !== "#");
 
   const ticks = (
     <ul className="flex flex-col gap-0.5">
@@ -132,12 +123,9 @@ export function ServiceJobCard({
   ) : null;
 
   return (
-    <Link
-      href={canNavigate ? href : "#"}
-      onClick={(event) => {
-        listing?.onBeforeNavigate?.();
-        if (!canNavigate) event.preventDefault();
-      }}
+    <ServiceJobLink
+      href={href}
+      onBeforeNavigate={listing?.onBeforeNavigate}
       className={cn(
         "group flex h-full overflow-hidden rounded-xl border border-border-card bg-card shadow-sm transition-[transform,box-shadow,border-color] duration-300 ease-out hover:-translate-y-0.5 hover:border-primary/25 hover:elevate focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
         isList
@@ -213,13 +201,7 @@ export function ServiceJobCard({
                 </span>
               ) : null}
             </div>
-            {review ? (
-              <p className="max-w-xl text-sm leading-6 text-muted-foreground">
-                {review.customerName.split(" ")[0]} says “{review.body.replace(/^Demo review:\s*/i, "")}”
-              </p>
-            ) : (
-              ticks
-            )}
+            {ticks}
             {tagPills}
             {presence?.responseLabel ? (
               <p className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground">
@@ -305,6 +287,6 @@ export function ServiceJobCard({
           </div>
         </div>
       )}
-    </Link>
+    </ServiceJobLink>
   );
 }

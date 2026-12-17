@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { notFound, permanentRedirect } from "next/navigation";
-import { getProviderBySlug } from "@/lib/data/providers";
 import { publicProfessionalExists } from "@/lib/data/public-exists";
 import { resolveProPath, tryResolveProPath } from "@/lib/data/pro-seo-path";
 import { parseProProfilePath, requestedProfileBase, withProject } from "@/lib/pro-profile-path";
@@ -34,8 +33,8 @@ export default async function ProfessionalLayout({
     return children;
   }
 
-  // Legacy /pros/{slug}: seeded demo Pros stay on it; live Pros move to their clean URL.
-  if (getProviderBySlug(parsed.key)) return children;
+  // Legacy /pros/{slug}: live Pros move to their clean URL. The sample companies of lib/data/providers.ts
+  // have no public page any more (404); they also hid a live Pro with the same slug.
   const resolved = await tryResolveProPath(parsed.key);
   if (resolved && resolved.canonicalPath !== requestedProfileBase(parsed)) {
     permanentRedirect(withProject(resolved.canonicalPath, parsed.project));

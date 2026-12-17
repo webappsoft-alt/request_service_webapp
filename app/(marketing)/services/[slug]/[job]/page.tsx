@@ -13,7 +13,6 @@ import {
 import { getLocalKeywordPhrases, getLocalPageCopy, readPlaceFromSearch } from "@/lib/data/local-keywords";
 import { firstSearchValue } from "@/lib/data/markets";
 import { getJobStartingPrice } from "@/lib/data/provider-media";
-import { getProvidersByCategoryId } from "@/lib/data/providers";
 import { breadcrumbJsonLd, jobServiceJsonLd } from "@/lib/json-ld";
 import { buildMetadata } from "@/lib/seo";
 import { siteConfig, absoluteUrl } from "@/lib/site";
@@ -179,9 +178,6 @@ export default async function JobDetailPage({
 
   const loc = firstSearchValue(query.loc);
   const zip = firstSearchValue(query.zip);
-  const providers = getProvidersByCategoryId(record.category.id)
-    .sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)) || b.rating - a.rating)
-    .slice(0, 4);
 
   return (
     <>
@@ -199,7 +195,8 @@ export default async function JobDetailPage({
           ]),
         ]}
       />
-      <JobDetail record={record} providers={providers} />
+      {/* Previous: four sample companies with made-up ratings. "Compare local pros" lists the live ones. */}
+      <JobDetail record={record} providers={[]} />
       <RelatedBrowse
         category={record.category}
         currentJob={record.job}

@@ -1,4 +1,4 @@
-import { deleteData, getData, postData, putData } from "@/components/api/apiFuntions";
+import { deleteData, getData, patchData, postData, putData } from "@/components/api/apiFuntions";
 import { homeInfoApi, userApi } from "@/components/api/ApiRoutesFile";
 
 /** Customer portal Phase 2 API (backend: modules/users/customer-portal.js). */
@@ -34,12 +34,20 @@ export type HomeProperty = {
   techNotes?: TechNotes;
 };
 
-export type EquipmentCategory = "hvac" | "plumbing" | "electrical" | "appliance" | "roof" | "exterior" | "other";
+/** What can be picked in My home; managed in the admin Equipment Catalog. "other" is always last. */
+export type EquipmentCatalog = {
+  categories: { key: string; name: string; items: { key: string; name: string; expectedLifeYears: number | null }[] }[];
+};
 export type HomeEquipment = {
   _id?: string;
   propertyId?: string | null;
   name: string;
-  category?: EquipmentCategory;
+  /** Catalog category key; "other" when nothing fits. */
+  category?: string;
+  /** Category name from the API (read only). */
+  categoryName?: string;
+  /** Catalog item key; "" = the customer typed the name. */
+  catalogItem?: string;
   brand?: string;
   model?: string;
   installedYear?: number | null;
@@ -69,9 +77,13 @@ export type MaintenanceReminder = {
 };
 
 export type WarrantyCoverage = "parts" | "labor" | "parts_labor" | "manufacturer" | "home" | "other";
+/** What a warranty covers. "both" and "general" are only for older or home-wide ones. */
+export type WarrantyType = "labor" | "product" | "both" | "general";
 export type HomeWarranty = {
   _id?: string;
   title: string;
+  /** Worked out from coverage by the API (read only). */
+  type?: WarrantyType;
   coverage?: WarrantyCoverage;
   providerName?: string;
   equipmentId?: string | null;
@@ -80,6 +92,22 @@ export type HomeWarranty = {
   endsAt?: string | null;
   notes?: string;
 };
+
+/** Added by a Pro after a job. The customer can hide it, not change it; saving My home never touches it. */
+type ProHomeEntry = {
+  id: string;
+  title: string;
+  notes: string;
+  equipmentId: string | null;
+  equipmentName: string;
+  jobId: string | null;
+  orderId: string | null;
+  addedBy: { id: string | null; companyName: string; slug: string };
+  hidden: boolean;
+  createdAt?: string;
+};
+export type ProHomeWarranty = ProHomeEntry & { kind: "warranty"; type: "labor" | "product"; startsAt: string | null; endsAt: string | null };
+export type ProHomeReminder = ProHomeEntry & { kind: "reminder"; dueAt: string | null };
 
 export type ProRecord = {
   customerId: string;
@@ -94,6 +122,8 @@ export type CustomerHome = {
   household: HouseholdMember[];
   reminders: MaintenanceReminder[];
   warranties: HomeWarranty[];
+  proWarranties?: ProHomeWarranty[];
+  proReminders?: ProHomeReminder[];
   pros?: ProRecord[];
   updatedAt?: string | null;
 };
@@ -111,6 +141,8 @@ function clean<T extends object>(rows: T[]): T[] {
     const copy = { ...(row as Record<string, unknown>) };
     delete copy.createdAt;
     delete copy.updatedAt;
+    delete copy.categoryName;
+    delete copy.type;
     return copy as T;
   });
 }
@@ -119,10 +151,19 @@ export async function getCustomerHome(): Promise<CustomerHome> {
   return dataOf<CustomerHome>(await getData(userApi.home, undefined, { silent: true, force: true }));
 }
 
+export async function getEquipmentCatalog(): Promise<EquipmentCatalog> {
+  return dataOf<EquipmentCatalog>(await getData(userApi.equipmentCatalog, undefined, { silent: true, force: true }));
+}
+
 export async function saveHomeSections(sections: Partial<Pick<CustomerHome, HomeSection>>): Promise<CustomerHome> {
   const body: Record<string, unknown> = {};
   for (const [key, rows] of Object.entries(sections)) if (Array.isArray(rows)) body[key] = clean(rows);
   return dataOf<CustomerHome>(await putData(userApi.home, body, { silent: true }));
+}
+
+/** Hide a Pro's warranty or reminder, or show it again. */
+export async function setHomeEntryHidden(id: string, hidden: boolean): Promise<ProHomeWarranty | ProHomeReminder> {
+  return dataOf<ProHomeWarranty | ProHomeReminder>(await patchData(userApi.homeEntry(id), { hidden }, { silent: true }));
 }
 
 export type DocumentKind = "service_report" | "receipt" | "warranty" | "permit" | "manual" | "photo" | "other";
@@ -341,11 +382,14 @@ export type CrewHomeInfo = {
     id: string;
     name: string;
     category: string;
+    categoryName?: string;
     brand: string;
     model: string;
     installedYear: number | null;
     expectedLifeYears: number | null;
     warrantyUntil: string | null;
+    /** Labor / product warranties on this item. fromYou = added by the Pro on this job. */
+    warranties?: { type: WarrantyType; startsAt: string | null; endsAt: string | null; fromYou: boolean }[];
     photoUrl: string;
     notes: string;
   }[];

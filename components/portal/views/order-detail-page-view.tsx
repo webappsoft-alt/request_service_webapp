@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { CrewHomeInfoPanel } from "@/components/portal/crew-home-info-panel";
+import { HomeEntriesCard } from "@/components/portal/home-entries/entries-card";
+import { mapSuggestions } from "@/lib/api/home-entries";
 import { formatTaxRatePercent } from "@/lib/tax/state-tax";
 import Image from "next/image";
 import Link from "next/link";
@@ -727,6 +729,8 @@ export function OrderDetailPageView({ id, viewer = "provider" }: { id: string; v
     await refreshOrder();
   };
 
+  /** Re-work: the crew's earlier warranty / reminder suggestions are filled in again. */
+  const crewSuggestions = order.crewCompletion?.status === "rejected" ? mapSuggestions(order.crewCompletion.homeEntries) : undefined;
   const tabs: RecordTab[] = [
     { id: "summary", label: "Summary" },
     { id: "service", label: "Service Scope" },
@@ -1031,6 +1035,9 @@ export function OrderDetailPageView({ id, viewer = "provider" }: { id: string; v
                     </div>
                   ) : null}
                   {!isPro ? <CrewCompletionBanner order={order} /> : null}
+                  {isPro ? (
+                    <HomeEntriesCard workRef={{ orderId: order.id }} version={`${order.status}:${order.invoice?.status || ""}`} />
+                  ) : null}
                   {isPro ? (
                   <div
                     className={cn(
@@ -1665,6 +1672,8 @@ export function OrderDetailPageView({ id, viewer = "provider" }: { id: string; v
           }}
           open={activeModal === "complete"}
           onOpenChange={(next) => !next && setActiveModal(null)}
+          work={{ jobId: null, orderId: order.id }}
+          suggested={crewSuggestions}
           submit={async (input) => {
             try {
               await crewCompleteOrder(crewPortal, order.id, input);

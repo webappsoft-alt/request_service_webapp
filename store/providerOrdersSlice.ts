@@ -416,6 +416,7 @@ function normalizeOrder(raw: unknown): ProviderOrder {
         submittedAt: typeof cc.submittedAt === "string" ? cc.submittedAt : null,
         photos: Array.isArray(cc.photos) ? cc.photos.filter((p): p is string => typeof p === "string") : [],
         notes: typeof cc.notes === "string" ? cc.notes : "",
+        homeEntries: Array.isArray(cc.homeEntries) ? cc.homeEntries : [],
         reviewNote: typeof cc.reviewNote === "string" ? cc.reviewNote : "",
         reviewedAt: typeof cc.reviewedAt === "string" ? cc.reviewedAt : null,
       };

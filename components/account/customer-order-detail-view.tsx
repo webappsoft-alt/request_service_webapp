@@ -59,6 +59,7 @@ import {
   orderStatusBadgeVariant,
 } from "@/lib/orders/order-status";
 import type { CustomerOrderDetail, OrderCancellationRequest } from "@/lib/types/order-booking";
+import { useScrollLock } from "@/lib/scroll-lock";
 import { cn } from "@/lib/utils";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { selectAuth, selectIsAuthenticated } from "@/store/authSlice";
@@ -431,6 +432,7 @@ export function CustomerOrderDetailView({
   const eyebrow = fromHistory ? "Service history" : "Activity";
 
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  useScrollLock(lightboxIndex !== null);
   /** CRM job change orders — separate scope, price, and invoice from this job. */
   const allChangeOrders = useAppSelector(selectCustomerChangeOrders);
   const jobChangeOrders = useMemo(

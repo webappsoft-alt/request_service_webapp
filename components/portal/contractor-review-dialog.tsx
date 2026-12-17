@@ -5,6 +5,15 @@ import Link from "next/link";
 import { CheckCircle2, ExternalLink, RotateCcw, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { PhotoGrid, RequestStatusPill } from "@/components/contractor/contractor-ui";
+import {
+  HomeEntryDraftsEditor,
+  SuggestedEntriesList,
+  draftFrom,
+  draftToInput,
+  draftsValid,
+  useWorkEquipment,
+} from "@/components/portal/home-entries/drafts-editor";
+import { refreshHomeEntries } from "@/components/portal/home-entries/entries-card";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -108,6 +117,10 @@ function ReviewContent({
   const [touched, setTouched] = useState(false);
 
   const isCompletion = request.type === "completion";
+  /** The crew's suggestions; the Pro confirms, changes or removes them before approving. */
+  const [drafts, setDrafts] = useState(() => request.homeEntries.map(draftFrom));
+  const work = { jobId: isCompletion ? request.jobId : null, orderId: null };
+  const equipment = useWorkEquipment(work);
   // Read-only: a pending request is shown like a decided one (no approve / reject form).
   const pending = request.status === "pending_pro_approval" && !readOnly;
   const busy = Boolean(acting);
@@ -118,7 +131,7 @@ function ReviewContent({
   const Who = request.participantType === "technician" ? "Technician" : "Contractor";
 
   async function approve() {
-    if (linesError) {
+    if (linesError || (isCompletion && !draftsValid(drafts))) {
       setTouched(true);
       return;
     }
@@ -127,7 +140,7 @@ function ReviewContent({
         request,
         note: note.trim() || undefined,
         ...(isCompletion
-          ? {}
+          ? { homeEntries: drafts.map((draft) => draftToInput(draft, equipment)) }
           : {
               title: title.trim() || undefined,
               amount: Math.round(linesTotal * 100) / 100,
@@ -147,6 +160,7 @@ function ReviewContent({
           ? `${request.job?.number || "Job"} marked complete.`
           : `Change order ${result.payload.changeOrderNumber || ""} created as a draft on ${request.job?.number || "the job"}.`,
       );
+      if (isCompletion) refreshHomeEntries();
       onOpenChange(false);
       onApproved?.(result.payload);
       onDecided?.(result.payload);
@@ -216,6 +230,9 @@ function ReviewContent({
             <Detail label={`${Who} notes`}>
               {request.notes ? <p className="whitespace-pre-wrap">{request.notes}</p> : <span className="text-muted-foreground">No notes</span>}
             </Detail>
+            {!pending || mode === "reject" ? (
+              <SuggestedEntriesList title={`Warranties and reminders suggested by the ${who}`} entries={request.homeEntries} />
+            ) : null}
           </>
         ) : (
           <>
@@ -316,6 +333,17 @@ function ReviewContent({
                   {touched && linesError ? <FieldError>{linesError}</FieldError> : null}
                 </Field>
               </div>
+            ) : null}
+            {isCompletion ? (
+              <Field>
+                <FieldLabel>Warranties and reminders for the customer</FieldLabel>
+                <HomeEntryDraftsEditor work={work} drafts={drafts} onChange={setDrafts} disabled={busy} showErrors={touched} />
+                <FieldDescription>
+                  {request.homeEntries.length
+                    ? `Suggested by the ${who}. Change or remove them. What's left goes to the customer's My home when you approve.`
+                    : "Optional. They go to the customer's My home when you approve."}
+                </FieldDescription>
+              </Field>
             ) : null}
             <Field>
               <FieldLabel htmlFor="review-note">Note to the {who}</FieldLabel>

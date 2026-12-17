@@ -45,6 +45,7 @@ import { CenteredSpinner } from "@/components/ui/spinner";
 import { customerPaths } from "@/lib/customer-paths";
 import { formatDate, formatMoney } from "@/lib/format";
 import { estimateStatusToneClass } from "@/lib/data/estimate-v2-status";
+import { useScrollLock } from "@/lib/scroll-lock";
 import { cn } from "@/lib/utils";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
@@ -418,6 +419,7 @@ export function CustomerQuoteRequestDetailView() {
   const [previewPhotoIndex, setPreviewPhotoIndex] = useState<number | null>(
     null,
   );
+  useScrollLock(previewPhotoIndex !== null);
 
   const allPhotos = useMemo<string[]>(() => {
     if (!batch) return [];

@@ -71,11 +71,15 @@ export const userApi = {
     `user/change-orders/${jobId}/${orderId}/respond`,
   /** Customer portal Phase 2: My home (GET / PUT sections). */
   home: "user/home",
+  /** PATCH { hidden }: a warranty or reminder a Pro added. */
+  homeEntry: (id: string) => `user/home/entries/${id}`,
   /** GET list / POST save an uploaded file; DELETE one. */
   documents: "user/documents",
   document: (id: string) => `user/documents/${id}`,
   /** GET / PUT contact, visit, billing and notification preferences. */
   preferences: "user/preferences",
+  /** GET equipment categories and items for the My home pickers (any signed-in user). */
+  equipmentCatalog: "equipment-catalog",
   /** GET the customer's recent sign-ins. */
   signInActivity: "user/security/activity",
   /** POST { lat?, lng? } — this sign-in is in use, and where it is. */
@@ -209,6 +213,9 @@ export function crewOrdersApi(portal: "technician" | "contractor") {
 
 /** Provider CRM / FSM endpoints (Bearer JWT, role: provider). */
 export const providerCrmApi = {
+  /** Warranties / reminders for the customer's My home: GET ?jobId= | ?orderId= | ?invoiceId=, POST; PATCH / DELETE one. */
+  homeEntries: "provider/home-entries",
+  homeEntry: (id: string) => `provider/home-entries/${id}`,
   customers: "provider/customers",
   customer: (id: string) => `provider/customers/${id}`,
   customerTimeline: (id: string) => `provider/customers/${id}/timeline`,

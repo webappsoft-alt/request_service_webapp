@@ -1,5 +1,6 @@
 import { crewOrdersApi, providerOrdersApi } from "@/components/api/ApiRoutesFile";
 import { deleteData, getData, postData, putData } from "@/components/api/sliceHttp";
+import type { HomeEntryInput } from "@/lib/api/home-entries";
 import type { DeviceLocation } from "@/lib/geolocation";
 import type { OrderCrew } from "@/lib/types/provider-order";
 
@@ -47,9 +48,9 @@ export async function removeOrderContractor(orderId: string, contractorId: strin
   return asCrew(dataOf(await deleteData(providerOrdersApi.crewContractor(orderId, contractorId), { silent: true })));
 }
 
-/** Pro: approve the crew's completion — the order goes to the customer for sign-off. */
-export async function approveOrderCompletion(orderId: string, note = "") {
-  return dataOf(await postData(providerOrdersApi.completionApprove(orderId), { note }, { silent: true }));
+/** Pro: approve the crew's completion — the order goes to the customer for sign-off, and `homeEntries` to their My home. */
+export async function approveOrderCompletion(orderId: string, note = "", homeEntries: HomeEntryInput[] = []) {
+  return dataOf(await postData(providerOrdersApi.completionApprove(orderId), { note, homeEntries }, { silent: true }));
 }
 
 /** Pro: send the crew's completion back for re-work. */
@@ -117,11 +118,11 @@ export async function crewAcceptOrderScope(portal: CrewPortal, orderId: string, 
 }
 
 /** Crew: "Mark as complete" like a job — proof photos + optional notes; goes to the office for approval. */
-export async function crewCompleteOrder(portal: CrewPortal, orderId: string, input: { photos: string[]; notes: string }) {
+export async function crewCompleteOrder(portal: CrewPortal, orderId: string, input: { photos: string[]; notes: string; homeEntries?: HomeEntryInput[] }) {
   return dataOf(
     await putData(
       crewOrdersApi(portal).complete(orderId),
-      { proofOfWorkImages: input.photos, afterPhotos: input.photos, beforePhotos: [], completionNotes: input.notes, notes: input.notes },
+      { proofOfWorkImages: input.photos, afterPhotos: input.photos, beforePhotos: [], completionNotes: input.notes, notes: input.notes, homeEntries: input.homeEntries || [] },
       { silent: true },
     ),
   );

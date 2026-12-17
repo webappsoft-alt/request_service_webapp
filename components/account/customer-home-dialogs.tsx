@@ -20,8 +20,9 @@ import { Input } from "@/components/ui/input";
 import { OptionSelect } from "@/components/ui/option-select";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { getEquipmentCatalog } from "@/lib/api/customer-portal";
+import { useCachedResource } from "@/lib/client-cache";
 import type {
-  EquipmentCategory,
   HomeEquipment,
   HomeProperty,
   HomeWarranty,
@@ -41,15 +42,6 @@ export const PROPERTY_TYPES = [
   { value: "mobile", label: "Mobile home" },
   { value: "other", label: "Other" },
 ];
-export const EQUIPMENT_CATEGORIES: { value: EquipmentCategory; label: string }[] = [
-  { value: "hvac", label: "Heating & cooling" },
-  { value: "plumbing", label: "Plumbing & water heater" },
-  { value: "electrical", label: "Electrical" },
-  { value: "appliance", label: "Appliance" },
-  { value: "roof", label: "Roof & gutters" },
-  { value: "exterior", label: "Exterior" },
-  { value: "other", label: "Other" },
-];
 export const ACCESS_LEVELS: { value: HouseholdAccess; label: string }[] = [
   { value: "full", label: "Full access" },
   { value: "book_pay", label: "Can book and pay" },
@@ -57,13 +49,15 @@ export const ACCESS_LEVELS: { value: HouseholdAccess; label: string }[] = [
   { value: "contact_only", label: "Contact only" },
 ];
 export const COVERAGE: { value: WarrantyCoverage; label: string }[] = [
-  { value: "parts", label: "Parts" },
   { value: "labor", label: "Labor" },
-  { value: "parts_labor", label: "Parts & labor" },
-  { value: "manufacturer", label: "Manufacturer" },
+  { value: "parts", label: "Product / equipment" },
   { value: "home", label: "Home warranty" },
   { value: "other", label: "Other" },
+  // Older choices: still shown on saved warranties, not offered for new ones.
+  { value: "parts_labor", label: "Parts & labor" },
+  { value: "manufacturer", label: "Manufacturer" },
 ];
+const OLD_COVERAGE = ["parts_labor", "manufacturer"];
 export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export const labelOf = (list: { value: string; label: string }[], value?: string | null) =>
@@ -359,29 +353,80 @@ export function PropertyDialog({ open, onOpenChange, initial, saving, onSave, mo
 
 /* ───────────── equipment ───────────── */
 
+type PickerOption = { value: string; label: string };
+const OTHER: PickerOption = { value: "other", label: "Other" };
+
+/** The saved choice stays in the list even when the admin has turned it off since. */
+const withSaved = (options: PickerOption[], value?: string, label?: string) =>
+  !value || options.some((option) => option.value === value) ? options : [{ value, label: label || value }, ...options];
+
 export function EquipmentDialog({ open, onOpenChange, initial, saving, onSave }: DialogProps<HomeEquipment>) {
-  const [value, setValue] = useState<HomeEquipment>(initial);
+  // catalogItem: undefined = not chosen yet, "" = "Other". Equipment from before the catalog has
+  // none, so it opens as "Other" with the name that was typed.
+  const [value, setValue] = useState<HomeEquipment>(() => (initial._id ? { ...initial, catalogItem: initial.catalogItem || "" } : initial));
   const set = (patch: Partial<HomeEquipment>) => setValue((current) => ({ ...current, ...patch }));
+  const { data: catalog, error } = useCachedResource("equipment-catalog", getEquipmentCatalog, { errorText: extractErrorMessage });
+
+  const category = value.category || "";
+  const items = catalog?.categories.find((row) => row.key === category)?.items || [];
+  const picked = items.find((row) => row.key === value.catalogItem);
+  const showItems = items.length > 0 || Boolean(value.catalogItem);
+  const categoryOptions = catalog ? catalog.categories.map((row) => ({ value: row.key, label: row.name })) : error ? [OTHER] : [];
+
+  /** A name or expected life the customer typed is kept; one filled in from the item goes with it. */
+  const keepTyped = () => ({
+    name: value.name === picked?.name ? "" : value.name,
+    expectedLifeYears: value.expectedLifeYears === picked?.expectedLifeYears ? null : value.expectedLifeYears,
+  });
+  function pickItem(key: string) {
+    const next = items.find((row) => row.key === key);
+    const typed = keepTyped();
+    set({
+      catalogItem: next?.key || "",
+      name: typed.name || next?.name || "",
+      expectedLifeYears: typed.expectedLifeYears ?? next?.expectedLifeYears ?? null,
+    });
+  }
+  function save() {
+    if (!category) toast.error("Choose a category.");
+    else if (showItems && value.catalogItem === undefined) toast.error("Choose an item, or Other.");
+    else onSave({ ...value, catalogItem: value.catalogItem || "" });
+  }
+
   return (
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
       saving={saving}
-      onSave={() => onSave(value)}
+      onSave={save}
       title={initial._id ? "Edit equipment" : "Add equipment"}
       description="Life used shows only when you enter the install year and the expected life."
     >
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Name">
-          <Input required value={value.name} maxLength={120} placeholder="Water heater, 50 gal" onChange={(e) => set({ name: e.target.value })} />
-        </Field>
-        <Field label="System">
+        <Field label="Category">
           <OptionSelect
-            aria-label="System"
-            value={value.category || "other"}
-            options={EQUIPMENT_CATEGORIES}
-            onValueChange={(next) => set({ category: next as EquipmentCategory })}
+            aria-label="Category"
+            value={category}
+            placeholder={categoryOptions.length ? "Choose a category" : "Loading…"}
+            options={withSaved(categoryOptions, category, initial.categoryName)}
+            onValueChange={(next) => {
+              if (next !== category) set({ ...keepTyped(), category: next, catalogItem: undefined });
+            }}
           />
+        </Field>
+        {showItems ? (
+          <Field label="Item">
+            <OptionSelect
+              aria-label="Item"
+              value={value.catalogItem === undefined ? "" : value.catalogItem || OTHER.value}
+              placeholder="Choose an item"
+              options={withSaved([...items.map((row) => ({ value: row.key, label: row.name })), OTHER], value.catalogItem, initial.name)}
+              onValueChange={pickItem}
+            />
+          </Field>
+        ) : null}
+        <Field label="Name" className="sm:col-span-2">
+          <Input required value={value.name} maxLength={120} placeholder="e.g. Upstairs water heater, 50 gal" onChange={(e) => set({ name: e.target.value })} />
         </Field>
         <Field label="Brand">
           <Input value={value.brand || ""} maxLength={80} placeholder="e.g. Rheem" onChange={(e) => set({ brand: e.target.value })} />
@@ -395,7 +440,7 @@ export function EquipmentDialog({ open, onOpenChange, initial, saving, onSave }:
         <Field label="Expected life (years)">
           <Input type="number" min={1} max={100} placeholder="e.g. 12" value={numText(value.expectedLifeYears)} onChange={(e) => set({ expectedLifeYears: num(e.target.value) })} />
         </Field>
-        <Field label="Warranty until">
+        <Field label="Warranty until (general)">
           <Input type="date" value={dateText(value.warrantyUntil)} onChange={(e) => set({ warrantyUntil: e.target.value || null })} />
         </Field>
       </div>
@@ -459,7 +504,7 @@ export function ReminderDialog({ open, onOpenChange, initial, saving, onSave }: 
       saving={saving}
       onSave={() => onSave(value)}
       title={initial._id ? "Edit reminder" : "Add a maintenance reminder"}
-      description="Shows on your maintenance year."
+      description="Shows on your maintenance year. We remind you every year on the 1st of that month."
     >
       <div className="grid gap-4 sm:grid-cols-[1fr_9rem]">
         <Field label="What">
@@ -498,19 +543,20 @@ export function WarrantyDialog({
       open={open}
       onOpenChange={onOpenChange}
       saving={saving}
-      onSave={() => onSave(value)}
+      onSave={() => (value.coverage ? onSave(value) : toast.error("Choose what it covers."))}
       title={initial._id ? "Edit warranty" : "Add a warranty"}
-      description="Track what's covered and when it ends."
+      description="Labor covers the work, product covers the equipment or parts. If you have both, add two, because they often end on different dates."
     >
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="What's covered" className="sm:col-span-2">
-          <Input required value={value.title} maxLength={160} placeholder="Gas furnace · parts" onChange={(e) => set({ title: e.target.value })} />
+        <Field label="Name" className="sm:col-span-2">
+          <Input required value={value.title} maxLength={160} placeholder="e.g. Furnace install, labor" onChange={(e) => set({ title: e.target.value })} />
         </Field>
-        <Field label="Coverage">
+        <Field label="Covers">
           <OptionSelect
-            aria-label="Coverage"
-            value={value.coverage || "other"}
-            options={COVERAGE}
+            aria-label="Covers"
+            value={value.coverage || ""}
+            placeholder="Choose"
+            options={COVERAGE.filter((option) => !OLD_COVERAGE.includes(option.value) || option.value === initial.coverage)}
             onValueChange={(next) => set({ coverage: next as WarrantyCoverage })}
           />
         </Field>

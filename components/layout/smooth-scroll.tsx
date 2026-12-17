@@ -6,6 +6,7 @@ import type Lenis from "lenis";
 import "lenis/dist/lenis.css";
 import { afterLoadIdle } from "@/lib/idle";
 import { proPaths } from "@/lib/pro-paths";
+import { isPageScrollLocked } from "@/lib/scroll-lock";
 
 function shouldSkipLenis(pathname: string) {
   // Nested / page-owned scrollers — Lenis syncTouch makes touch scroll intermittent.
@@ -109,6 +110,12 @@ export function SmoothScroll() {
     // Real scrolling only — not taps/typing in the hero search.
     const intents = ["wheel", "touchmove", "scroll"] as const;
     let cancelIdle = () => {};
+    // A pop-up opened mid-glide: stop the page where it is.
+    const lockWatcher = new MutationObserver(() => {
+      if (lenis?.isScrolling === "smooth" && isPageScrollLocked()) {
+        lenis.scrollTo(lenis.actualScroll, { immediate: true });
+      }
+    });
     const start = () => {
       for (const type of intents) window.removeEventListener(type, start);
       cancelIdle = afterLoadIdle(load, 300);
@@ -125,9 +132,13 @@ export function SmoothScroll() {
         touchMultiplier: 1.15,
         syncTouch: true,
         allowNestedScroll: true,
+        // Lenis moves the page by script, which "overflow: hidden" does not stop: while a pop-up or
+        // dropdown holds the page, leave the wheel / touch to it.
+        virtualScroll: () => !isPageScrollLocked(),
       });
 
       lenisRef.current = lenis;
+      lockWatcher.observe(document.body, { attributeFilter: ["data-scroll-locked", "style"] });
 
       // Scroll to top upon Lenis initialization — unless the visitor already
       // started scrolling while Lenis was loading.
@@ -138,6 +149,7 @@ export function SmoothScroll() {
       cancelled = true;
       for (const type of intents) window.removeEventListener(type, start);
       cancelIdle();
+      lockWatcher.disconnect();
       lenis?.destroy();
       lenisRef.current = null;
     };

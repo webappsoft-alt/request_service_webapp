@@ -4,6 +4,15 @@ import { useState, type ReactNode } from "react";
 import { CheckCircle2, Eye, RotateCcw, Send } from "lucide-react";
 import { toast } from "sonner";
 import { PhotoGrid } from "@/components/contractor/contractor-ui";
+import {
+  HomeEntryDraftsEditor,
+  SuggestedEntriesList,
+  draftFrom,
+  draftToInput,
+  draftsValid,
+  useWorkEquipment,
+} from "@/components/portal/home-entries/drafts-editor";
+import { refreshHomeEntries } from "@/components/portal/home-entries/entries-card";
 import { PortalDataTable } from "@/components/portal/portal-data-table";
 import { StatusPill } from "@/components/portal/status-pill";
 import { Button } from "@/components/ui/button";
@@ -27,6 +36,7 @@ import {
   rejectOrderCompletion,
   sendOrderChangeOrderToCustomer,
 } from "@/lib/api/order-crew-client";
+import { mapSuggestions } from "@/lib/api/home-entries";
 import { LineItemsEditor } from "@/components/portal/line-items-editor";
 import type { JobCostLine } from "@/components/portal/use-job-costing";
 import { formatDate, formatMoney } from "@/lib/format";
@@ -616,11 +626,19 @@ function OrderCompletionReviewDialog({
   const phone = crewPhone(order, completion.submittedBy);
   const reasonError = reason.trim().length < 3 ? "Tell them why (at least a few words)." : null;
   const title = order.service?.title || order.service?.servicesName || "";
+  /** The crew's suggestions; the Pro confirms, changes or removes them before approving. */
+  const suggested = mapSuggestions(completion.homeEntries);
+  const [drafts, setDrafts] = useState(() => suggested.map(draftFrom));
+  const work = { jobId: null, orderId: order.id };
+  const equipment = useWorkEquipment(work);
 
   async function approve() {
+    setTouched(true);
+    if (!draftsValid(drafts)) return;
     setActing("approve");
     try {
-      await approveOrderCompletion(order.id, note.trim());
+      await approveOrderCompletion(order.id, note.trim(), drafts.map((draft) => draftToInput(draft, equipment)));
+      refreshHomeEntries();
       toast.success(`${order.orderNumber || "Order"} marked complete. The customer can now review and sign off.`);
       onOpenChange(false);
       await onDecided();
@@ -682,6 +700,9 @@ function OrderCompletionReviewDialog({
               <span className="text-muted-foreground">No notes</span>
             )}
           </Detail>
+          {!pending || mode === "reject" ? (
+            <SuggestedEntriesList title={`Warranties and reminders suggested by the ${who}`} entries={suggested} />
+          ) : null}
 
           {!pending ? (
             <div className="rounded-md border border-input px-3 py-2 text-sm">
@@ -717,6 +738,15 @@ function OrderCompletionReviewDialog({
             </FieldGroup>
           ) : (
             <FieldGroup>
+              <Field>
+                <FieldLabel>Warranties and reminders for the customer</FieldLabel>
+                <HomeEntryDraftsEditor work={work} drafts={drafts} onChange={setDrafts} disabled={busy} showErrors={touched} />
+                <FieldDescription>
+                  {suggested.length
+                    ? `Suggested by the ${who}. Change or remove them. What's left goes to the customer's My home when you approve.`
+                    : "Optional. They go to the customer's My home when you approve."}
+                </FieldDescription>
+              </Field>
               <Field>
                 <FieldLabel htmlFor="order-review-note">Note to the {who}</FieldLabel>
                 <Input

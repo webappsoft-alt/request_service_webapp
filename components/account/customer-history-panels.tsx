@@ -1,14 +1,13 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
-import Link from "next/link";
-import { FileText, Loader2, Pencil, Plus, ShieldCheck, Trash2, Upload } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { FileText, Loader2, Plus, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { extractErrorMessage } from "@/components/api/extractErrorMessage";
 import { ATTACHMENT_ACCEPT_ATTRIBUTE, extractUploadedUrl, uploadAnyFile } from "@/components/api/uploadFile";
-import { COVERAGE, WarrantyDialog, labelOf } from "@/components/account/customer-home-dialogs";
-import { useCustomerHome } from "@/components/account/use-customer-home";
-import { PAGE_SIZE, usePaged, useServerPage } from "@/components/account/use-customer-orders";
+import { labelOf } from "@/components/account/customer-home-dialogs";
+import { CustomerWarranties } from "@/components/account/customer-warranties";
+import { PAGE_SIZE, useServerPage } from "@/components/account/use-customer-orders";
 import { useConfirmRemove } from "@/components/account/use-confirm-remove";
 import { PortalPagination } from "@/components/portal/portal-pagination";
 import { invalidateCached } from "@/lib/client-cache";
@@ -23,9 +22,7 @@ import {
   type CustomerDocument,
   type CustomerDocumentsPage,
   type DocumentKind,
-  type HomeWarranty,
 } from "@/lib/api/customer-portal";
-import { customerPaths } from "@/lib/customer-paths";
 import { formatShortDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -46,6 +43,7 @@ function Panel({
   icon,
   action,
   onClose,
+  className,
   children,
 }: {
   title: string;
@@ -53,11 +51,12 @@ function Panel({
   icon: ReactNode;
   action: ReactNode;
   onClose: () => void;
+  className?: string;
   children: ReactNode;
 }) {
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className={cn("sm:max-w-lg", className)}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {icon}
@@ -66,7 +65,7 @@ function Panel({
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <div className="flex justify-end">{action}</div>
-        <div className="min-h-32">{children}</div>
+        <div className="min-h-32 min-w-0">{children}</div>
       </DialogContent>
     </Dialog>
   );
@@ -307,139 +306,22 @@ export function CustomerDocumentsPanel({ onClose }: { onClose: () => void }) {
 
 /* ───────────── warranties ───────────── */
 
-const DAY = 24 * 60 * 60 * 1000;
-
-function warrantyState(endsAt?: string | null) {
-  if (!endsAt) return { label: "No end date", tone: "muted" as const };
-  const left = new Date(endsAt).getTime() - Date.now();
-  if (left < 0) return { label: `Ended ${formatShortDate(endsAt)}`, tone: "ended" as const };
-  if (left < 60 * DAY) return { label: `Ends ${formatShortDate(endsAt)}`, tone: "soon" as const };
-  return { label: `Until ${formatShortDate(endsAt)}`, tone: "active" as const };
-}
-
-/** Warranties the customer tracks, plus warranty dates entered on equipment in My home. */
+/** Every warranty, in a window on Service history (the same table as in My home). */
 export function CustomerWarrantyPanel({ onClose }: { onClose: () => void }) {
-  const { home, error, saving, saveSection } = useCustomerHome();
-  const [editing, setEditing] = useState<number | "new" | null>(null);
-  const confirmRemove = useConfirmRemove();
-  const warranties = useMemo(() => home?.warranties || [], [home]);
-  // One list (your warranties by end date, then equipment warranty dates), 10 per page.
-  const rows = useMemo(() => {
-    const endOf = (value?: string | null) => (value ? new Date(value).getTime() : Infinity);
-    const own = warranties
-      .map((item, index) => ({ kind: "own" as const, item, index }))
-      .sort((a, b) => endOf(a.item.endsAt) - endOf(b.item.endsAt));
-    const fromEquipment = (home?.equipment || [])
-      .filter((item) => item.warrantyUntil)
-      .map((item) => ({ kind: "equipment" as const, item }));
-    return [...own, ...fromEquipment];
-  }, [warranties, home]);
-  const paged = usePaged(rows);
-
-  async function save(value: HomeWarranty) {
-    const list = [...warranties];
-    if (typeof editing === "number") list[editing] = value;
-    else list.push(value);
-    if (await saveSection("warranties", list)) setEditing(null);
-  }
-  function remove(index: number) {
-    confirmRemove.ask({
-      title: "Remove this warranty?",
-      description: `“${warranties[index]?.title || "This warranty"}” will be removed from your warranties.`,
-      action: () => saveSection(
-        "warranties",
-        warranties.filter((_, i) => i !== index),
-        "Removed",
-      ),
-    });
-  }
-
-  const toneClass = { muted: "text-muted-foreground", ended: "text-muted-foreground line-through", soon: "text-amber-600 dark:text-amber-400", active: "text-foreground" };
-
   return (
-    <Panel
-      title="Warranties"
-      description="Labor and parts warranties from your jobs, and home or manufacturer warranties."
-      onClose={onClose}
-      icon={<ShieldCheck className="size-4 text-primary" aria-hidden />}
-      action={
-        <Button size="sm" onClick={() => setEditing("new")} disabled={!home}>
-          <Plus className="size-3.5" /> Add warranty
-        </Button>
-      }
-    >
-      {error ? (
-        <p className="text-sm text-destructive">{error}</p>
-      ) : !home ? (
-        <p className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" /> Loading…
-        </p>
-      ) : !rows.length ? (
-        <PanelEmpty>No warranties yet.</PanelEmpty>
-      ) : (
-        <>
-        <ul className="divide-y divide-input">
-          {paged.pageItems.map((row) => {
-            if (row.kind === "equipment") {
-              const item = row.item;
-              const state = warrantyState(item.warrantyUntil);
-              return (
-                <li key={`eq-${item._id || item.name}`} className="py-2">
-                  <span className="block truncate text-sm font-medium">{item.name}</span>
-                  <span className="block text-xs text-muted-foreground">
-                    From{" "}
-                    <Link href={customerPaths.myHome} className="text-primary hover:underline">
-                      My home
-                    </Link>{" "}
-                    equipment
-                  </span>
-                  <span className={cn("block text-xs", toneClass[state.tone])}>{state.label}</span>
-                </li>
-              );
-            }
-            const { item, index } = row;
-            const state = warrantyState(item.endsAt);
-            return (
-              <li key={item._id || index} className="flex items-center gap-2 py-2">
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{item.title}</span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {[labelOf(COVERAGE, item.coverage), item.providerName].filter(Boolean).join(" · ")}
-                  </span>
-                  <span className={cn("block text-xs", toneClass[state.tone])}>{state.label}</span>
-                </span>
-                <Button size="icon" variant="ghost" className="size-7" aria-label={`Edit ${item.title}`} onClick={() => setEditing(index)}>
-                  <Pencil className="size-3.5" />
-                </Button>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="size-7 text-muted-foreground hover:text-destructive"
-                  aria-label={`Remove ${item.title}`}
-                  disabled={saving}
-                  onClick={() => void remove(index)}
-                >
-                  <Trash2 className="size-3.5" />
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
-        <PortalPagination className="px-0 sm:flex-col" page={paged.page} pageSize={paged.pageSize} total={paged.total} onPageChange={paged.setPage} itemName="warranties" />
-        </>
+    <CustomerWarranties
+      frame={(action, body) => (
+        <Panel
+          title="Warranties"
+          description="Labor and product warranties, yours and the ones your pros added."
+          onClose={onClose}
+          className="max-h-[90vh] overflow-y-auto sm:max-w-3xl"
+          icon={<ShieldCheck className="size-4 text-primary" aria-hidden />}
+          action={action}
+        >
+          {body}
+        </Panel>
       )}
-      {editing !== null ? (
-        <WarrantyDialog
-          key={String(editing)}
-          open
-          onOpenChange={(open) => !open && setEditing(null)}
-          initial={typeof editing === "number" ? warranties[editing] : { title: "", coverage: "parts_labor" }}
-          equipment={home?.equipment || []}
-          saving={saving}
-          onSave={(value) => void save(value)}
-        />
-      ) : null}
-      {confirmRemove.dialog}
-    </Panel>
+    />
   );
 }

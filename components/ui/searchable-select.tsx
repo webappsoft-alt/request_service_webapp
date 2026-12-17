@@ -13,6 +13,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDownIcon, X } from "lucide-react";
+import { useScrollLock } from "@/lib/scroll-lock";
 import { cn } from "@/lib/utils";
 
 export type SearchableSelectOption = {
@@ -120,6 +121,8 @@ function useFixedMenuStyle(
         : { top: rect.bottom + gap, bottom: "auto" }),
     });
   }
+
+  useScrollLock(open);
 
   useLayoutEffect(() => {
     if (!open) {

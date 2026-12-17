@@ -4,6 +4,14 @@ import { useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import { PhotoDropzone } from "@/components/contractor/contractor-ui";
+import {
+  HomeEntryDraftsEditor,
+  draftFrom,
+  draftToInput,
+  draftsValid,
+  useWorkEquipment,
+  type EntryDraft,
+} from "@/components/portal/home-entries/drafts-editor";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,6 +25,7 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import type { ContractorJob } from "@/lib/api/contractor-portal-client";
+import type { HomeEntryInput, HomeEntryWork } from "@/lib/api/home-entries";
 import { useAppDispatch } from "@/store/hooks";
 import { submitJobCompletion } from "@/store/contractorPortalSlice";
 
@@ -30,6 +39,8 @@ export function CompleteJobDialog({
   open,
   onOpenChange,
   submit,
+  work = { jobId: job.id, orderId: null },
+  suggested,
 }: {
   job: Pick<ContractorJob, "id" | "number" | "title"> & {
     completion?: { status: string; reviewNote?: string } | null;
@@ -37,7 +48,11 @@ export function CompleteJobDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Override the contractor-job submit (fixed service orders pass theirs). Throw to show an error. */
-  submit?: (input: { photos: string[]; notes: string }) => Promise<void>;
+  submit?: (input: { photos: string[]; notes: string; homeEntries: HomeEntryInput[] }) => Promise<void>;
+  /** Whose shared equipment can be picked (default: this job). */
+  work?: HomeEntryWork;
+  /** Warranties / reminders from a completion that was sent back. */
+  suggested?: HomeEntryInput[];
 }) {
   const dispatch = useAppDispatch();
   const [photos, setPhotos] = useState<string[]>([]);
@@ -45,6 +60,14 @@ export function CompleteJobDialog({
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [touched, setTouched] = useState(false);
+  // Filled when the window opens: after re-work, what they suggested last time is there again.
+  const [drafts, setDrafts] = useState<EntryDraft[]>([]);
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setDrafts((suggested || []).map(draftFrom));
+  }
+  const equipment = useWorkEquipment(work);
 
   const rework = job.completion?.status === "rejected";
   const missingPhotos = photos.length === 0;
@@ -58,11 +81,12 @@ export function CompleteJobDialog({
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
     setTouched(true);
-    if (missingPhotos || uploading) return;
+    if (missingPhotos || uploading || !draftsValid(drafts)) return;
+    const input = { photos, notes: notes.trim(), homeEntries: drafts.map((draft) => draftToInput(draft, equipment)) };
     setSubmitting(true);
     if (submit) {
       try {
-        await submit({ photos, notes: notes.trim() });
+        await submit(input);
         toast.success("Sent for approval. We'll let you know when the office reviews it.");
         reset();
         onOpenChange(false);
@@ -73,7 +97,7 @@ export function CompleteJobDialog({
       }
       return;
     }
-    const result = await dispatch(submitJobCompletion({ jobId: job.id, photos, notes: notes.trim() }));
+    const result = await dispatch(submitJobCompletion({ jobId: job.id, ...input }));
     setSubmitting(false);
     if (submitJobCompletion.fulfilled.match(result)) {
       toast.success("Sent for approval. We'll let you know when the office reviews it.");
@@ -138,6 +162,11 @@ export function CompleteJobDialog({
                 disabled={submitting}
               />
               <FieldDescription>Optional.</FieldDescription>
+            </Field>
+            <Field>
+              <FieldLabel>Warranties and reminders</FieldLabel>
+              <HomeEntryDraftsEditor work={work} drafts={drafts} onChange={setDrafts} disabled={submitting} showErrors={touched} />
+              <FieldDescription>Optional. The office checks them before the customer sees anything.</FieldDescription>
             </Field>
           </FieldGroup>
 

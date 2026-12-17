@@ -26,6 +26,7 @@ import {
 } from "@/lib/data/portal";
 import { formatDate } from "@/lib/format";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useScrollLock } from "@/lib/scroll-lock";
 import { cn } from "@/lib/utils";
 import { useAppSelector } from "@/store/hooks";
 import { selectAuthProvider } from "@/store/authSlice";
@@ -413,6 +414,7 @@ export function EventCalendar({
     event: PortalCalendarEvent;
   } | null>(null);
   const [dayContextMenu, setDayContextMenu] = useState<{ x: number; y: number; iso: string } | null>(null);
+  useScrollLock(contextMenu !== null || dayContextMenu !== null);
   const [clipboard, setClipboard] = useState<{ action: "copy" | "cut"; event: PortalCalendarEvent } | null>(null);
 
   useEffect(() => {

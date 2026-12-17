@@ -59,6 +59,7 @@ import {
   rememberCustomerEstimateToken,
 } from "@/lib/booking/customer-estimates-store";
 import { formatDate, formatMoney } from "@/lib/format";
+import { useScrollLock } from "@/lib/scroll-lock";
 import { cn } from "@/lib/utils";
 import { useAppDispatch } from "@/store/hooks";
 import {
@@ -1363,6 +1364,7 @@ function CustomerSiteInspectionSection({
   status?: string;
 }) {
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState<number | null>(null);
+  useScrollLock(selectedPhotoIndex !== null);
 
   const photos = siteVisit?.photos || [];
   const hasPhotos = photos.length > 0;

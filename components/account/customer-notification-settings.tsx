@@ -21,7 +21,7 @@ const EVENTS: { key: string; label: string; hint: string; noEmail?: boolean }[] 
   { key: "on_the_way", label: "Technician is on the way", hint: "When they leave and when they arrive" },
   { key: "quotes", label: "A quote is ready", hint: "New or updated quotes and change orders" },
   { key: "billing", label: "Invoices and receipts", hint: "New invoice, payment due, payment received" },
-  { key: "seasonal", label: "Seasonal maintenance reminders", hint: "" },
+  { key: "seasonal", label: "Home maintenance reminders", hint: "Reminders in My home: the ones you add and the ones your pros add" },
   { key: "offers", label: "Offers and member deals", hint: "" },
   { key: "messages", label: "Messages", hint: "A pro or support writes to you", noEmail: true },
   { key: "support", label: "Support inquiries", hint: "Updates on a ticket you opened" },

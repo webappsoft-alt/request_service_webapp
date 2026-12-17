@@ -24,6 +24,7 @@ import { ApplyPaymentDialog } from "@/components/portal/invoice-file";
 import { invoiceBoardColumns } from "@/components/portal/invoice-columns";
 import { jobBoardColumns } from "@/components/portal/job-columns";
 import { paymentBoardColumns } from "@/components/portal/payment-columns";
+import { askBeforeInvoice } from "@/components/portal/home-entries/before-invoice";
 import { PortalDataTable } from "@/components/portal/portal-data-table";
 import { PortalPage } from "@/components/portal/portal-page";
 import { StatusPill } from "@/components/portal/status-pill";
@@ -369,6 +370,7 @@ export function EstimatesView() {
         records.cacheJob(created);
       }
 
+      if (!(await askBeforeInvoice({ jobId }, "convert"))) return;
       const { invoice } = await dispatch(
         convertJobToInvoiceRecord(jobId),
       ).unwrap();
@@ -1124,6 +1126,7 @@ export function JobsView() {
     }
     setConvertingId(row.id);
     try {
+      if (!(await askBeforeInvoice({ jobId: row.id }, "convert"))) return;
       const { invoice } = await dispatch(
         convertJobToInvoiceRecord(row.id),
       ).unwrap();
@@ -1681,6 +1684,7 @@ export function InvoicesView() {
     try {
       if (useApi) {
         if (next === "sent" && row.status === "draft") {
+          if (!(await askBeforeInvoice({ invoiceId: row.id }, "send"))) return;
           await dispatch(sendInvoiceRecord(row.id)).unwrap();
         } else {
           await dispatch(patchInvoiceStatus({ id: row.id, status: next })).unwrap();

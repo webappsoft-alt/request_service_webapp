@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { Eye, Heart, Loader2, ShieldAlert, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { useScrollLock } from "@/lib/scroll-lock";
 import { cn } from "@/lib/utils";
 import { likeBlogPost, recordBlogView, checkEmailModerationStatus } from "@/lib/data/public-blogs";
 import { useAppSelector } from "@/store/hooks";
@@ -40,6 +41,7 @@ export function BlogEngagement({
   const [liked, setLiked] = useState(false);
   const [liking, setLiking] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  useScrollLock(modalOpen);
   const [guestName, setGuestName] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
   const [flaggedNotice, setFlaggedNotice] = useState<string | null>(null);

@@ -8,7 +8,6 @@ import {
   type Paginated,
   type PendingReviewCounts,
   type PendingReviewQuery,
-  type ApproveRequestLine,
 } from "@/lib/api/contractor-portal-client";
 
 /**
@@ -63,7 +62,7 @@ type ReviewArg = { request: ContractorRequest };
 
 export const approveContractorReview = createAsyncThunk<
   ContractorRequest,
-  ReviewArg & { note?: string; title?: string; amount?: number; items?: ApproveRequestLine[] },
+  ReviewArg & Parameters<typeof approveContractorRequest>[1],
   { rejectValue: string }
 >("contractorReviews/approve", async ({ request, ...input }, { rejectWithValue }) => {
   try {

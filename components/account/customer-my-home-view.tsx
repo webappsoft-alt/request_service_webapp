@@ -4,10 +4,9 @@ import { useMemo, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
-import { Home, Pencil, Plus, Trash2 } from "lucide-react";
+import { Eye, EyeOff, Home, Pencil, Plus, Trash2 } from "lucide-react";
 import {
   ACCESS_LEVELS,
-  EQUIPMENT_CATEGORIES,
   EquipmentDialog,
   MONTHS,
   MemberDialog,
@@ -16,6 +15,7 @@ import {
   ReminderDialog,
   labelOf,
 } from "@/components/account/customer-home-dialogs";
+import { CustomerWarranties, EquipmentWarrantyLines } from "@/components/account/customer-warranties";
 import { CustomerHomeSharingCard } from "@/components/account/customer-home-sharing";
 import { useConfirmRemove } from "@/components/account/use-confirm-remove";
 import { useCustomerHome } from "@/components/account/use-customer-home";
@@ -23,8 +23,9 @@ import { usePaged } from "@/components/account/use-customer-orders";
 import { PortalPagination } from "@/components/portal/portal-pagination";
 import { PortalPage } from "@/components/portal/portal-page";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CenteredSpinner } from "@/components/ui/spinner";
-import type { HomeEquipment, HomeProperty, HouseholdMember, MaintenanceReminder } from "@/lib/api/customer-portal";
+import type { HomeEquipment, HomeProperty, HouseholdMember, MaintenanceReminder, ProHomeReminder } from "@/lib/api/customer-portal";
 import { customerPaths } from "@/lib/customer-paths";
 import { formatShortDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -112,12 +113,32 @@ function LifeUsed({ item }: { item: HomeEquipment }) {
   );
 }
 
-const isPast = (iso: string) => new Date(iso).getTime() < Date.now();
-
-function WarrantyText({ until }: { until?: string | null }) {
-  if (!until) return <span className="text-muted-foreground">None</span>;
-  const expired = isPast(until);
-  return <span className={expired ? "text-destructive" : "text-foreground"}>{expired ? `Expired ${formatShortDate(until)}` : `Until ${formatShortDate(until)}`}</span>;
+/** A reminder a Pro added: read only, the customer can hide it or show it again. */
+function ProReminderDialog({ item, saving, onHide, onClose }: { item: ProHomeReminder; saving: boolean; onHide: () => void; onClose: () => void }) {
+  return (
+    <Dialog open onOpenChange={(open) => !open && !saving && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{item.title}</DialogTitle>
+          <DialogDescription>Added by {item.addedBy.companyName}</DialogDescription>
+        </DialogHeader>
+        <div>
+          <Row label="Due" value={formatShortDate(item.dueAt)} />
+          {item.equipmentName ? <Row label="Equipment" value={item.equipmentName} /> : null}
+          {item.notes ? <Row label="Notes" value={item.notes} /> : null}
+        </div>
+        <DialogFooter className="gap-2">
+          <Button type="button" variant="outline" disabled={saving} onClick={onClose}>
+            Close
+          </Button>
+          <Button type="button" variant="outline" disabled={saving} onClick={onHide}>
+            {item.hidden ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
+            {item.hidden ? "Show again" : "Hide"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 /**
@@ -126,9 +147,11 @@ function WarrantyText({ until }: { until?: string | null }) {
  * keep on file (read-only). Empty sections say so — no scores or numbers are made up.
  */
 export function CustomerMyHomeView() {
-  const { home, error, saving, saveSection } = useCustomerHome();
+  const { home, error, saving, saveSection, setHidden } = useCustomerHome();
   const [selected, setSelected] = useState(0);
   const [editing, setEditing] = useState<Editing>(null);
+  const [proReminderId, setProReminderId] = useState<string | null>(null);
+  const [showHiddenReminders, setShowHiddenReminders] = useState(false);
   const [allProAddresses, setAllProAddresses] = useState(false);
   const confirmRemove = useConfirmRemove();
 
@@ -141,6 +164,9 @@ export function CustomerMyHomeView() {
   const equipmentPage = usePaged(equipmentRows);
   const household = home?.household || [];
   const reminders = home?.reminders || [];
+  const hiddenReminders = (home?.proReminders || []).filter((item) => item.hidden).length;
+  const proReminders = (home?.proReminders || []).filter((item) => item.dueAt && (showHiddenReminders || !item.hidden));
+  const proReminder = home?.proReminders?.find((item) => item.id === proReminderId);
   const proAddresses = (home?.pros || []).flatMap((pro) =>
     pro.serviceAddresses.map((address) => ({ ...address, pro: pro.provider?.companyName || "Your pro" })),
   );
@@ -336,7 +362,7 @@ export function CustomerMyHomeView() {
                             <span className="min-w-0">
                               <span className="block font-medium">{item.name}</span>
                               <span className="block text-xs text-muted-foreground">
-                                {[labelOf(EQUIPMENT_CATEGORIES, item.category), item.brand, item.model].filter(Boolean).join(" · ")}
+                                {[item.categoryName, item.brand, item.model].filter(Boolean).join(" · ")}
                               </span>
                             </span>
                           </div>
@@ -346,7 +372,7 @@ export function CustomerMyHomeView() {
                           <LifeUsed item={item} />
                         </td>
                         <td className="px-2 py-2.5">
-                          <WarrantyText until={item.warrantyUntil} />
+                          <EquipmentWarrantyLines item={item} home={home} />
                         </td>
                         <td className="px-4 py-2.5 text-right whitespace-nowrap sm:px-5">
                           <Button size="icon" variant="ghost" className="size-7" aria-label={`Edit ${item.name}`} onClick={() => setEditing({ kind: "equipment", index: i })}>
@@ -380,6 +406,14 @@ export function CustomerMyHomeView() {
               <Empty>Track your water heater, furnace, AC, roof and appliances: install year, expected life and warranty.</Empty>
             )}
           </Card>
+
+          <CustomerWarranties
+            frame={(action, body) => (
+              <Card title="Warranties" action={action}>
+                {body}
+              </Card>
+            )}
+          />
 
           <div className="grid gap-4 lg:grid-cols-2">
             <Card
@@ -472,17 +506,19 @@ export function CustomerMyHomeView() {
               </Button>
             }
           >
-            {reminders.length ? (
+            {reminders.length || proReminders.length ? (
               <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
                 {MONTHS.map((month, m) => {
                   const items = reminders.map((item, i) => ({ item, i })).filter(({ item }) => item.month === m + 1);
+                  // Saved as a plain day (midnight UTC), so the month is read in UTC too.
+                  const fromPros = proReminders.filter((item) => new Date(item.dueAt as string).getUTCMonth() === m);
                   const now = new Date().getMonth() === m;
                   return (
                     <li
                       key={month}
                       className={cn(
                         "min-h-20 rounded-lg border p-2",
-                        items.length ? "border-primary/20 bg-primary/5" : "border-input bg-muted/30",
+                        items.length || fromPros.length ? "border-primary/20 bg-primary/5" : "border-input bg-muted/30",
                         now && "ring-1 ring-primary/40",
                       )}
                     >
@@ -499,6 +535,20 @@ export function CustomerMyHomeView() {
                             </button>
                           </li>
                         ))}
+                        {fromPros.map((item) => (
+                          <li key={item.id} className={cn(item.hidden && "opacity-60")}>
+                            <button
+                              type="button"
+                              onClick={() => setProReminderId(item.id)}
+                              className="w-full text-left text-xs leading-snug text-foreground hover:text-primary"
+                            >
+                              {item.title}
+                              <span className="block text-muted-foreground">
+                                {formatShortDate(item.dueAt)} · Added by {item.addedBy.companyName}
+                              </span>
+                            </button>
+                          </li>
+                        ))}
                       </ul>
                     </li>
                   );
@@ -507,6 +557,17 @@ export function CustomerMyHomeView() {
             ) : (
               <Empty>Add seasonal jobs (filter changes, gutter cleaning, AC tune-up) to see your year at a glance.</Empty>
             )}
+            {hiddenReminders ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="mt-2 -ml-2 h-7 px-2 text-xs"
+                aria-expanded={showHiddenReminders}
+                onClick={() => setShowHiddenReminders((open) => !open)}
+              >
+                {showHiddenReminders ? "Don't show hidden" : `Show hidden (${hiddenReminders})`}
+              </Button>
+            ) : null}
             {editing?.kind === "reminder" && editing.index != null ? (
               <div className="mt-3 flex justify-end">
                 <Button
@@ -547,7 +608,7 @@ export function CustomerMyHomeView() {
           key={`eq-${editing.index}`}
           open
           onOpenChange={(open) => !open && setEditing(null)}
-          initial={editing.index != null ? equipment[editing.index] : { name: "", category: "other" }}
+          initial={editing.index != null ? equipment[editing.index] : { name: "" }}
           saving={saving}
           onSave={(value) => void saveRow("equipment", equipment, value)}
         />
@@ -570,6 +631,14 @@ export function CustomerMyHomeView() {
           initial={editing.index != null ? reminders[editing.index] : { title: "", month: new Date().getMonth() + 1, enabled: true }}
           saving={saving}
           onSave={(value) => void saveRow<MaintenanceReminder>("reminders", reminders, value)}
+        />
+      ) : null}
+      {proReminder ? (
+        <ProReminderDialog
+          item={proReminder}
+          saving={saving}
+          onClose={() => setProReminderId(null)}
+          onHide={() => void setHidden(proReminder.id, !proReminder.hidden).then((done) => done && setProReminderId(null))}
         />
       ) : null}
       {confirmRemove.dialog}

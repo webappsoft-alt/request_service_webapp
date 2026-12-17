@@ -12,6 +12,7 @@ import { createPortal } from "react-dom";
 import { CheckIcon, ChevronDownIcon, Plus } from "lucide-react";
 import { SelectLoadingDots } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
+import { useScrollLock } from "@/lib/scroll-lock";
 import { cn } from "@/lib/utils";
 
 export type PaginatedEntityOption = {
@@ -108,6 +109,7 @@ export function PaginatedEntitySelect({
   const loadingMoreRef = useRef(Boolean(loadingMore));
   const hasMoreRef = useRef(Boolean(hasMore));
   const [open, setOpen] = useState(false);
+  useScrollLock(open);
   const [menuStyle, setMenuStyle] = useState<CSSProperties>({});
   const [mounted, setMounted] = useState(false);
 

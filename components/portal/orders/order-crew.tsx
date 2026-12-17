@@ -18,6 +18,7 @@ import {
 import { toast } from "sonner";
 import { extractErrorMessage } from "@/components/api/extractErrorMessage";
 import { AssignContractorDialog, type ContractorAssignTarget } from "@/components/portal/job-crew";
+import { askBeforeInvoice } from "@/components/portal/home-entries/before-invoice";
 import { PaginatedEntitySelect } from "@/components/portal/paginated-entity-select";
 import { StatusPill } from "@/components/portal/status-pill";
 import { usePaginatedCrmOptions } from "@/components/portal/use-paginated-crm-options";
@@ -656,6 +657,7 @@ export function OrderInvoiceAction({ order, onChanged }: { order: ProviderOrder;
     if (busy) return;
     setBusy(true);
     try {
+      if (!(await askBeforeInvoice({ orderId: order.id }, "convert"))) return;
       const invoice = await convertOrderToInvoice(order.id);
       toast.success(`Invoice ${invoice.number} created. Review it and send it to the customer.`);
       await onChanged();

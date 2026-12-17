@@ -6,6 +6,7 @@ import { Home, KeyRound, Loader2, Lock } from "lucide-react";
 import { extractErrorMessage } from "@/components/api/extractErrorMessage";
 import { getCrewHomeInfo, type CrewHomeInfo } from "@/lib/api/customer-portal";
 import { useCachedResource } from "@/lib/client-cache";
+import { formatShortDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const PROPERTY_TYPES: Record<string, string> = {
@@ -14,15 +15,6 @@ const PROPERTY_TYPES: Record<string, string> = {
   condo: "Condo",
   apartment: "Apartment",
   mobile: "Mobile home",
-  other: "Other",
-};
-const CATEGORIES: Record<string, string> = {
-  hvac: "Heating & cooling",
-  plumbing: "Plumbing & water heater",
-  electrical: "Electrical",
-  appliance: "Appliance",
-  roof: "Roof & gutters",
-  exterior: "Exterior",
   other: "Other",
 };
 const ACCESS: Record<string, string> = {
@@ -39,6 +31,8 @@ const NOTES: { key: keyof NonNullable<CrewHomeInfo["techNotes"]>; label: string 
   { key: "filterSize", label: "Filter size" },
   { key: "other", label: "Other" },
 ];
+
+const WARRANTY_LABELS = { labor: "Labor warranty", product: "Product warranty", both: "Parts & labor warranty", general: "Warranty" };
 
 const REASONS: Record<string, string> = {
   not_linked: "This customer doesn't have a customer account linked to this record, so there's no home profile to show.",
@@ -174,19 +168,25 @@ export function CrewHomeInfoPanel({ kind, id, compact = false }: { kind: "order"
                   <span className="min-w-0 flex-1 text-sm">
                     <span className="block font-medium">{item.name}</span>
                     <span className="block text-xs text-muted-foreground">
-                      {[CATEGORIES[item.category] || "", item.brand, item.model].filter(Boolean).join(" · ") || "—"}
+                      {[item.categoryName || "", item.brand, item.model].filter(Boolean).join(" · ") || "—"}
                     </span>
                     <span className="block text-xs text-muted-foreground">
                       {[
                         item.installedYear ? `Installed ${item.installedYear}${age != null ? ` (${age} yr${age === 1 ? "" : "s"})` : ""}` : "",
                         item.expectedLifeYears ? `expected life ${item.expectedLifeYears} yrs` : "",
                         item.warrantyUntil
-                          ? `warranty until ${new Date(item.warrantyUntil).toLocaleDateString("en-US", { dateStyle: "medium" })}`
+                          ? `warranty until ${formatShortDate(item.warrantyUntil)}`
                           : "",
                       ]
                         .filter(Boolean)
                         .join(" · ")}
                     </span>
+                    {(item.warranties || []).map((row, index) => (
+                      <span key={index} className="block text-xs text-muted-foreground">
+                        {WARRANTY_LABELS[row.type]} {row.endsAt ? `until ${formatShortDate(row.endsAt)}` : "(no end date)"}
+                        {row.fromYou ? " · added by your company" : ""}
+                      </span>
+                    ))}
                     {item.notes ? <span className="mt-0.5 block text-xs whitespace-pre-wrap">{item.notes}</span> : null}
                   </span>
                 </li>

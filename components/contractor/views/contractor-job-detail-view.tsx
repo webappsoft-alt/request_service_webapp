@@ -9,6 +9,7 @@ import { ChangeOrderRequestDialog } from "@/components/contractor/change-order-r
 import { CompleteJobDialog } from "@/components/contractor/complete-job-dialog";
 import { ContractorChatButton, ContractorMapButton } from "@/components/contractor/contractor-job-actions";
 import { ContractorClockButton, ContractorTimeSummary } from "@/components/contractor/contractor-job-extras";
+import { SuggestedEntriesList } from "@/components/portal/home-entries/drafts-editor";
 import { FieldExtraWork } from "@/components/contractor/field-change-orders";
 import { acceptContractorChangeOrder } from "@/lib/api/contractor-portal-client";
 import { PayStatePill, payTermsLabel } from "@/components/contractor/views/contractor-payouts-view";
@@ -240,6 +241,7 @@ export function ContractorJobDetailView({ id }: { id: string }) {
                     </div>
                     <PhotoGrid photos={item.photos} />
                     {item.notes ? <p className="text-sm text-muted-foreground">Your notes: {item.notes}</p> : null}
+                    <SuggestedEntriesList title="Warranties and reminders you suggested" entries={item.homeEntries} />
                     {item.reviewNote ? (
                       <p className="rounded bg-muted px-2.5 py-1.5 text-sm">
                         <span className="font-medium">{item.reviewedBy || "Office"}:</span> {item.reviewNote}
@@ -365,7 +367,12 @@ export function ContractorJobDetailView({ id }: { id: string }) {
         </div>
       </div>
 
-      <CompleteJobDialog job={job} open={completeOpen} onOpenChange={setCompleteOpen} />
+      <CompleteJobDialog
+        job={job}
+        open={completeOpen}
+        onOpenChange={setCompleteOpen}
+        suggested={job.completion?.status === "rejected" ? completions[0]?.homeEntries : undefined}
+      />
       <ChangeOrderRequestDialog job={job} open={changeOpen} onOpenChange={setChangeOpen} />
     </PortalPage>
   );

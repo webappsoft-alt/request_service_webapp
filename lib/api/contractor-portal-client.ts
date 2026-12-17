@@ -2,6 +2,7 @@ import { mapFieldNote, mapFieldNotes, type FieldNote } from "@/lib/field-notes";
 import type { DeviceLocation } from "@/lib/geolocation";
 import { contractorPortalApi, providerCrmApi, technicianApi } from "@/components/api/ApiRoutesFile";
 import { deleteData, getData, patchData, postData, putData } from "@/components/api/sliceHttp";
+import { mapSuggestions, type HomeEntryInput } from "@/lib/api/home-entries";
 import { mapStageBundle, withStageLocation, type StageBundle, type StageProgressInput } from "@/lib/project-stages";
 import {
   mapLocationReport,
@@ -42,6 +43,8 @@ export type ContractorRequest = {
   status: ContractorRequestStatus;
   photos: string[];
   notes: string;
+  /** completion: warranties / reminders the crew suggests for the customer's home. */
+  homeEntries: HomeEntryInput[];
   description: string;
   reason: string;
   estimatedCost: number;
@@ -300,6 +303,7 @@ function mapRequest(value: unknown): ContractorRequest {
       : "pending_pro_approval") as ContractorRequestStatus,
     photos: Array.isArray(row.photos) ? row.photos.map(str).filter(Boolean) : [],
     notes: str(row.notes),
+    homeEntries: mapSuggestions(row.homeEntries),
     description: str(row.description),
     reason: str(row.reason),
     estimatedCost: Number(row.estimatedCost) || 0,
@@ -605,7 +609,7 @@ export async function getContractorJob(id: string): Promise<ContractorJobDetail>
   };
 }
 
-export async function submitContractorCompletion(jobId: string, input: { photos: string[]; notes?: string }) {
+export async function submitContractorCompletion(jobId: string, input: { photos: string[]; notes?: string; homeEntries?: HomeEntryInput[] }) {
   return mapRequest(dataOf(await postData(contractorPortalApi.jobCompletion(jobId), input, { silent: true })));
 }
 
@@ -775,7 +779,7 @@ export type ApproveRequestLine = {
 
 export async function approveContractorRequest(
   id: string,
-  input: { note?: string; title?: string; amount?: number; items?: ApproveRequestLine[] } = {},
+  input: { note?: string; title?: string; amount?: number; items?: ApproveRequestLine[]; homeEntries?: HomeEntryInput[] } = {},
 ) {
   return mapRequest(dataOf(await postData(providerCrmApi.contractorRequestApprove(id), input, { silent: true })));
 }
@@ -993,7 +997,7 @@ export async function submitTechnicianChangeRequest(
 /** Technician "Mark complete": proof photos + notes, sent to the office for approval. */
 export async function submitTechnicianJobCompletion(
   jobId: string,
-  input: { photos: string[]; notes: string },
+  input: { photos: string[]; notes: string; homeEntries?: HomeEntryInput[] },
 ): Promise<ContractorRequest> {
   return mapRequest(dataOf(await postData(technicianApi.jobCompletion(jobId), input, { silent: true })));
 }

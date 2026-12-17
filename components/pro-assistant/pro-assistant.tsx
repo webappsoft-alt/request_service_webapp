@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { ArrowUpRight, ChevronRight, FileClock, FileText, Receipt, TrendingUp, UserCheck, History, Loader2, Maximize2, Minimize2, Minus, PanelLeftOpen, RotateCcw, Search, SquarePen, Volume2, VolumeX, Wand2, X } from "lucide-react";
 import { extractErrorMessage } from "@/components/api/extractErrorMessage";
 import { ConfirmCard, InfoCard, ListCard } from "./action-cards";
+import { useScrollLock } from "@/lib/scroll-lock";
 import { cn } from "@/lib/utils";
 import { useAppSelector } from "@/store/hooks";
 import { selectAuthProvider, selectAuthToken, selectAuthUser } from "@/store/authSlice";
@@ -184,6 +185,7 @@ export function ProAssistant() {
   const [open, setOpen] = useState(false);
   const [everOpened, setEverOpened] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  useScrollLock(open && expanded);
   const [busy, setBusy] = useState(false);
   const [messages, setMessages] = useState<PaMessage[]>(() => (typeof window === "undefined" ? [] : loadMessages(storageKey)));
   // Saved conversation (server history) this chat belongs to.

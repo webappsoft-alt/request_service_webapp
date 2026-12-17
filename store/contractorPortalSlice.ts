@@ -190,11 +190,11 @@ export const fetchContractorPayouts = createAsyncThunk<ContractorPayouts, void, 
  */
 export const submitJobCompletion = createAsyncThunk<
   ContractorRequest,
-  { jobId: string; photos: string[]; notes?: string },
+  { jobId: string } & Parameters<typeof submitContractorCompletion>[1],
   { rejectValue: string }
->("contractorPortal/submitCompletion", async ({ jobId, photos, notes }, { rejectWithValue }) => {
+>("contractorPortal/submitCompletion", async ({ jobId, ...input }, { rejectWithValue }) => {
   try {
-    return await submitContractorCompletion(jobId, { photos, notes });
+    return await submitContractorCompletion(jobId, input);
   } catch (error) {
     return rejectWithValue(extractErrorMessage(error));
   }

@@ -4,6 +4,14 @@ import { useState } from "react";
 import { CheckCircle2, Clock3, Lock, LogIn, LogOut } from "lucide-react";
 import { toast } from "sonner";
 import { PhotoDropzone } from "@/components/contractor/contractor-ui";
+import {
+  HomeEntryDraftsEditor,
+  draftFrom,
+  draftToInput,
+  draftsValid,
+  useWorkEquipment,
+  type EntryDraft,
+} from "@/components/portal/home-entries/drafts-editor";
 import { DetailCard } from "@/components/technician/tech-ui";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,6 +27,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { extractErrorMessage } from "@/components/api/apiFuntions";
 import { submitTechnicianJobCompletion } from "@/lib/api/contractor-portal-client";
+import type { HomeEntryInput } from "@/lib/api/home-entries";
 import type { TechJobDetail } from "@/lib/api/technician-client";
 import { formatDate } from "@/lib/format";
 import type { TimeEntry } from "@/lib/time-tracking";
@@ -110,17 +119,29 @@ export function TechCompleteJobDialog({
   open,
   onOpenChange,
   onSubmitted,
+  suggested,
 }: {
   job: { id: string; number: string; title: string; completion?: Completion };
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSubmitted: () => void;
+  /** Warranties / reminders from a completion that was sent back. */
+  suggested?: HomeEntryInput[];
 }) {
+  const work = { jobId: job.id, orderId: null };
   const [photos, setPhotos] = useState<string[]>([]);
   const [notes, setNotes] = useState("");
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [touched, setTouched] = useState(false);
+  // Filled when the window opens: after re-work, what they suggested last time is there again.
+  const [drafts, setDrafts] = useState<EntryDraft[]>([]);
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setDrafts((suggested || []).map(draftFrom));
+  }
+  const equipment = useWorkEquipment(work);
 
   const rework = job.completion?.status === "rejected";
   const missingPhotos = photos.length === 0;
@@ -134,10 +155,14 @@ export function TechCompleteJobDialog({
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
     setTouched(true);
-    if (missingPhotos || uploading) return;
+    if (missingPhotos || uploading || !draftsValid(drafts)) return;
     setSubmitting(true);
     try {
-      await submitTechnicianJobCompletion(job.id, { photos, notes: notes.trim() });
+      await submitTechnicianJobCompletion(job.id, {
+        photos,
+        notes: notes.trim(),
+        homeEntries: drafts.map((draft) => draftToInput(draft, equipment)),
+      });
       toast.success("Sent for approval. You'll be notified when the office reviews it.");
       reset();
       onOpenChange(false);
@@ -203,6 +228,11 @@ export function TechCompleteJobDialog({
                 disabled={submitting}
               />
               <FieldDescription>Optional.</FieldDescription>
+            </Field>
+            <Field>
+              <FieldLabel>Warranties and reminders</FieldLabel>
+              <HomeEntryDraftsEditor work={work} drafts={drafts} onChange={setDrafts} disabled={submitting} showErrors={touched} />
+              <FieldDescription>Optional. The office checks them before the customer sees anything.</FieldDescription>
             </Field>
           </FieldGroup>
 

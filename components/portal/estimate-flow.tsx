@@ -13,6 +13,7 @@ import type {
   EstimateStatus,
   Job,
 } from "@/lib/types";
+import { useScrollLock } from "@/lib/scroll-lock";
 import { cn } from "@/lib/utils";
 import type { JobAttachment } from "@/components/portal/use-job-file";
 
@@ -334,6 +335,7 @@ export function EstimateSiteVisitTab({
 }) {
   const visits = useMemo(() => allVisitRecords(estimate), [estimate]);
   const [preview, setPreview] = useState<JobAttachment | null>(null);
+  useScrollLock(preview !== null);
   const hasExistingVisit = visits.length > 0;
   const latestPending =
     visits.length > 0 && visitIsPending(visits[visits.length - 1]);

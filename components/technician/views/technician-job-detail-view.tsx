@@ -41,6 +41,7 @@ import { Button } from "@/components/ui/button";
 import { CenteredSpinner } from "@/components/ui/spinner";
 import type { TechLineItem } from "@/lib/api/technician-client";
 import { formatClock } from "@/lib/data/portal";
+import { mapSuggestions } from "@/lib/api/home-entries";
 import { formatDate, formatMoney } from "@/lib/format";
 import { technicianPaths } from "@/lib/technician-paths";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -474,6 +475,7 @@ export function TechnicianJobDetailView({ id }: { id: string }) {
         job={job}
         open={completeOpen}
         onOpenChange={setCompleteOpen}
+        suggested={job.completion?.status === "rejected" ? mapSuggestions((data.completions[0] as { homeEntries?: unknown } | undefined)?.homeEntries) : undefined}
         onSubmitted={() => {
           setSubmittedOver(job.completion?.id ?? "");
           void dispatch(fetchTechJob(job.id));

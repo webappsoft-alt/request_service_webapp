@@ -2,6 +2,8 @@
 
 import { JobCostingPanel } from "@/components/portal/purchase-orders/job-costing-panel";
 import { CrewHomeInfoPanel } from "@/components/portal/crew-home-info-panel";
+import { askBeforeInvoice } from "@/components/portal/home-entries/before-invoice";
+import { HomeEntriesCard } from "@/components/portal/home-entries/entries-card";
 import { OrderMaterialsButton } from "@/components/portal/purchase-orders/po-from-materials-dialog";
 import { MoreActionsMenuContent } from "@/components/portal/mobile-actions-menu";
 import { useCallback, useEffect, useState } from "react";
@@ -854,6 +856,7 @@ export function EstimateDetailView({ id }: { id: string }) {
 
       const jobIsLive = Boolean(resolveCrmObjectId(liveJob.id));
       if (apiReady || jobIsLive) {
+        if (!(await askBeforeInvoice({ jobId: liveJob.id }, "convert"))) return;
         const { invoice: created } = await dispatch(
           convertJobToInvoiceRecord(liveJob.id),
         ).unwrap();
@@ -2434,6 +2437,7 @@ export function JobDetailView({ id }: { id: string }) {
       // Prefer API whenever this job is a live CRM record (ObjectId) or CRM is on.
       const jobIsLive = Boolean(resolveCrmObjectId(currentJob.id));
       if (crm.enabled || jobIsLive) {
+        if (!(await askBeforeInvoice({ jobId: currentJob.id }, "convert"))) return;
         const { invoice: created } = await dispatch(
           convertJobToInvoiceRecord(currentJob.id),
         ).unwrap();
@@ -2905,6 +2909,9 @@ export function JobDetailView({ id }: { id: string }) {
                     </div>
                   ) : null}
                   <JobContractorsCard job={job} onChanged={reloadJobContractors} locked={jobClosed} onClock={crewOnClock} />
+                  {resolveCrmObjectId(job.id) ? (
+                    <HomeEntriesCard workRef={{ jobId: job.id }} version={`${job.status}:${invoice?.status || ""}`} />
+                  ) : null}
                   <JobSummaryTab
                     job={job}
                     estimate={estimate}
@@ -3837,6 +3844,7 @@ export function InvoiceDetailView({ id }: { id: string }) {
               void (async () => {
                 setSending(true);
                 try {
+                  if (!(await askBeforeInvoice({ invoiceId: invoice.id }, "send"))) return;
                   if (useApi) {
                     await dispatch(sendInvoiceRecord(invoice.id)).unwrap();
                   } else {
@@ -3925,6 +3933,9 @@ export function InvoiceDetailView({ id }: { id: string }) {
                   payments={relatedPayments}
                   onPaid={handlePaymentApplied}
                 />
+                {useApi ? (
+                  <HomeEntriesCard className="mt-4" workRef={{ invoiceId: invoice.id }} version={`${invoice.status}:${invoice.total}`} />
+                ) : null}
               </div>
             );
           case "materials":

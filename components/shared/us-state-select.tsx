@@ -16,6 +16,7 @@ import {
   normalizeUsStateCode,
   type UsState,
 } from "@/lib/data/us-states";
+import { useScrollLock } from "@/lib/scroll-lock";
 import { cn } from "@/lib/utils";
 
 type UsStateSelectProps = {
@@ -48,6 +49,7 @@ export function UsStateSelect({
   const menuRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
+  useScrollLock(open);
   const [query, setQuery] = useState("");
   const [mounted, setMounted] = useState(false);
   const [menuStyle, setMenuStyle] = useState<CSSProperties | null>(null);

@@ -50,6 +50,7 @@ import { usePortalCrew } from "@/components/portal/use-portal-crew";
 import { usePortalRecords } from "@/components/portal/use-portal-records";
 import { usePortalWorkspace } from "@/components/portal/use-portal-workspace";
 import { buildInvoice, nextRecordNumber, todayISO } from "@/components/portal/work-builders";
+import { askBeforeInvoice } from "@/components/portal/home-entries/before-invoice";
 import { convertJobToInvoice as convertJobToInvoiceApi, updateEstimateArchive, updateInvoiceArchive, updateJobArchive } from "@/lib/api/crm-client";
 import { resolveCrmObjectId } from "@/lib/api/crm-mappers";
 import { Button } from "@/components/ui/button";
@@ -1261,6 +1262,7 @@ function CustomerJobsPanel({
     setConvertingId(job.id);
     try {
       if (crm.enabled) {
+        if (!(await askBeforeInvoice({ jobId: job.id }, "convert"))) return;
         const created = await convertJobToInvoiceApi(job.id);
         if (!created?.id) throw new Error("The CRM did not return the new invoice.");
         toast.success(`${created.number || "Invoice"} drafted from ${job.number}.`);

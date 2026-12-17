@@ -191,6 +191,8 @@ export interface OrderCrewCompletion {
   submittedAt: string | null;
   photos: string[];
   notes: string;
+  /** Warranties / reminders the crew suggests, as stored (read with mapSuggestions). */
+  homeEntries: unknown[];
   reviewNote: string;
   reviewedAt: string | null;
 }

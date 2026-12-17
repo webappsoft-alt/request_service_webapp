@@ -1,5 +1,5 @@
 import { providerCrmApi } from "@/components/api/ApiRoutesFile";
-import { deleteData, getData, patchData, postData } from "@/components/api/sliceHttp";
+import { deleteData, getData, patchData, postData, putData } from "@/components/api/sliceHttp";
 
 /**
  * Warranties and maintenance reminders a Pro adds to a customer's My home after a job or order.
@@ -25,9 +25,13 @@ export type HomeEntry = HomeEntryInput & { id: string; invoiceId: string | null 
 /** The job or order the entries are for; an invoice page may only know its invoice. */
 export type HomeEntryRef = { jobId: string } | { orderId: string } | { invoiceId: string };
 export type HomeEntryWork = { jobId: string | null; orderId: string | null };
+export type LaborDecision = "issued" | "not_applicable" | null;
 export type HomeEntryList = {
   items: HomeEntry[];
   work: HomeEntryWork | null;
+  laborDecision: LaborDecision;
+  /** Only the first issue of the original invoice for completed work needs a decision. */
+  needsLaborDecision: boolean;
   /** open = the work is complete and the invoice isn't paid in full yet (the API enforces it). */
   window: { open: boolean; reason: string | null; message: string };
 };
@@ -44,6 +48,11 @@ export async function listHomeEntries(ref: HomeEntryRef): Promise<HomeEntryList>
 export async function createHomeEntry(work: HomeEntryWork, input: HomeEntryInput): Promise<HomeEntry> {
   const link = work.jobId ? { jobId: work.jobId } : { orderId: work.orderId };
   return dataOf<HomeEntry>(await postData(providerCrmApi.homeEntries, { ...input, ...link }, { silent: true }));
+}
+
+export async function recordNoLaborWarranty(work: HomeEntryWork): Promise<void> {
+  const link = work.jobId ? { jobId: work.jobId } : { orderId: work.orderId };
+  await putData(providerCrmApi.laborWarrantyDecision, { ...link, decision: "not_applicable" }, { silent: true });
 }
 
 /** The kind can't change once saved, so it isn't sent. */

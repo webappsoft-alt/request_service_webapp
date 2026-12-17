@@ -13,6 +13,7 @@ import { useCrmDirectory } from "@/components/portal/use-crm-directory";
 import { usePaginatedCrmOptions } from "@/components/portal/use-paginated-crm-options";
 import { useJobFile, type InvoiceSettingsDraft } from "@/components/portal/use-job-file";
 import { usePortalRecords } from "@/components/portal/use-portal-records";
+import { askBeforeInvoice } from "@/components/portal/home-entries/before-invoice";
 import { invoiceAsJob, todayISO } from "@/components/portal/work-builders";
 import {
   uploadAnyFile,
@@ -991,15 +992,18 @@ export function InvoiceSettingsTab({ invoice, job }: { invoice: Invoice; job?: J
                 toast.error("Set a due date so this invoice appears on the calendar.");
                 return;
               }
-              file.saveInvoiceSettings(draft);
-              records.setStatus("invoice", invoice.id, draft.status);
               try {
+                if (useApi && (invoice.status === "draft" || invoice.status === "cancelled") && draft.status !== "draft" && draft.status !== "cancelled") {
+                  if (!(await askBeforeInvoice({ invoiceId: invoice.id }, "send"))) return;
+                }
                 await updateInvoice(invoice.id, {
                   customerId: draft.customerId,
                   issuedAt: draft.issuedAt,
                   dueAt: draft.dueAt,
                   status: draft.status,
                 });
+                file.saveInvoiceSettings(draft);
+                if (!useApi) await records.setStatus("invoice", invoice.id, draft.status);
                 await syncCalendarAssignment({
                   kind: "invoice",
                   recordId: invoice.id,

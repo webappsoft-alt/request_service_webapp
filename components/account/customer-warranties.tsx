@@ -1,8 +1,13 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { Eye, EyeOff, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
-import { COVERAGE, WarrantyDialog, labelOf } from "@/components/account/customer-home-dialogs";
+import { AssignPropertyDialog, COVERAGE, WarrantyDialog, labelOf } from "@/components/account/customer-home-dialogs";
+import {
+  editedRows, homeForm, inProperty, knownProperty, linkedEquipmentName, propertyName, recordProperty,
+  sourceWork, warrantyEnd, type HomeAssignment, type HomeForm,
+} from "@/components/account/customer-home-records";
 import { useConfirmRemove } from "@/components/account/use-confirm-remove";
 import { useCustomerHome } from "@/components/account/use-customer-home";
 import { usePaged } from "@/components/account/use-customer-orders";
@@ -19,20 +24,18 @@ export const WARRANTY_TYPES: Record<WarrantyType, string> = {
   general: "General",
 };
 
-const DAY = 24 * 60 * 60 * 1000;
-
-/** Covered through the whole last day. */
-function endText(endsAt?: string | null) {
-  if (!endsAt) return { label: "No end date", tone: "text-muted-foreground" };
-  const left = new Date(endsAt).getTime() + DAY - Date.now();
-  if (left < 0) return { label: `Ended ${formatShortDate(endsAt)}`, tone: "text-destructive" };
-  if (left < 60 * DAY) return { label: `Ends ${formatShortDate(endsAt)}`, tone: "text-amber-600 dark:text-amber-400" };
-  return { label: `Until ${formatShortDate(endsAt)}`, tone: "text-foreground" };
+export function SourceWorkLink({ entry }: { entry: { orderId?: string | null; jobId?: string | null } }) {
+  const work = sourceWork(entry);
+  if (!work) return null;
+  return work.href ? (
+    <Link href={work.href} className="block text-xs text-primary hover:underline" title={work.id}>{work.label}</Link>
+  ) : <span className="block text-xs text-muted-foreground">{work.label}</span>;
 }
 
 /** Every warranty of one equipment item: labor, product, and the older single "warranty until" date. */
 export function EquipmentWarrantyLines({ item, home }: { item: HomeEquipment; home: CustomerHome }) {
-  const linked = (row: { equipmentId?: string | null }) => Boolean(item._id) && row.equipmentId === item._id;
+  const scope = recordProperty(home, item);
+  const linked = (row: HomeWarranty | ProHomeWarranty) => Boolean(item._id) && row.equipmentId === item._id && inProperty(home, row, scope);
   const lines = [
     ...(home.proWarranties || []).filter((row) => linked(row) && !row.hidden),
     ...home.warranties.filter(linked),
@@ -42,7 +45,7 @@ export function EquipmentWarrantyLines({ item, home }: { item: HomeEquipment; ho
   return (
     <span className="grid gap-0.5">
       {lines.map((line, i) => {
-        const end = endText(line.endsAt);
+        const end = warrantyEnd(line.endsAt);
         return (
           <span key={i} className="whitespace-nowrap">
             {line.label ? <span className="text-muted-foreground">{line.label}: </span> : null}
@@ -54,38 +57,39 @@ export function EquipmentWarrantyLines({ item, home }: { item: HomeEquipment; ho
   );
 }
 
-type Row = { key: string; title: string; covers: string; equipment: string; from: string; endsAt?: string | null; notes?: string } & (
-  | { kind: "own"; index: number }
+type Row = { key: string; title: string; covers: string; equipment: string; from: string; startsAt?: string | null; endsAt?: string | null; notes?: string } & (
+  | { kind: "own"; entry: HomeWarranty }
   | { kind: "pro"; entry: ProHomeWarranty }
-  | { kind: "equipment" }
+  | { kind: "equipment"; entry: HomeEquipment }
 );
 
-function warrantyRows(home: CustomerHome | null, showHidden: boolean): Row[] {
+function warrantyRows(home: CustomerHome | null, showHidden: boolean, propertyId?: string | null): Row[] {
   if (!home) return [];
-  const equipmentName = (id?: string | null) => home.equipment.find((item) => item._id && item._id === id)?.name || "";
   const end = (row: Row) => (row.endsAt ? new Date(row.endsAt).getTime() : Infinity);
   const tracked: Row[] = [
-    ...home.warranties.map((item, index) => ({
+    ...home.warranties.filter((item) => inProperty(home, item, propertyId)).map((item, index) => ({
       kind: "own" as const,
-      key: item._id || String(index),
-      index,
+      key: `own-${item._id || index}`,
+      entry: item,
       title: item.title,
       covers: labelOf(COVERAGE, item.coverage || "other"),
-      equipment: equipmentName(item.equipmentId),
+      equipment: linkedEquipmentName(home.equipment, item),
       from: item.providerName || "",
+      startsAt: item.startsAt,
       endsAt: item.endsAt,
       notes: item.notes,
     })),
     ...(home.proWarranties || [])
-      .filter((entry) => showHidden || !entry.hidden)
+      .filter((entry) => inProperty(home, entry, propertyId) && (showHidden || !entry.hidden))
       .map((entry) => ({
         kind: "pro" as const,
         key: entry.id,
         entry,
         title: entry.title,
         covers: WARRANTY_TYPES[entry.type],
-        equipment: equipmentName(entry.equipmentId) || entry.equipmentName,
+        equipment: linkedEquipmentName(home.equipment, entry),
         from: `Added by ${entry.addedBy.companyName}`,
+        startsAt: entry.startsAt,
         endsAt: entry.endsAt,
         notes: entry.notes,
       })),
@@ -93,9 +97,10 @@ function warrantyRows(home: CustomerHome | null, showHidden: boolean): Row[] {
   return [
     ...tracked.sort((a, b) => end(a) - end(b)),
     ...home.equipment
-      .filter((item) => item.warrantyUntil)
+      .filter((item) => item.warrantyUntil && inProperty(home, item, propertyId))
       .map((item) => ({
         kind: "equipment" as const,
+        entry: item,
         key: `eq-${item._id || item.name}`,
         title: item.name,
         covers: WARRANTY_TYPES.general,
@@ -108,35 +113,46 @@ function warrantyRows(home: CustomerHome | null, showHidden: boolean): Row[] {
 
 /**
  * All warranties in one table: the customer's own (edit / remove), what Pros added after a job
- * (hide only) and the single dates kept on equipment. Used by My home and the Service history
- * window; `frame` puts the Add button and the list in that page's card or window.
+ * (hide / file unassigned entries only) and the single dates kept on equipment. My home passes
+ * an explicit property or null; Service history omits the scope to show the whole account.
  */
-export function CustomerWarranties({ frame }: { frame: (action: ReactNode, body: ReactNode) => ReactNode }) {
-  const { home, error, saving, saveSection, setHidden } = useCustomerHome();
-  const [editing, setEditing] = useState<number | "new" | null>(null);
+export function CustomerWarranties({ frame, propertyId }: { frame: (action: ReactNode, body: ReactNode) => ReactNode; propertyId?: string | null }) {
+  const { home, error, saving, saveSection, setHidden, assignProperty } = useCustomerHome();
+  const [editing, setEditing] = useState<HomeForm<HomeWarranty> | null>(null);
+  const [assignment, setAssignment] = useState<HomeAssignment | null>(null);
   const [showHidden, setShowHidden] = useState(false);
   const confirmRemove = useConfirmRemove();
-  const warranties = home?.warranties || [];
-  const hiddenCount = (home?.proWarranties || []).filter((entry) => entry.hidden).length;
-  const rows = useMemo(() => warrantyRows(home, showHidden), [home, showHidden]);
+  const hiddenCount = home?.proWarranties?.filter((entry) => entry.hidden && inProperty(home, entry, propertyId)).length || 0;
+  const rows = useMemo(() => warrantyRows(home, showHidden, propertyId), [home, showHidden, propertyId]);
   const paged = usePaged(rows);
 
-  async function save(value: HomeWarranty) {
-    const list = [...warranties];
-    if (typeof editing === "number") list[editing] = value;
-    else list.push(value);
-    if (await saveSection("warranties", list)) setEditing(null);
+  function edit(entry?: HomeWarranty) {
+    if (home) setEditing(homeForm(home.warranties, entry, { title: "", propertyId: propertyId ?? null }));
   }
-  function remove(index: number) {
+  async function save(value: HomeWarranty) {
+    if (editing && await saveSection("warranties", editedRows(editing, value), "Saved", editing.baseline)) setEditing(null);
+  }
+  function remove(entry: HomeWarranty) {
+    if (!home) return;
+    const baseline = home.warranties;
     confirmRemove.ask({
       title: "Remove this warranty?",
-      description: `“${warranties[index]?.title || "This warranty"}” will be removed from your warranties.`,
-      action: () => saveSection("warranties", warranties.filter((_, i) => i !== index), "Removed"),
+      description: `“${entry.title}” will be removed from your warranties.`,
+      action: () => saveSection("warranties", baseline.filter((row) => row !== entry), "Removed", baseline),
+    });
+  }
+  function assign(row: Exclude<Row, { kind: "equipment" }>) {
+    if (!home) return;
+    const baseline = home.warranties;
+    setAssignment({
+      name: row.title, subject: { kind: "entry", entry: row.entry },
+      save: row.kind === "pro" ? (id) => assignProperty(row.entry.id, id)
+        : (id) => saveSection("warranties", baseline.map((item) => item === row.entry ? { ...item, propertyId: id } : item), "Assigned", baseline),
     });
   }
 
   const action = (
-    <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setEditing("new")} disabled={!home}>
+    <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => edit()} disabled={!home || saving}>
       <Plus className="size-3.5" /> Add warranty
     </Button>
   );
@@ -157,7 +173,7 @@ export function CustomerWarranties({ frame }: { frame: (action: ReactNode, body:
                 <th className="py-2 pr-2 font-medium">Warranty</th>
                 <th className="px-2 py-2 font-medium">Covers</th>
                 <th className="px-2 py-2 font-medium">From</th>
-                <th className="px-2 py-2 font-medium">Ends</th>
+                <th className="px-2 py-2 font-medium">Coverage period</th>
                 <th className="py-2 pl-2">
                   <span className="sr-only">Actions</span>
                 </th>
@@ -165,22 +181,39 @@ export function CustomerWarranties({ frame }: { frame: (action: ReactNode, body:
             </thead>
             <tbody className="divide-y divide-input">
               {paged.pageItems.map((row) => {
-                const end = endText(row.endsAt);
+                const end = warrantyEnd(row.endsAt);
                 const hidden = row.kind === "pro" && row.entry.hidden;
+                const location = recordProperty(home, row.entry);
+                const property = home.properties.find((item) => item._id && item._id === location);
                 return (
                   <tr key={row.key} className={cn(hidden && "opacity-60")}>
                     <td className="max-w-64 py-2.5 pr-2">
                       <span className="block font-medium break-words">{row.title}</span>
+                      {propertyId === undefined ? <span className="block text-xs text-muted-foreground">{property ? propertyName(property) : "Unassigned"}</span> : null}
                       {row.equipment ? <span className="block text-xs text-muted-foreground">{row.equipment}</span> : null}
+                      {!location && row.kind === "pro" && knownProperty(home.properties, row.entry.propertyId) ? (
+                        <span className="block text-xs text-muted-foreground">The equipment and issued property differ. Ask the issuing pro to correct the link.</span>
+                      ) : null}
                       {row.notes ? <span className="block text-xs break-words text-muted-foreground">{row.notes}</span> : null}
                     </td>
                     <td className="px-2 py-2.5">{row.covers}</td>
-                    <td className="px-2 py-2.5 text-muted-foreground">{row.from || "—"}</td>
-                    <td className={cn("px-2 py-2.5 whitespace-nowrap", end.tone)}>{end.label}</td>
+                    <td className="px-2 py-2.5 text-muted-foreground">
+                      {row.from || "—"}
+                      {row.kind === "pro" && row.entry.createdAt ? <span className="block text-xs">Added {formatShortDate(row.entry.createdAt)}</span> : null}
+                      {row.kind !== "equipment" ? <SourceWorkLink entry={row.entry} /> : null}
+                    </td>
+                    <td className="px-2 py-2.5 whitespace-nowrap">
+                      {row.startsAt ? <span className="block text-xs text-muted-foreground">Starts {formatShortDate(row.startsAt)}</span> : null}
+                      <span className={end.tone}>{end.label}</span>
+                    </td>
                     <td className="py-2.5 pl-2 text-right whitespace-nowrap">
+                      {!location && row.kind !== "equipment" && (row.kind === "own" || !knownProperty(home.properties, row.entry.propertyId)) ? (
+                        <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" aria-label={`Assign property for ${row.title}`}
+                          disabled={saving} onClick={() => assign(row)}>Assign property</Button>
+                      ) : null}
                       {row.kind === "own" ? (
                         <>
-                          <Button size="icon" variant="ghost" className="size-7" aria-label={`Edit ${row.title}`} onClick={() => setEditing(row.index)}>
+                          <Button size="icon" variant="ghost" className="size-7" aria-label={`Edit ${row.title}`} onClick={() => edit(row.entry)}>
                             <Pencil className="size-3.5" />
                           </Button>
                           <Button
@@ -189,7 +222,7 @@ export function CustomerWarranties({ frame }: { frame: (action: ReactNode, body:
                             className="size-7 text-muted-foreground hover:text-destructive"
                             aria-label={`Remove ${row.title}`}
                             disabled={saving}
-                            onClick={() => remove(row.index)}
+                            onClick={() => remove(row.entry)}
                           >
                             <Trash2 className="size-3.5" />
                           </Button>
@@ -229,17 +262,19 @@ export function CustomerWarranties({ frame }: { frame: (action: ReactNode, body:
   return (
     <>
       {frame(action, body)}
-      {editing !== null ? (
+      {editing && home ? (
         <WarrantyDialog
-          key={String(editing)}
+          key={editing.initial._id || "new"}
           open
           onOpenChange={(open) => !open && setEditing(null)}
-          initial={typeof editing === "number" ? warranties[editing] : { title: "" }}
-          equipment={home?.equipment || []}
+          initial={editing.initial}
+          home={home}
+          chooseProperty={propertyId === undefined && !editing.original}
           saving={saving}
           onSave={(value) => void save(value)}
         />
       ) : null}
+      {assignment && home ? <AssignPropertyDialog home={home} assignment={assignment} saving={saving} onClose={() => setAssignment(null)} /> : null}
       {confirmRemove.dialog}
     </>
   );

@@ -779,7 +779,7 @@ export type ApproveRequestLine = {
 
 export async function approveContractorRequest(
   id: string,
-  input: { note?: string; title?: string; amount?: number; items?: ApproveRequestLine[]; homeEntries?: HomeEntryInput[] } = {},
+  input: { note?: string; title?: string; amount?: number; items?: ApproveRequestLine[]; homeEntries?: HomeEntryInput[]; laborWarrantyDecision?: "not_applicable" } = {},
 ) {
   return mapRequest(dataOf(await postData(providerCrmApi.contractorRequestApprove(id), input, { silent: true })));
 }

@@ -24,6 +24,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import {
   createHomeEntry,
   listHomeEntries,
+  recordNoLaborWarranty,
   removeHomeEntry,
   updateHomeEntry,
   type HomeEntry,
@@ -52,9 +53,23 @@ export function HomeEntriesCard({ workRef, version = "", className }: { workRef:
   const [removing, setRemoving] = useState<HomeEntry | null>(null);
   const [busy, setBusy] = useState(false);
   if (!data?.work) return null;
-  const { items, work } = data;
+  const { items, work, laborDecision } = data;
   const { open, message } = data.window;
-  if (!open && !items.length) return null;
+  if (!open && !items.length && !laborDecision) return null;
+
+  async function recordNone() {
+    if (!work || busy) return;
+    setBusy(true);
+    try {
+      await recordNoLaborWarranty(work);
+      toast.success("Recorded: no labor warranty applies.");
+    } catch (err) {
+      toast.error(extractErrorMessage(err));
+    } finally {
+      setBusy(false);
+      refreshHomeEntries();
+    }
+  }
 
   async function remove() {
     if (!removing) return;
@@ -75,8 +90,12 @@ export function HomeEntriesCard({ workRef, version = "", className }: { workRef:
     <section className={cn("overflow-hidden rounded-md border border-border-soft bg-card print:hidden", className)}>
       <div className="border-b border-border-soft px-4 py-3">
         <h2 className="text-sm font-semibold">Warranties &amp; reminders</h2>
+        <p className="mt-1 text-sm">
+          {laborDecision === "issued" ? "Labor warranty issued." : laborDecision === "not_applicable" ? "No labor warranty applies." :
+            data.needsLaborDecision ? "Before issuing the original invoice, add a labor warranty or record that none applies." : "No labor warranty decision on record."}
+        </p>
         <p className="text-xs text-muted-foreground">
-          {open ? "Optional. They show in the customer's My home as added by your company." : message}
+          {open ? "Equipment warranties and reminders are optional. Published entries appear in the customer's My home." : message}
         </p>
       </div>
       {items.length ? (
@@ -143,8 +162,13 @@ export function HomeEntriesCard({ workRef, version = "", className }: { workRef:
         </div>
       ) : null}
       {open ? (
-        <div className={cn("px-4 py-3", items.length && "border-t border-border-soft")}>
-          <AddEntryButtons onAdd={(variant) => setForm({ draft: newDraft(variant) })} />
+        <div className={cn("flex flex-wrap gap-2 px-4 py-3", items.length && "border-t border-border-soft")}>
+          <AddEntryButtons disabled={busy} onAdd={(variant) => setForm({ draft: newDraft(variant) })} />
+          {!laborDecision ? (
+            <Button type="button" size="sm" variant="outline" className="h-8" disabled={busy} onClick={() => void recordNone()}>
+              Record no labor warranty applies
+            </Button>
+          ) : null}
         </div>
       ) : null}
 

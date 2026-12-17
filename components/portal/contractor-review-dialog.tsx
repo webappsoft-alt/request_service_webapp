@@ -6,7 +6,7 @@ import { CheckCircle2, ExternalLink, RotateCcw, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { PhotoGrid, RequestStatusPill } from "@/components/contractor/contractor-ui";
 import {
-  HomeEntryDraftsEditor,
+  ProCompletionEntries,
   SuggestedEntriesList,
   draftFrom,
   draftToInput,
@@ -119,6 +119,7 @@ function ReviewContent({
   const isCompletion = request.type === "completion";
   /** The crew's suggestions; the Pro confirms, changes or removes them before approving. */
   const [drafts, setDrafts] = useState(() => request.homeEntries.map(draftFrom));
+  const [noLabor, setNoLabor] = useState(false);
   const work = { jobId: isCompletion ? request.jobId : null, orderId: null };
   const equipment = useWorkEquipment(work);
   // Read-only: a pending request is shown like a decided one (no approve / reject form).
@@ -140,7 +141,7 @@ function ReviewContent({
         request,
         note: note.trim() || undefined,
         ...(isCompletion
-          ? { homeEntries: drafts.map((draft) => draftToInput(draft, equipment)) }
+          ? { homeEntries: drafts.map((draft) => draftToInput(draft, equipment)), laborWarrantyDecision: noLabor ? "not_applicable" : undefined }
           : {
               title: title.trim() || undefined,
               amount: Math.round(linesTotal * 100) / 100,
@@ -337,11 +338,11 @@ function ReviewContent({
             {isCompletion ? (
               <Field>
                 <FieldLabel>Warranties and reminders for the customer</FieldLabel>
-                <HomeEntryDraftsEditor work={work} drafts={drafts} onChange={setDrafts} disabled={busy} showErrors={touched} />
+                <ProCompletionEntries work={work} drafts={drafts} onChange={setDrafts} noLabor={noLabor} onNoLabor={setNoLabor} disabled={busy} showErrors={touched} />
                 <FieldDescription>
                   {request.homeEntries.length
                     ? `Suggested by the ${who}. Change or remove them. What's left goes to the customer's My home when you approve.`
-                    : "Optional. They go to the customer's My home when you approve."}
+                    : "Anything you add goes to the customer's My home when you approve."} You can decide on labor coverage now or before sending the original invoice.
                 </FieldDescription>
               </Field>
             ) : null}

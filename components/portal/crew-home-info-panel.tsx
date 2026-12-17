@@ -86,6 +86,14 @@ export function CrewHomeInfoPanel({ kind, id, compact = false }: { kind: "order"
     );
   }
 
+  if (!data.matchedAddress || !data.property) {
+    return (
+      <p className="rounded-lg border border-dashed border-border-soft px-4 py-6 text-sm text-muted-foreground">
+        This work isn&apos;t matched to a saved home and unit. No home details or equipment are shared for this address.
+      </p>
+    );
+  }
+
   const p = data.property;
   const notes = data.techNotes || {};
   const anyNote = NOTES.some(({ key }) => String(notes[key] || "").trim());
@@ -99,12 +107,6 @@ export function CrewHomeInfoPanel({ kind, id, compact = false }: { kind: "order"
         From the customer&apos;s own home profile · read only
         {data.updatedAt ? ` · updated ${new Date(data.updatedAt).toLocaleDateString("en-US", { dateStyle: "medium" })}` : ""}
       </p>
-      {p && !data.matchedAddress ? (
-        <p className="rounded-md border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
-          The job address isn&apos;t one of the customer&apos;s saved homes. Showing their main home — check before relying on it.
-        </p>
-      ) : null}
-
       <div className={cn("grid gap-4", !compact && "lg:grid-cols-2")}>
         <Section title="Home">
           {p ? (

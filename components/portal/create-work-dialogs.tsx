@@ -1343,6 +1343,7 @@ export function CreateJobDialog({
   const [street, setStreet] = useState(
     address?.street || customerLocation.address || "",
   );
+  const [unit, setUnit] = useState(address?.unit || "");
   const [city, setCity] = useState(
     address?.city || customerLocation.city || "",
   );
@@ -1490,6 +1491,7 @@ export function CreateJobDialog({
     setLinkedEstimate(null);
     setName(job.title?.trim() || job.number || "Service visit");
     setStreet(job.address?.street || "");
+    setUnit(job.address?.unit || "");
     setCity(job.address?.city || "");
     setState(job.address?.state || "");
     setZip(job.address?.zip || "");
@@ -1606,6 +1608,7 @@ export function CreateJobDialog({
       if (match) setCustomerLabel(crmCustomerName(match));
     }
     setStreet(next.propertyAddress.street || "");
+    setUnit(next.propertyAddress.unit || "");
     setCity(next.propertyAddress.city || "");
     setState(next.propertyAddress.state || "");
     setZip(next.propertyAddress.zip || "");
@@ -1672,6 +1675,7 @@ export function CreateJobDialog({
     if (address.zipCode) setZip(address.zipCode);
     setLatitude(address.latitude);
     setLongitude(address.longitude);
+    setUnit("");
     dispatch(setLocationFromPlace(address));
   }
 
@@ -1706,6 +1710,7 @@ export function CreateJobDialog({
         latitude: latitude ?? customerLocation.latitude ?? null,
         longitude: longitude ?? customerLocation.longitude ?? null,
       };
+      const siteAddress = { ...addressFrom(street, city, state, zip, job?.address?.id, jobCoords), unit: unit.trim() };
 
       const techId = employeeId.trim();
       if (isEdit && job) {
@@ -1717,14 +1722,7 @@ export function CreateJobDialog({
           customerId: jobCustomerId,
           estimateId: job.estimateId || source?.id || undefined,
           serviceId: job.serviceId,
-          address: addressFrom(
-            street,
-            city,
-            state,
-            zip,
-            job.address?.id,
-            jobCoords,
-          ),
+          address: siteAddress,
           assignedTo: techId || "",
           scheduledAt: start,
           dueAt: due || undefined,
@@ -1792,7 +1790,7 @@ export function CreateJobDialog({
           customerId: jobCustomerId,
           customerName:
             customerLabel || (customer ? crmCustomerName(customer) : undefined),
-          address: addressFrom(street, city, state, zip, undefined, jobCoords),
+          address: siteAddress,
           status: "accepted",
           notes,
           lines: workLines,
@@ -1811,7 +1809,7 @@ export function CreateJobDialog({
         providerId: provider.id,
         customerId: jobCustomerId,
         estimateId: estimateId || undefined,
-        address: addressFrom(street, city, state, zip, undefined, jobCoords),
+        address: siteAddress,
         // Technician select id → job.assignedTo → assignedEmployees[]
         assignedTo: techId || "",
         scheduledAt: start,
@@ -1960,11 +1958,14 @@ export function CreateJobDialog({
               <GoogleAddressAutocomplete
                 id="job-address-autocomplete"
                 value={street}
-                onChange={setStreet}
+                onChange={(value) => { setStreet(value); setUnit(""); }}
                 onSelect={applyJobAddress}
                 placeholder="Start typing your address…"
                 autoComplete="off"
               />
+            </Field>
+            <Field label="Apartment, suite or unit">
+              <Input value={unit} maxLength={50} onChange={(event) => setUnit(event.target.value)} />
             </Field>
             <div className="grid grid-cols-1 gap-3 sm:col-span-2 sm:grid-cols-3">
             <Field label="City">

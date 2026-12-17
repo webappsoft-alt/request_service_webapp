@@ -269,7 +269,7 @@ export function EstimatesView() {
         setActionLoading(false);
       }
     },
-    [dispatch, search, statusParam],
+    [dispatch, search, statusParam, setActionLoading],
   );
 
   // Cache-aware refresh: silent when returning with data; loading on first visit /
@@ -1683,8 +1683,10 @@ export function InvoicesView() {
     setBusyIds((prev) => [...prev, row.id]);
     try {
       if (useApi) {
-        if (next === "sent" && row.status === "draft") {
+        if ((row.status === "draft" || row.status === "cancelled") && next !== "draft" && next !== "cancelled") {
           if (!(await askBeforeInvoice({ invoiceId: row.id }, "send"))) return;
+        }
+        if (next === "sent" && row.status === "draft") {
           await dispatch(sendInvoiceRecord(row.id)).unwrap();
         } else {
           await dispatch(patchInvoiceStatus({ id: row.id, status: next })).unwrap();

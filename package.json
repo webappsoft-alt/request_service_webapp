@@ -8,6 +8,7 @@
     "build": "npm run typecheck && next build",
     "start": "next start",
     "lint": "eslint",
+    "test:home-warranty": "node --test test/customer-home-records.test.mjs test/home-section-delta.test.mjs",
     "deploy": "ssh root@api.requestservice.com \"/root/deploy.sh web\"",
     "deploy:all": "ssh root@api.requestservice.com \"/root/deploy.sh all\""
   },
@@ -49,6 +50,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.3.1",
+    "jiti": "2.7.0",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

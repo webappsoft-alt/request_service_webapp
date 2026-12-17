@@ -1,5 +1,6 @@
 import { deleteData, getData, patchData, postData, putData } from "@/components/api/apiFuntions";
 import { homeInfoApi, userApi } from "@/components/api/ApiRoutesFile";
+import { homeSectionDelta, writableHomeRow, type HomeRowIdentity } from "@/lib/home-section-delta";
 
 /** Customer portal Phase 2 API (backend: modules/users/customer-portal.js). */
 
@@ -13,8 +14,7 @@ export type TechNotes = {
   other?: string;
 };
 
-export type HomeProperty = {
-  _id?: string;
+export type HomeProperty = HomeRowIdentity & {
   label?: string;
   address?: string;
   unit?: string;
@@ -36,10 +36,9 @@ export type HomeProperty = {
 
 /** What can be picked in My home; managed in the admin Equipment Catalog. "other" is always last. */
 export type EquipmentCatalog = {
-  categories: { key: string; name: string; items: { key: string; name: string; expectedLifeYears: number | null }[] }[];
+  categories: { key: string; name: string; items: { key: string; name: string; expectedLifeYears: number | null; tasks?: { key: string; name: string }[] }[] }[];
 };
-export type HomeEquipment = {
-  _id?: string;
+export type HomeEquipment = HomeRowIdentity & {
   propertyId?: string | null;
   name: string;
   /** Catalog category key; "other" when nothing fits. */
@@ -58,8 +57,7 @@ export type HomeEquipment = {
 };
 
 export type HouseholdAccess = "full" | "book_pay" | "book_only" | "contact_only";
-export type HouseholdMember = {
-  _id?: string;
+export type HouseholdMember = HomeRowIdentity & {
   name: string;
   relationship?: string;
   email?: string;
@@ -67,8 +65,11 @@ export type HouseholdMember = {
   access?: HouseholdAccess;
 };
 
-export type MaintenanceReminder = {
-  _id?: string;
+export type MaintenanceReminder = HomeRowIdentity & {
+  propertyId?: string | null;
+  equipmentId?: string | null;
+  equipmentName?: string;
+  taskKey?: string;
   title: string;
   month: number;
   notes?: string;
@@ -79,8 +80,9 @@ export type MaintenanceReminder = {
 export type WarrantyCoverage = "parts" | "labor" | "parts_labor" | "manufacturer" | "home" | "other";
 /** What a warranty covers. "both" and "general" are only for older or home-wide ones. */
 export type WarrantyType = "labor" | "product" | "both" | "general";
-export type HomeWarranty = {
-  _id?: string;
+export type HomeWarranty = HomeRowIdentity & {
+  propertyId?: string | null;
+  equipmentName?: string;
   title: string;
   /** Worked out from coverage by the API (read only). */
   type?: WarrantyType;
@@ -96,6 +98,7 @@ export type HomeWarranty = {
 /** Added by a Pro after a job. The customer can hide it, not change it; saving My home never touches it. */
 type ProHomeEntry = {
   id: string;
+  propertyId?: string | null;
   title: string;
   notes: string;
   equipmentId: string | null;
@@ -117,6 +120,7 @@ export type ProRecord = {
 };
 
 export type CustomerHome = {
+  homeRevision?: number;
   properties: HomeProperty[];
   equipment: HomeEquipment[];
   household: HouseholdMember[];
@@ -135,18 +139,6 @@ const dataOf = <T,>(body: unknown): T => {
   return (root.data ?? root) as T;
 };
 
-/** Strip server-only fields (timestamps) before sending a section back. */
-function clean<T extends object>(rows: T[]): T[] {
-  return rows.map((row) => {
-    const copy = { ...(row as Record<string, unknown>) };
-    delete copy.createdAt;
-    delete copy.updatedAt;
-    delete copy.categoryName;
-    delete copy.type;
-    return copy as T;
-  });
-}
-
 export async function getCustomerHome(): Promise<CustomerHome> {
   return dataOf<CustomerHome>(await getData(userApi.home, undefined, { silent: true, force: true }));
 }
@@ -155,15 +147,29 @@ export async function getEquipmentCatalog(): Promise<EquipmentCatalog> {
   return dataOf<EquipmentCatalog>(await getData(userApi.equipmentCatalog, undefined, { silent: true, force: true }));
 }
 
-export async function saveHomeSections(sections: Partial<Pick<CustomerHome, HomeSection>>): Promise<CustomerHome> {
-  const body: Record<string, unknown> = {};
-  for (const [key, rows] of Object.entries(sections)) if (Array.isArray(rows)) body[key] = clean(rows);
+export async function saveHomeDelta(section: HomeSection, delta: ReturnType<typeof homeSectionDelta>): Promise<CustomerHome> {
+  // An older API won't recognize PATCH. Never let it interpret a delta as a full-list PUT.
+  return dataOf<CustomerHome>(await patchData(userApi.home, {
+    [section]: delta.rows, baseRows: { [section]: delta.base },
+  }, { silent: true }));
+}
+
+/** Full replacement for callers with a known snapshot, including when removing the final row. */
+export async function saveHomeSections(sections: Partial<Pick<CustomerHome, HomeSection>>, homeRevision?: number): Promise<CustomerHome> {
+  const body: Record<string, unknown> = { homeRevision };
+  for (const [key, rows] of Object.entries(sections)) if (Array.isArray(rows)) body[key] = rows.map((row) => ({
+    ...writableHomeRow(row), revision: row.revision, listRevision: row.listRevision,
+  }));
   return dataOf<CustomerHome>(await putData(userApi.home, body, { silent: true }));
 }
 
 /** Hide a Pro's warranty or reminder, or show it again. */
 export async function setHomeEntryHidden(id: string, hidden: boolean): Promise<ProHomeWarranty | ProHomeReminder> {
   return dataOf<ProHomeWarranty | ProHomeReminder>(await patchData(userApi.homeEntry(id), { hidden }, { silent: true }));
+}
+
+export async function assignHomeEntryProperty(id: string, propertyId: string): Promise<ProHomeWarranty | ProHomeReminder> {
+  return dataOf<ProHomeWarranty | ProHomeReminder>(await patchData(userApi.homeEntry(id), { propertyId }, { silent: true }));
 }
 
 export type DocumentKind = "service_report" | "receipt" | "warranty" | "permit" | "manual" | "photo" | "other";

@@ -4,6 +4,18 @@ import { useId, useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
 import { ImagePlus, Loader2, Upload, X } from "lucide-react";
 import { toast } from "sonner";
+import {
+  assignmentChoices,
+  equipmentTasks,
+  inProperty,
+  inputDay,
+  knownProperty,
+  linkedEquipmentName,
+  propertyName,
+  reversedPeriod,
+  type EquipmentLink,
+  type HomeAssignment,
+} from "@/components/account/customer-home-records";
 import { extractErrorMessage } from "@/components/api/extractErrorMessage";
 import { extractUploadedUrl, uploadFile } from "@/components/api/uploadFile";
 import { AddressFields } from "@/components/shared/address-fields";
@@ -23,6 +35,7 @@ import { cn } from "@/lib/utils";
 import { getEquipmentCatalog } from "@/lib/api/customer-portal";
 import { useCachedResource } from "@/lib/client-cache";
 import type {
+  CustomerHome,
   HomeEquipment,
   HomeProperty,
   HomeWarranty,
@@ -75,9 +88,6 @@ function Field({ label, children, className }: { label: string; children: ReactN
 /** Number input value ↔ number | null. */
 const num = (value: string) => (value.trim() === "" ? null : Number(value));
 const numText = (value?: number | null) => (value == null ? "" : String(value));
-/** ISO date ↔ yyyy-mm-dd for <input type="date">. */
-const dateText = (value?: string | null) => (value ? String(value).slice(0, 10) : "");
-
 function FormDialog({
   open,
   onOpenChange,
@@ -86,6 +96,8 @@ function FormDialog({
   saving,
   onSave,
   saveLabel = "Save",
+  saveDisabled = false,
+  extraAction,
   children,
 }: {
   open: boolean;
@@ -95,6 +107,8 @@ function FormDialog({
   saving: boolean;
   onSave: () => void;
   saveLabel?: string;
+  saveDisabled?: boolean;
+  extraAction?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -108,15 +122,16 @@ function FormDialog({
           className="grid gap-4"
           onSubmit={(event) => {
             event.preventDefault();
-            onSave();
+            if (!saving && !saveDisabled) onSave();
           }}
         >
           {children}
           <DialogFooter className="gap-2">
+            {extraAction}
             <Button type="button" variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={saving}>
+            <Button type="submit" disabled={saving || saveDisabled}>
               {saving ? <Loader2 className="size-4 animate-spin" /> : null}
               {saveLabel}
             </Button>
@@ -233,6 +248,28 @@ type DialogProps<T> = {
   saving: boolean;
   onSave: (value: T) => void;
 };
+
+export function AssignPropertyDialog({ assignment, home, saving, onClose }: {
+  assignment: HomeAssignment; home: CustomerHome; saving: boolean; onClose: () => void;
+}) {
+  const { properties, note } = assignmentChoices(home, assignment.subject);
+  const [picked, setPicked] = useState("");
+  const id = picked || (properties.length === 1 ? properties[0]._id : "") || "";
+  const eligible = Boolean(id && properties.some((property) => property._id === id));
+  return (
+    <FormDialog open onOpenChange={(open) => !open && onClose()} title="Assign a property"
+      description={`Choose the home for “${assignment.name}”.`} saving={saving} saveLabel="Assign"
+      saveDisabled={!eligible} onSave={() => void assignment.save(id).then((done) => done && onClose())}>
+      {properties.length ? (
+        <Field label="Property">
+          <OptionSelect aria-label="Property" value={eligible ? id : ""} placeholder="Choose a property"
+            options={properties.map((property) => ({ value: property._id!, label: propertyName(property) }))} onValueChange={setPicked} />
+        </Field>
+      ) : null}
+      {note ? <p className="text-sm text-muted-foreground">{note}</p> : null}
+    </FormDialog>
+  );
+}
 
 /* ───────────── property + technician notes ───────────── */
 
@@ -361,17 +398,19 @@ const withSaved = (options: PickerOption[], value?: string, label?: string) =>
   !value || options.some((option) => option.value === value) ? options : [{ value, label: label || value }, ...options];
 
 export function EquipmentDialog({ open, onOpenChange, initial, saving, onSave }: DialogProps<HomeEquipment>) {
-  // catalogItem: undefined = not chosen yet, "" = "Other". Equipment from before the catalog has
-  // none, so it opens as "Other" with the name that was typed.
-  const [value, setValue] = useState<HomeEquipment>(() => (initial._id ? { ...initial, catalogItem: initial.catalogItem || "" } : initial));
+  const [value, setValue] = useState<HomeEquipment>(initial);
   const set = (patch: Partial<HomeEquipment>) => setValue((current) => ({ ...current, ...patch }));
-  const { data: catalog, error } = useCachedResource("equipment-catalog", getEquipmentCatalog, { errorText: extractErrorMessage });
+  const { data: catalog, error, refresh } = useCachedResource("equipment-catalog", getEquipmentCatalog, { staleMs: 0, errorText: extractErrorMessage });
+  const [checking, setChecking] = useState(false);
 
   const category = value.category || "";
+  const savedCategory = Boolean(initial._id && value.category === initial.category);
   const items = catalog?.categories.find((row) => row.key === category)?.items || [];
   const picked = items.find((row) => row.key === value.catalogItem);
   const showItems = items.length > 0 || Boolean(value.catalogItem);
   const categoryOptions = catalog ? catalog.categories.map((row) => ({ value: row.key, label: row.name })) : error ? [OTHER] : [];
+  const savedItem = savedCategory ? initial.catalogItem : undefined;
+  const itemKey = value.catalogItem ?? (savedCategory && !initial.catalogItem ? "" : undefined);
 
   /** A name or expected life the customer typed is kept; one filled in from the item goes with it. */
   const keepTyped = () => ({
@@ -379,7 +418,9 @@ export function EquipmentDialog({ open, onOpenChange, initial, saving, onSave }:
     expectedLifeYears: value.expectedLifeYears === picked?.expectedLifeYears ? null : value.expectedLifeYears,
   });
   function pickItem(key: string) {
+    if (key === itemKey) return;
     const next = items.find((row) => row.key === key);
+    if (!next && key !== OTHER.value) return; // A retired choice is display-only.
     const typed = keepTyped();
     set({
       catalogItem: next?.key || "",
@@ -387,18 +428,31 @@ export function EquipmentDialog({ open, onOpenChange, initial, saving, onSave }:
       expectedLifeYears: typed.expectedLifeYears ?? next?.expectedLifeYears ?? null,
     });
   }
-  function save() {
-    if (!category) toast.error("Choose a category.");
-    else if (showItems && value.catalogItem === undefined) toast.error("Choose an item, or Other.");
-    else onSave({ ...value, catalogItem: value.catalogItem || "" });
+  async function save() {
+    if (!category && !savedCategory) return toast.error("Choose a category.");
+    if (showItems && itemKey === undefined) return toast.error("Choose an item, or Other.");
+    if (savedCategory && value.catalogItem === initial.catalogItem) return onSave(value);
+    if (category && category !== OTHER.value) {
+      // The admin may have retired this choice while this dialog was open. Refresh the options
+      // so the customer can choose again; the API makes the final check at write time.
+      setChecking(true);
+      const current = await refresh();
+      setChecking(false);
+      const currentCategory = current?.categories.find((item) => item.key === category);
+      if ((!currentCategory && !savedCategory) || (value.catalogItem && !currentCategory?.items.some((item) => item.key === value.catalogItem))) {
+        return toast.error("That catalog selection is no longer available. Choose a current item or Other.");
+      }
+      if (currentCategory?.items.length && itemKey === undefined) return toast.error("Choose an item, or Other.");
+    }
+    onSave({ ...value, catalogItem: value.catalogItem || "" });
   }
 
   return (
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
-      saving={saving}
-      onSave={save}
+      saving={saving || checking}
+      onSave={() => void save()}
       title={initial._id ? "Edit equipment" : "Add equipment"}
       description="Life used shows only when you enter the install year and the expected life."
     >
@@ -408,7 +462,7 @@ export function EquipmentDialog({ open, onOpenChange, initial, saving, onSave }:
             aria-label="Category"
             value={category}
             placeholder={categoryOptions.length ? "Choose a category" : "Loading…"}
-            options={withSaved(categoryOptions, category, initial.categoryName)}
+            options={withSaved(categoryOptions, savedCategory ? initial.category : undefined, initial.categoryName)}
             onValueChange={(next) => {
               if (next !== category) set({ ...keepTyped(), category: next, catalogItem: undefined });
             }}
@@ -418,9 +472,9 @@ export function EquipmentDialog({ open, onOpenChange, initial, saving, onSave }:
           <Field label="Item">
             <OptionSelect
               aria-label="Item"
-              value={value.catalogItem === undefined ? "" : value.catalogItem || OTHER.value}
+              value={itemKey === undefined ? "" : itemKey || OTHER.value}
               placeholder="Choose an item"
-              options={withSaved([...items.map((row) => ({ value: row.key, label: row.name })), OTHER], value.catalogItem, initial.name)}
+              options={withSaved([...items.map((row) => ({ value: row.key, label: row.name })), OTHER], value.catalogItem === savedItem ? savedItem : undefined, initial.name)}
               onValueChange={pickItem}
             />
           </Field>
@@ -441,7 +495,7 @@ export function EquipmentDialog({ open, onOpenChange, initial, saving, onSave }:
           <Input type="number" min={1} max={100} placeholder="e.g. 12" value={numText(value.expectedLifeYears)} onChange={(e) => set({ expectedLifeYears: num(e.target.value) })} />
         </Field>
         <Field label="Warranty until (general)">
-          <Input type="date" value={dateText(value.warrantyUntil)} onChange={(e) => set({ warrantyUntil: e.target.value || null })} />
+          <Input type="date" value={inputDay(value.warrantyUntil)} onChange={(e) => set({ warrantyUntil: e.target.value || null })} />
         </Field>
       </div>
       <PhotoField label="Photo of the unit or its label (optional)" url={value.photoUrl || ""} onChange={(photoUrl) => set({ photoUrl })} />
@@ -494,20 +548,71 @@ export function MemberDialog({ open, onOpenChange, initial, saving, onSave }: Di
 
 /* ───────────── maintenance reminder ───────────── */
 
-export function ReminderDialog({ open, onOpenChange, initial, saving, onSave }: DialogProps<MaintenanceReminder>) {
+function EquipmentField({ equipment, initial, value, onChange }: {
+  equipment: HomeEquipment[]; initial: EquipmentLink & { _id?: string }; value: EquipmentLink; onChange: (id: string | null) => void;
+}) {
+  const savedId = initial._id && value.equipmentId && value.equipmentId === initial.equipmentId ? value.equipmentId : undefined;
+  const options = equipment.filter((item) => item._id).map((item) => ({ value: item._id!, label: item.name }));
+  return (
+    <Field label="Equipment (optional)">
+      <OptionSelect aria-label="Equipment" value={value.equipmentId || ""} onValueChange={(id) => onChange(id || null)}
+        options={withSaved([{ value: "", label: "Not linked" }, ...options], savedId, linkedEquipmentName(equipment, initial))} />
+      {!value.equipmentId && initial.equipmentName && !initial.equipmentId ? (
+        <span className="text-xs text-muted-foreground">Saved equipment: {initial.equipmentName}</span>
+      ) : null}
+    </Field>
+  );
+}
+
+export function ReminderDialog({ open, onOpenChange, initial, saving, onSave, equipment, onRemove }:
+  DialogProps<MaintenanceReminder> & { equipment: HomeEquipment[]; onRemove?: () => void }) {
   const [value, setValue] = useState<MaintenanceReminder>(initial);
   const set = (patch: Partial<MaintenanceReminder>) => setValue((current) => ({ ...current, ...patch }));
+  const asset = equipment.find((item) => item._id && item._id === value.equipmentId);
+  const { data: catalog, refresh } = useCachedResource("equipment-catalog", getEquipmentCatalog, { staleMs: 0, errorText: extractErrorMessage });
+  const [checking, setChecking] = useState(false);
+  const tasks = equipmentTasks(catalog, asset);
+  const savedTask = initial._id && value.equipmentId === initial.equipmentId && value.taskKey === initial.taskKey ? initial.taskKey : undefined;
+
+  async function save() {
+    if (value.equipmentId && !asset && (!initial._id || value.equipmentId !== initial.equipmentId)) return toast.error("Choose equipment listed at this property.");
+    if (value.taskKey && !savedTask) {
+      setChecking(true);
+      const current = await refresh();
+      setChecking(false);
+      if (!equipmentTasks(current, asset).some((task) => task.key === value.taskKey)) {
+        return toast.error("That maintenance task is no longer available. Choose a current task or Custom title.");
+      }
+    }
+    onSave(value);
+  }
   return (
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
-      saving={saving}
-      onSave={() => onSave(value)}
+      saving={saving || checking}
+      onSave={() => void save()}
       title={initial._id ? "Edit reminder" : "Add a maintenance reminder"}
       description="Shows on your maintenance year. We remind you every year on the 1st of that month."
+      extraAction={onRemove ? <Button type="button" variant="ghost" className="mr-auto text-destructive" disabled={saving || checking} onClick={onRemove}>Remove reminder</Button> : null}
     >
+      <EquipmentField initial={initial} value={value} equipment={equipment} onChange={(equipmentId) => {
+        if (equipmentId !== value.equipmentId) set({
+          equipmentId, taskKey: "", title: tasks.some((task) => task.key === value.taskKey && task.name === value.title) ? "" : value.title,
+        });
+      }} />
+      {value.equipmentId || value.taskKey ? (
+        <Field label="Maintenance task">
+          <OptionSelect aria-label="Maintenance task" value={value.taskKey || ""}
+            options={withSaved([...tasks.map((task) => ({ value: task.key, label: task.name })), { value: "", label: "Custom title" }], savedTask, `${initial.title} (saved task)`)}
+            onValueChange={(key) => {
+              const task = tasks.find((item) => item.key === key);
+              if (!key || task) set({ taskKey: key, title: task?.name || value.title });
+            }} />
+        </Field>
+      ) : null}
       <div className="grid gap-4 sm:grid-cols-[1fr_9rem]">
-        <Field label="What">
+        <Field label="Reminder title">
           <Input required value={value.title} maxLength={120} placeholder="Replace HVAC filter" onChange={(e) => set({ title: e.target.value })} />
         </Field>
         <Field label="Month">
@@ -534,20 +639,39 @@ export function WarrantyDialog({
   initial,
   saving,
   onSave,
-  equipment = [],
-}: DialogProps<HomeWarranty> & { equipment?: HomeEquipment[] }) {
+  home,
+  chooseProperty = false,
+}: DialogProps<HomeWarranty> & { home: CustomerHome; chooseProperty?: boolean }) {
   const [value, setValue] = useState<HomeWarranty>(initial);
   const set = (patch: Partial<HomeWarranty>) => setValue((current) => ({ ...current, ...patch }));
+  const propertyId = knownProperty(home.properties, value.propertyId);
+  const equipment = home.equipment.filter((item) => inProperty(home, item, propertyId));
+  const reversed = reversedPeriod(value.startsAt, value.endsAt);
+  function save() {
+    if (!value.coverage && !initial._id) return toast.error("Choose what it covers.");
+    if (reversed) return toast.error("The end date cannot be before the start date.");
+    if (value.equipmentId && (!initial._id || value.equipmentId !== initial.equipmentId) && !equipment.some((item) => item._id === value.equipmentId)) {
+      return toast.error("Choose equipment listed at this property.");
+    }
+    onSave(value);
+  }
   return (
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
       saving={saving}
-      onSave={() => (value.coverage ? onSave(value) : toast.error("Choose what it covers."))}
+      onSave={save}
       title={initial._id ? "Edit warranty" : "Add a warranty"}
       description="Labor covers the work, product covers the equipment or parts. If you have both, add two, because they often end on different dates."
     >
       <div className="grid gap-4 sm:grid-cols-2">
+        {chooseProperty && home.properties.length ? (
+          <Field label="Property" className="sm:col-span-2">
+            <OptionSelect aria-label="Property" value={propertyId || ""} options={[
+              { value: "", label: "Unassigned" }, ...home.properties.filter((item) => item._id).map((item) => ({ value: item._id!, label: propertyName(item) })),
+            ]} onValueChange={(id) => { if (id !== (propertyId || "")) set({ propertyId: id || null, equipmentId: null }); }} />
+          </Field>
+        ) : null}
         <Field label="Name" className="sm:col-span-2">
           <Input required value={value.title} maxLength={160} placeholder="e.g. Furnace install, labor" onChange={(e) => set({ title: e.target.value })} />
         </Field>
@@ -564,24 +688,16 @@ export function WarrantyDialog({
           <Input value={value.providerName || ""} maxLength={160} placeholder="e.g. the installer or manufacturer" onChange={(e) => set({ providerName: e.target.value })} />
         </Field>
         <Field label="Starts">
-          <Input type="date" value={dateText(value.startsAt)} onChange={(e) => set({ startsAt: e.target.value || null })} />
+          <Input type="date" value={inputDay(value.startsAt)} onChange={(e) => set({ startsAt: e.target.value || null })} />
         </Field>
         <Field label="Ends">
-          <Input type="date" value={dateText(value.endsAt)} onChange={(e) => set({ endsAt: e.target.value || null })} />
+          <Input type="date" min={inputDay(value.startsAt) || undefined} aria-invalid={reversed || undefined}
+            value={inputDay(value.endsAt)} onChange={(e) => set({ endsAt: e.target.value || null })} />
         </Field>
-        {equipment.length ? (
-          <Field label="Equipment (optional)" className="sm:col-span-2">
-            <OptionSelect
-              aria-label="Equipment"
-              value={value.equipmentId || "none"}
-              options={[
-                { value: "none", label: "Not linked" },
-                ...equipment.filter((item) => item._id).map((item) => ({ value: String(item._id), label: item.name })),
-              ]}
-              onValueChange={(next) => set({ equipmentId: next === "none" ? null : next })}
-            />
-          </Field>
-        ) : null}
+        {reversed ? <p role="alert" className="text-xs text-destructive sm:col-span-2">The end date cannot be before the start date.</p> : null}
+        <div className="sm:col-span-2">
+          <EquipmentField initial={initial} value={value} equipment={equipment} onChange={(equipmentId) => set({ equipmentId })} />
+        </div>
       </div>
       <Field label="Notes">
         <Textarea rows={2} value={value.notes || ""} maxLength={1000} placeholder="Serial number, last service, anything to remember" onChange={(e) => set({ notes: e.target.value })} />

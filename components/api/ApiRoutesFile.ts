@@ -215,6 +215,7 @@ export function crewOrdersApi(portal: "technician" | "contractor") {
 export const providerCrmApi = {
   /** Warranties / reminders for the customer's My home: GET ?jobId= | ?orderId= | ?invoiceId=, POST; PATCH / DELETE one. */
   homeEntries: "provider/home-entries",
+  laborWarrantyDecision: "provider/home-entries/labor-decision",
   homeEntry: (id: string) => `provider/home-entries/${id}`,
   customers: "provider/customers",
   customer: (id: string) => `provider/customers/${id}`,

@@ -243,6 +243,7 @@ function mapJobLocationForApi(address?: ServiceAddress | null) {
     country: address.country || "US",
     zip: address.zip || "",
     address: address.address || address.street || "",
+    unit: address.unit || "",
   };
 }
 

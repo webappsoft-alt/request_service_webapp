@@ -4,9 +4,10 @@ import { useMemo, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
-import { Eye, EyeOff, Home, Pencil, Plus, Trash2 } from "lucide-react";
+import { BellPlus, Eye, EyeOff, Home, Pencil, Plus, Trash2 } from "lucide-react";
 import {
   ACCESS_LEVELS,
+  AssignPropertyDialog,
   EquipmentDialog,
   MONTHS,
   MemberDialog,
@@ -15,17 +16,22 @@ import {
   ReminderDialog,
   labelOf,
 } from "@/components/account/customer-home-dialogs";
-import { CustomerWarranties, EquipmentWarrantyLines } from "@/components/account/customer-warranties";
+import {
+  editedRows, homeForm, inProperty, knownProperty, linkedEquipmentName, propertyName, recordProperty, reminderFromLink,
+  type HomeAssignment, type HomeForm, type ReminderLink,
+} from "@/components/account/customer-home-records";
+import { CustomerWarranties, EquipmentWarrantyLines, SourceWorkLink } from "@/components/account/customer-warranties";
 import { CustomerHomeSharingCard } from "@/components/account/customer-home-sharing";
 import { useConfirmRemove } from "@/components/account/use-confirm-remove";
-import { useCustomerHome } from "@/components/account/use-customer-home";
+import { HOME_CACHE_KEY, useCustomerHome } from "@/components/account/use-customer-home";
 import { usePaged } from "@/components/account/use-customer-orders";
 import { PortalPagination } from "@/components/portal/portal-pagination";
 import { PortalPage } from "@/components/portal/portal-page";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CenteredSpinner } from "@/components/ui/spinner";
-import type { HomeEquipment, HomeProperty, HouseholdMember, MaintenanceReminder, ProHomeReminder } from "@/lib/api/customer-portal";
+import type { CustomerHome, HomeEquipment, HomeProperty, HouseholdMember, MaintenanceReminder, ProHomeReminder } from "@/lib/api/customer-portal";
+import { readCached } from "@/lib/client-cache";
 import { customerPaths } from "@/lib/customer-paths";
 import { formatShortDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -40,8 +46,10 @@ const HomeLocationMap = dynamic(() => import("@/components/account/home-location
 const PRO_ADDRESS_PREVIEW = 4;
 
 type Editing =
-  | { kind: "details" | "notes"; index: number | null }
-  | { kind: "equipment" | "member" | "reminder"; index: number | null }
+  | ({ kind: "details" | "notes" } & HomeForm<HomeProperty>)
+  | ({ kind: "equipment" } & HomeForm<HomeEquipment>)
+  | ({ kind: "member" } & HomeForm<HouseholdMember>)
+  | ({ kind: "reminder" } & HomeForm<MaintenanceReminder>)
   | null;
 
 function Card({ title, action, children, className }: { title: string; action?: ReactNode; children: ReactNode; className?: string }) {
@@ -73,9 +81,9 @@ function Row({ label, value }: { label: string; value?: ReactNode }) {
 const REMOVE_TEXT = {
   properties: (what: string) => ({
     title: "Remove this property?",
-    description: `${what} and its details, notes for the technician and photo will be removed from My home. Past jobs and documents are not affected.`,
+    description: `${what} and its details, technician notes and photo will be removed. Its equipment, warranties and reminders stay available under Unassigned. Past jobs and documents are not affected.`,
   }),
-  equipment: (what: string) => ({ title: "Remove this equipment?", description: `${what} will be removed from your equipment list.` }),
+  equipment: (what: string) => ({ title: "Remove this equipment?", description: `${what} will be removed from your equipment list. Separate warranties and reminders keep their saved equipment name.` }),
   household: (what: string) => ({ title: "Remove this person?", description: `${what} will be removed from the people at this home.` }),
   reminders: (what: string) => ({ title: "Remove this reminder?", description: `${what} will be removed from your maintenance reminders.` }),
 };
@@ -113,8 +121,17 @@ function LifeUsed({ item }: { item: HomeEquipment }) {
   );
 }
 
+function reminderMonth(item: MaintenanceReminder | ProHomeReminder) {
+  // Pro due dates are stored as a calendar day at UTC midnight.
+  const month = "month" in item ? item.month - 1 : item.dueAt ? new Date(item.dueAt).getUTCMonth() : NaN;
+  return Number.isInteger(month) && month >= 0 && month < 12 ? month : 12;
+}
+
 /** A reminder a Pro added: read only, the customer can hide it or show it again. */
-function ProReminderDialog({ item, saving, onHide, onClose }: { item: ProHomeReminder; saving: boolean; onHide: () => void; onClose: () => void }) {
+function ProReminderDialog({ item, equipment, saving, onHide, onAssign, onClose }: {
+  item: ProHomeReminder; equipment: HomeEquipment[]; saving: boolean; onHide: () => void; onAssign?: () => void; onClose: () => void;
+}) {
+  const asset = linkedEquipmentName(equipment, item);
   return (
     <Dialog open onOpenChange={(open) => !open && !saving && onClose()}>
       <DialogContent className="sm:max-w-md">
@@ -124,13 +141,15 @@ function ProReminderDialog({ item, saving, onHide, onClose }: { item: ProHomeRem
         </DialogHeader>
         <div>
           <Row label="Due" value={formatShortDate(item.dueAt)} />
-          {item.equipmentName ? <Row label="Equipment" value={item.equipmentName} /> : null}
+          {asset ? <Row label="Equipment" value={asset} /> : null}
+          {item.jobId || item.orderId ? <Row label="Source work" value={<SourceWorkLink entry={item} />} /> : null}
           {item.notes ? <Row label="Notes" value={item.notes} /> : null}
         </div>
         <DialogFooter className="gap-2">
           <Button type="button" variant="outline" disabled={saving} onClick={onClose}>
             Close
           </Button>
+          {onAssign ? <Button type="button" variant="outline" disabled={saving} onClick={onAssign}>Assign property</Button> : null}
           <Button type="button" variant="outline" disabled={saving} onClick={onHide}>
             {item.hidden ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
             {item.hidden ? "Show again" : "Hide"}
@@ -146,72 +165,116 @@ function ProReminderDialog({ item, saving, onHide, onClose }: { item: ProHomeRem
  * account and maintenance reminders (all saved by the customer), plus the addresses their pros
  * keep on file (read-only). Empty sections say so — no scores or numbers are made up.
  */
-export function CustomerMyHomeView() {
-  const { home, error, saving, saveSection, setHidden } = useCustomerHome();
-  const [selected, setSelected] = useState(0);
+export function CustomerMyHomeView({ reminderLink }: { reminderLink?: ReminderLink } = {}) {
+  const { home, error, saving, saveSection, setHidden, assignProperty } = useCustomerHome();
+  const [selected, setSelected] = useState<string | null | undefined>(undefined);
   const [editing, setEditing] = useState<Editing>(null);
+  const [assignment, setAssignment] = useState<HomeAssignment | null>(null);
   const [proReminderId, setProReminderId] = useState<string | null>(null);
   const [showHiddenReminders, setShowHiddenReminders] = useState(false);
   const [allProAddresses, setAllProAddresses] = useState(false);
   const confirmRemove = useConfirmRemove();
 
   const properties = home?.properties || [];
-  const index = Math.min(selected, Math.max(0, properties.length - 1));
-  const property = properties[index];
-  const equipment = useMemo(() => home?.equipment || [], [home]);
-  // 10 per page; each row keeps its index in the full list for edit / remove.
-  const equipmentRows = useMemo(() => equipment.map((item, i) => ({ item, i })), [equipment]);
-  const equipmentPage = usePaged(equipmentRows);
+  const target = home && selected === undefined ? reminderFromLink(home, reminderLink) : undefined;
+  const defaultId = home && target ? recordProperty(home, target) : (properties.find((item) => item._id && item.isPrimary) || properties.find((item) => item._id))?._id;
+  const scope = knownProperty(properties, selected === undefined ? defaultId : selected);
+  if (home && selected === undefined) {
+    setSelected(scope);
+    if (target && "id" in target) setProReminderId(target.id);
+    else if (target) setEditing({ kind: "reminder", ...homeForm(home.reminders, target, target) });
+  }
+  const property = properties.find((item) => item._id && item._id === scope);
+  const equipment = useMemo(() => home?.equipment.filter((item) => inProperty(home, item, scope)) || [], [home, scope]);
+  const equipmentPage = usePaged(equipment);
   const household = home?.household || [];
-  const reminders = home?.reminders || [];
-  const hiddenReminders = (home?.proReminders || []).filter((item) => item.hidden).length;
-  const proReminders = (home?.proReminders || []).filter((item) => item.dueAt && (showHiddenReminders || !item.hidden));
-  const proReminder = home?.proReminders?.find((item) => item.id === proReminderId);
+  const reminders = home?.reminders.filter((item) => inProperty(home, item, scope)) || [];
+  const scopedProReminders = home?.proReminders?.filter((item) => inProperty(home, item, scope)) || [];
+  const hiddenReminders = scopedProReminders.filter((item) => item.hidden).length;
+  const proReminders = scopedProReminders.filter((item) => showHiddenReminders || !item.hidden);
+  const proReminder = proReminders.find((item) => item.id === proReminderId);
+  const hasUnassigned = home && [...home.equipment, ...home.warranties, ...home.reminders, ...(home.proWarranties || []), ...(home.proReminders || [])]
+    .some((item) => inProperty(home, item, null));
   const proAddresses = (home?.pros || []).flatMap((pro) =>
     pro.serviceAddresses.map((address) => ({ ...address, pro: pro.provider?.companyName || "Your pro" })),
   );
 
-  async function saveProperty(value: HomeProperty) {
-    const list = [...properties];
-    if (editing && "index" in editing && editing.index != null) list[editing.index] = value;
-    else list.push({ ...value, isPrimary: !list.length });
-    if (await saveSection("properties", list)) {
-      if (!(editing && editing.index != null)) setSelected(list.length - 1);
+  function editProperty(kind: "details" | "notes", item?: HomeProperty) {
+    if (home) setEditing({ kind, ...homeForm(home.properties, item, { techNotes: {} }) });
+  }
+  function editEquipment(item?: HomeEquipment) {
+    if (home) setEditing({ kind: "equipment", ...homeForm(home.equipment, item, { propertyId: scope, name: "" }) });
+  }
+  function editMember(item?: HouseholdMember) {
+    if (home) setEditing({ kind: "member", ...homeForm(home.household, item, { name: "", access: "contact_only" }) });
+  }
+  function editReminder(item?: MaintenanceReminder, asset?: HomeEquipment) {
+    if (home) setEditing({ kind: "reminder", ...homeForm(home.reminders, item, {
+      title: "", month: new Date().getMonth() + 1, enabled: true, propertyId: scope, equipmentId: asset?._id || null,
+    }) });
+  }
+  async function saveProperty(form: HomeForm<HomeProperty>, value: HomeProperty) {
+    const list = editedRows(form, form.original ? value : { ...value, isPrimary: !form.baseline.length });
+    if (await saveSection("properties", list, "Saved", form.baseline)) {
+      if (!form.original) {
+        const oldIds = new Set(form.baseline.map((item) => item._id));
+        const added = readCached<CustomerHome>(HOME_CACHE_KEY)?.properties.filter((item) => item._id && !oldIds.has(item._id));
+        if (added?.length === 1) setSelected(added[0]._id);
+      }
       setEditing(null);
     }
   }
-  async function saveRow<T>(section: "equipment" | "household" | "reminders", rows: T[], value: T) {
-    const list = [...rows];
-    if (editing && editing.index != null) list[editing.index] = value;
-    else list.push(value);
-    if (await saveSection(section, list as never)) setEditing(null);
+  async function finish(result: Promise<boolean>) {
+    if (await result) setEditing(null);
   }
-  function removeRow<T>(section: "equipment" | "household" | "reminders" | "properties", rows: T[], at: number, what: string) {
+  function removeRow<K extends keyof typeof REMOVE_TEXT>(section: K, baseline: CustomerHome[K], item: CustomerHome[K][number], what: string, onRemoved?: () => void) {
     confirmRemove.ask({
       ...REMOVE_TEXT[section](`“${what}”`),
       action: async () => {
-        const list = rows.filter((_, i) => i !== at);
-        if ((await saveSection(section, list as never, "Removed")) && section === "properties") setSelected(0);
+        const list = baseline.filter((row) => row !== item) as CustomerHome[K];
+        if (await saveSection(section, list, "Removed", baseline)) {
+          if (section === "properties") setSelected(null);
+          onRemoved?.();
+        }
       },
     });
   }
-
-  const address = property ? [property.address, property.city, property.state].filter(Boolean).join(", ") : "";
+  function assignEquipment(asset: HomeEquipment) {
+    if (!home) return;
+    const baseline = home.equipment;
+    setAssignment({ name: asset.name, subject: { kind: "asset", asset },
+      save: (id) => saveSection("equipment", baseline.map((item) => item === asset ? { ...item, propertyId: id } : item), "Assigned", baseline) });
+  }
+  function assignReminder(entry: MaintenanceReminder | ProHomeReminder) {
+    if (!home) return;
+    const baseline = home.reminders;
+    setProReminderId(null);
+    setAssignment({ name: entry.title, subject: { kind: "entry", entry },
+      save: "id" in entry ? (id) => assignProperty(entry.id, id)
+        : (id) => saveSection("reminders", baseline.map((item) => item === entry ? { ...item, propertyId: id } : item), "Assigned", baseline) });
+  }
+  function selectProperty(id: string | null) {
+    setSelected(id);
+    equipmentPage.setPage(1);
+    setShowHiddenReminders(false);
+  }
+  const tabClass = (active: boolean) => cn("rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
+    active ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card hover:border-primary/40");
 
   return (
     <PortalPage
       eyebrow={(property && labelOf(PROPERTY_TYPES, property.propertyType)) || "My home"}
-      title={property ? property.label || address || "My home" : "My home"}
-      description={property ? propertySummary(property) || undefined : "Details about your home that you keep in one place."}
+      title={property ? property.label || propertyName(property) : properties.length || hasUnassigned ? "Unassigned" : "My home"}
+      description={property ? propertySummary(property) || undefined : properties.length || hasUnassigned ? "Equipment, warranties and reminders without a confirmed property." : "Details about your home that you keep in one place."}
       actions={
         home ? (
           <div className="flex flex-wrap gap-2">
             {property ? (
-              <Button size="sm" variant="outline" onClick={() => setEditing({ kind: "details", index })}>
+              <Button size="sm" variant="outline" onClick={() => editProperty("details", property)}>
                 <Pencil className="size-3.5" /> Edit home details
               </Button>
             ) : null}
-            <Button size="sm" variant={property ? "outline" : "default"} onClick={() => setEditing({ kind: "details", index: null })}>
+            <Button size="sm" variant={property ? "outline" : "default"} onClick={() => editProperty("details")}>
               <Plus className="size-3.5" /> Add a property
             </Button>
           </div>
@@ -224,27 +287,32 @@ export function CustomerMyHomeView() {
         <CenteredSpinner label="Loading your home…" className="min-h-64" />
       ) : (
         <div className="space-y-4">
-          {properties.length > 1 ? (
+          {properties.length > 0 && (properties.length > 1 || hasUnassigned || !property) ? (
             <div className="flex flex-wrap gap-2" role="tablist" aria-label="Properties">
-              {properties.map((item, i) => (
+              {properties.filter((item) => item._id).map((item) => (
                 <button
-                  key={item._id || i}
+                  key={item._id}
                   type="button"
                   role="tab"
-                  aria-selected={i === index}
-                  onClick={() => setSelected(i)}
-                  className={cn(
-                    "rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
-                    i === index ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card hover:border-primary/40",
-                  )}
+                  aria-selected={item._id === scope}
+                  onClick={() => selectProperty(item._id!)}
+                  className={tabClass(item._id === scope)}
                 >
-                  {item.label || item.address || `Property ${i + 1}`}
+                  {propertyName(item)}
                 </button>
               ))}
+              {hasUnassigned || !property ? (
+                <button type="button" role="tab" aria-selected={scope === null} onClick={() => selectProperty(null)}
+                  className={tabClass(scope === null)}>Unassigned</button>
+              ) : null}
             </div>
           ) : null}
 
-          {!property ? (
+          {!property && properties.length ? (
+            <p className="rounded-lg border border-input bg-card px-4 py-3 text-sm text-muted-foreground">
+              {hasUnassigned ? "Choose “Assign property” on a record to put it under the right home or unit. If records share equipment, assign the equipment first." : "All records have a property."}
+            </p>
+          ) : !property ? (
             <div className="rounded-xl border border-dashed border-input bg-card px-6 py-10 text-center">
               <span className="mx-auto flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary">
                 <Home className="size-5" aria-hidden />
@@ -253,7 +321,7 @@ export function CustomerMyHomeView() {
               <p className="mx-auto mt-1 max-w-md text-xs text-muted-foreground">
                 Save your address, home details and notes for technicians (gate code, pets, shut-offs) so they&apos;re ready when you book.
               </p>
-              <Button size="sm" className="mt-4" onClick={() => setEditing({ kind: "details", index: null })}>
+              <Button size="sm" className="mt-4" onClick={() => editProperty("details")}>
                 <Plus className="size-3.5" /> Add a property
               </Button>
             </div>
@@ -263,14 +331,14 @@ export function CustomerMyHomeView() {
                 title="Home details"
                 action={
                   <div className="flex gap-1">
-                    <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setEditing({ kind: "details", index })}>
+                    <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => editProperty("details", property)}>
                       Edit
                     </Button>
                     <Button
                       size="sm"
                       variant="ghost"
                       className="h-7 px-2 text-xs text-destructive hover:text-destructive"
-                      onClick={() => void removeRow("properties", properties, index, property?.label || property?.address || "This property")}
+                      onClick={() => removeRow("properties", home.properties, property, propertyName(property))}
                       disabled={saving}
                     >
                       Remove
@@ -299,13 +367,13 @@ export function CustomerMyHomeView() {
               <Card
                 title="For your technician"
                 action={
-                  <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setEditing({ kind: "notes", index })}>
+                  <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => editProperty("notes", property)}>
                     Edit
                   </Button>
                 }
               >
                 <HomeLocationMap
-                  key={property._id || index}
+                  key={property._id}
                   address={[property.address, property.city, property.state, property.zip].filter(Boolean).join(", ")}
                   street={property.address || ""}
                   city={property.city || ""}
@@ -332,7 +400,7 @@ export function CustomerMyHomeView() {
           <Card
             title="Equipment and systems"
             action={
-              <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setEditing({ kind: "equipment", index: null })}>
+              <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => editEquipment()}>
                 <Plus className="size-3.5" /> Add equipment
               </Button>
             }
@@ -350,7 +418,7 @@ export function CustomerMyHomeView() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-input">
-                    {equipmentPage.pageItems.map(({ item, i }) => (
+                    {equipmentPage.pageItems.map((item, i) => (
                       <tr key={item._id || i}>
                         <td className="px-4 py-2.5 sm:px-5">
                           <div className="flex items-center gap-3">
@@ -375,7 +443,11 @@ export function CustomerMyHomeView() {
                           <EquipmentWarrantyLines item={item} home={home} />
                         </td>
                         <td className="px-4 py-2.5 text-right whitespace-nowrap sm:px-5">
-                          <Button size="icon" variant="ghost" className="size-7" aria-label={`Edit ${item.name}`} onClick={() => setEditing({ kind: "equipment", index: i })}>
+                          {!scope ? <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" aria-label={`Assign property for ${item.name}`}
+                            disabled={saving} onClick={() => assignEquipment(item)}>Assign property</Button> : null}
+                          {item._id ? <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" aria-label={`Add reminder for ${item.name}`}
+                            onClick={() => editReminder(undefined, item)}><BellPlus className="size-3.5" /> Add reminder</Button> : null}
+                          <Button size="icon" variant="ghost" className="size-7" aria-label={`Edit ${item.name}`} onClick={() => editEquipment(item)}>
                             <Pencil className="size-3.5" />
                           </Button>
                           <Button
@@ -384,7 +456,7 @@ export function CustomerMyHomeView() {
                             className="size-7 text-muted-foreground hover:text-destructive"
                             aria-label={`Remove ${item.name}`}
                             disabled={saving}
-                            onClick={() => void removeRow("equipment", equipment, i, item.name)}
+                            onClick={() => removeRow("equipment", home.equipment, item, item.name)}
                           >
                             <Trash2 className="size-3.5" />
                           </Button>
@@ -408,6 +480,7 @@ export function CustomerMyHomeView() {
           </Card>
 
           <CustomerWarranties
+            propertyId={scope}
             frame={(action, body) => (
               <Card title="Warranties" action={action}>
                 {body}
@@ -417,9 +490,9 @@ export function CustomerMyHomeView() {
 
           <div className="grid gap-4 lg:grid-cols-2">
             <Card
-              title="People at this home"
+              title="People on your account"
               action={
-                <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setEditing({ kind: "member", index: null })}>
+                <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => editMember()}>
                   <Plus className="size-3.5" /> Add person
                 </Button>
               }
@@ -438,7 +511,7 @@ export function CustomerMyHomeView() {
                         </span>
                       </span>
                       <span className="hidden shrink-0 text-xs text-muted-foreground sm:block">{labelOf(ACCESS_LEVELS, member.access || "contact_only")}</span>
-                      <Button size="icon" variant="ghost" className="size-7" aria-label={`Edit ${member.name}`} onClick={() => setEditing({ kind: "member", index: i })}>
+                      <Button size="icon" variant="ghost" className="size-7" aria-label={`Edit ${member.name}`} onClick={() => editMember(member)}>
                         <Pencil className="size-3.5" />
                       </Button>
                       <Button
@@ -447,7 +520,7 @@ export function CustomerMyHomeView() {
                         className="size-7 text-muted-foreground hover:text-destructive"
                         aria-label={`Remove ${member.name}`}
                         disabled={saving}
-                        onClick={() => void removeRow("household", household, i, member.name)}
+                        onClick={() => removeRow("household", home.household, member, member.name)}
                       >
                         <Trash2 className="size-3.5" />
                       </Button>
@@ -501,17 +574,17 @@ export function CustomerMyHomeView() {
           <Card
             title="Your maintenance year"
             action={
-              <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setEditing({ kind: "reminder", index: null })}>
+              <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => editReminder()}>
                 <Plus className="size-3.5" /> Add reminder
               </Button>
             }
           >
             {reminders.length || proReminders.length ? (
               <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-                {MONTHS.map((month, m) => {
-                  const items = reminders.map((item, i) => ({ item, i })).filter(({ item }) => item.month === m + 1);
-                  // Saved as a plain day (midnight UTC), so the month is read in UTC too.
-                  const fromPros = proReminders.filter((item) => new Date(item.dueAt as string).getUTCMonth() === m);
+                {[...MONTHS, "Unscheduled"].map((month, m) => {
+                  const items = reminders.filter((item) => reminderMonth(item) === m);
+                  const fromPros = proReminders.filter((item) => reminderMonth(item) === m);
+                  if (m === 12 && !items.length && !fromPros.length) return null;
                   const now = new Date().getMonth() === m;
                   return (
                     <li
@@ -524,15 +597,18 @@ export function CustomerMyHomeView() {
                     >
                       <p className="text-xs font-semibold">{month}</p>
                       <ul className="mt-1 space-y-1">
-                        {items.map(({ item, i }) => (
+                        {items.map((item, i) => (
                           <li key={item._id || i}>
                             <button
                               type="button"
-                              onClick={() => setEditing({ kind: "reminder", index: i })}
+                              onClick={() => editReminder(item)}
                               className="w-full text-left text-xs leading-snug text-foreground hover:text-primary"
                             >
                               {item.title}
+                              <span className="block text-muted-foreground">{linkedEquipmentName(home.equipment, item)}</span>
                             </button>
+                            {!scope ? <Button size="xs" variant="link" className="h-auto p-0 text-xs" aria-label={`Assign property for ${item.title}`}
+                              disabled={saving} onClick={() => assignReminder(item)}>Assign property</Button> : null}
                           </li>
                         ))}
                         {fromPros.map((item) => (
@@ -544,9 +620,13 @@ export function CustomerMyHomeView() {
                             >
                               {item.title}
                               <span className="block text-muted-foreground">
-                                {formatShortDate(item.dueAt)} · Added by {item.addedBy.companyName}
+                                {item.dueAt ? `${formatShortDate(item.dueAt)} · ` : ""}Added by {item.addedBy.companyName}
                               </span>
                             </button>
+                            {!knownProperty(properties, item.propertyId) ? <Button size="xs" variant="link" className="h-auto p-0 text-xs"
+                              aria-label={`Assign property for ${item.title}`} disabled={saving} onClick={() => assignReminder(item)}>Assign property</Button> : !scope ? (
+                                <span className="block text-xs text-muted-foreground">The equipment and issued property differ. Ask the issuing pro to correct the link.</span>
+                              ) : null}
                           </li>
                         ))}
                       </ul>
@@ -568,23 +648,6 @@ export function CustomerMyHomeView() {
                 {showHiddenReminders ? "Don't show hidden" : `Show hidden (${hiddenReminders})`}
               </Button>
             ) : null}
-            {editing?.kind === "reminder" && editing.index != null ? (
-              <div className="mt-3 flex justify-end">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-7 text-xs text-destructive hover:text-destructive"
-                  disabled={saving}
-                  onClick={() => {
-                    const at = editing.index as number;
-                    setEditing(null);
-                    void removeRow("reminders", reminders, at, reminders[at]?.title || "this reminder");
-                  }}
-                >
-                  <Trash2 className="size-3.5" /> Remove “{reminders[editing.index]?.title}”
-                </Button>
-              </div>
-            ) : null}
           </Card>
 
           {/* Who can read these details on jobs (Pro / technician / contractor job pages). */}
@@ -594,53 +657,58 @@ export function CustomerMyHomeView() {
 
       {editing && (editing.kind === "details" || editing.kind === "notes") ? (
         <PropertyDialog
-          key={`${editing.kind}-${editing.index}`}
+          key={`${editing.kind}-${editing.initial._id || "new"}`}
           open
           mode={editing.kind}
           onOpenChange={(open) => !open && setEditing(null)}
-          initial={editing.index != null ? properties[editing.index] : { techNotes: {} }}
+          initial={editing.initial}
           saving={saving}
-          onSave={(value) => void saveProperty(value)}
+          onSave={(value) => void saveProperty(editing, value)}
         />
       ) : null}
       {editing?.kind === "equipment" ? (
         <EquipmentDialog
-          key={`eq-${editing.index}`}
+          key={`eq-${editing.initial._id || "new"}`}
           open
           onOpenChange={(open) => !open && setEditing(null)}
-          initial={editing.index != null ? equipment[editing.index] : { name: "" }}
+          initial={editing.initial}
           saving={saving}
-          onSave={(value) => void saveRow("equipment", equipment, value)}
+          onSave={(value) => void finish(saveSection("equipment", editedRows(editing, value), "Saved", editing.baseline))}
         />
       ) : null}
       {editing?.kind === "member" ? (
         <MemberDialog
-          key={`m-${editing.index}`}
+          key={`m-${editing.initial._id || "new"}`}
           open
           onOpenChange={(open) => !open && setEditing(null)}
-          initial={editing.index != null ? household[editing.index] : { name: "", access: "contact_only" }}
+          initial={editing.initial}
           saving={saving}
-          onSave={(value) => void saveRow<HouseholdMember>("household", household, value)}
+          onSave={(value) => void finish(saveSection("household", editedRows(editing, value), "Saved", editing.baseline))}
         />
       ) : null}
-      {editing?.kind === "reminder" ? (
+      {editing?.kind === "reminder" && home ? (
         <ReminderDialog
-          key={`r-${editing.index}`}
+          key={`r-${editing.initial._id || "new"}`}
           open
           onOpenChange={(open) => !open && setEditing(null)}
-          initial={editing.index != null ? reminders[editing.index] : { title: "", month: new Date().getMonth() + 1, enabled: true }}
+          initial={editing.initial}
+          equipment={home.equipment.filter((asset) => inProperty(home, asset, knownProperty(properties, editing.initial.propertyId)))}
           saving={saving}
-          onSave={(value) => void saveRow<MaintenanceReminder>("reminders", reminders, value)}
+          onSave={(value) => void finish(saveSection("reminders", editedRows(editing, value), "Saved", editing.baseline))}
+          onRemove={editing.original ? () => removeRow("reminders", editing.baseline, editing.initial, editing.initial.title, () => setEditing(null)) : undefined}
         />
       ) : null}
       {proReminder ? (
         <ProReminderDialog
           item={proReminder}
+          equipment={home?.equipment || []}
           saving={saving}
+          onAssign={!knownProperty(properties, proReminder.propertyId) ? () => assignReminder(proReminder) : undefined}
           onClose={() => setProReminderId(null)}
           onHide={() => void setHidden(proReminder.id, !proReminder.hidden).then((done) => done && setProReminderId(null))}
         />
       ) : null}
+      {assignment && home ? <AssignPropertyDialog home={home} assignment={assignment} saving={saving} onClose={() => setAssignment(null)} /> : null}
       {confirmRemove.dialog}
     </PortalPage>
   );

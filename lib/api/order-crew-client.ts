@@ -49,8 +49,8 @@ export async function removeOrderContractor(orderId: string, contractorId: strin
 }
 
 /** Pro: approve the crew's completion — the order goes to the customer for sign-off, and `homeEntries` to their My home. */
-export async function approveOrderCompletion(orderId: string, note = "", homeEntries: HomeEntryInput[] = []) {
-  return dataOf(await postData(providerOrdersApi.completionApprove(orderId), { note, homeEntries }, { silent: true }));
+export async function approveOrderCompletion(orderId: string, note = "", homeEntries: HomeEntryInput[] = [], laborWarrantyDecision?: "not_applicable") {
+  return dataOf(await postData(providerOrdersApi.completionApprove(orderId), { note, homeEntries, laborWarrantyDecision }, { silent: true }));
 }
 
 /** Pro: send the crew's completion back for re-work. */

@@ -123,7 +123,7 @@ export function useWorkEquipment(work: HomeEntryWork): HomeEquipmentOption[] | u
   });
   if (error) return [];
   if (!data) return undefined;
-  return (data.available ? data.equipment || [] : []).map((item) => ({ id: item.id, name: item.name }));
+  return (data.available && data.matchedAddress ? data.equipment || [] : []).map((item) => ({ id: item.id, name: item.name }));
 }
 
 function DraftFields({
@@ -310,6 +310,29 @@ export function AddEntryButtons({ onAdd, disabled }: { onAdd: (variant: EntryVar
         </Button>
       ))}
     </div>
+  );
+}
+
+/** Only the approving Pro can make this decision. Unchecked with no labor entry means decide later. */
+export function ProCompletionEntries({ noLabor, onNoLabor, ...props }: {
+  noLabor: boolean;
+  onNoLabor: (value: boolean) => void;
+  work: HomeEntryWork;
+  drafts: EntryDraft[];
+  onChange: (drafts: EntryDraft[]) => void;
+  disabled?: boolean;
+  showErrors?: boolean;
+}) {
+  return (
+    <>
+      <HomeEntryDraftsEditor {...props} onChange={(next) => {
+        if (next.some((draft) => draft.variant === "labor")) onNoLabor(false);
+        props.onChange(next);
+      }} />
+      {!props.drafts.some((draft) => draft.variant === "labor") ? (
+        <label className="flex items-center gap-2 text-sm"><Checkbox checked={noLabor} disabled={props.disabled} onCheckedChange={(checked) => onNoLabor(checked === true)} /> No labor warranty applies</label>
+      ) : null}
+    </>
   );
 }
 

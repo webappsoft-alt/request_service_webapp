@@ -146,6 +146,8 @@ async function loadDirectory(init: RequestInit): Promise<LocationDirectory> {
   try {
     const response = await fetch(`${base}/${publicApi.locations}`, {
       ...init,
+      // Build/runtime must not hang for 60s+ if the API is up but stalled.
+      signal: init.signal ?? AbortSignal.timeout(10_000),
       headers: { Accept: "application/json" },
     });
     if (!response.ok) return STATIC_DIRECTORY;

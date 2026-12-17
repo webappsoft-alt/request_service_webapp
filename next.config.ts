@@ -5,6 +5,8 @@ const nextConfig: NextConfig = {
   // Metadata in the <head> of every response, not streamed into <body> for browsers, so each
   // article's title, description, and keywords are in the page source.
   htmlLimitedBots: /.*/,
+  // Low-CPU servers (1 static worker) can exceed the default 60s on marketing location pages.
+  staticPageGenerationTimeout: 180,
   transpilePackages: ["ckeditor5", "@ckeditor/ckeditor5-react"],
   images: {
     // AVIF first (smaller hero/LCP bytes), WebP fallback; source URLs are unchanged.

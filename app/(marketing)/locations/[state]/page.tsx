@@ -6,8 +6,9 @@ import { getLocationDirectory } from "@/lib/data/locations";
 import { publicPaths } from "@/lib/public-paths";
 import type { PageParams } from "@/lib/page-props";
 
-export async function generateStaticParams() {
-  return (await getLocationDirectory()).states.map((state) => ({ state: state.slug }));
+/** Same as city pages: render on first request, then cache. Avoids slow API hangs during `next build`. */
+export function generateStaticParams() {
+  return [];
 }
 
 /** Admin-managed directory: re-render to pick up added / hidden cities. */

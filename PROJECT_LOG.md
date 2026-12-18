@@ -65,6 +65,15 @@ Modules, layout, notification channels and API conventions: see
 
 Newest first. Format: **what** — why · files.
 
+### 2026-12-19
+
+- **Admin: Scrape History live status (client request)** (API part in the backend log).
+  - New banner under the 4 summary cards and in the Run details card. While a run works it shows "Currently scraping: State → City (Category) — Updated … ago" with a green pulse; otherwise "Last stopped at: … — status". It updates from the `scrape:progress` socket event, with the listener removed on unmount. A status change reloads the list or run once (debounced).
+  - The list is no longer reloaded when you come back to the tab within 30 s.
+  - Fix: the run page went blank while the run was loading ("Cannot read properties of null (reading 'value')"): the socket override was read before the run and before any event.
+  - ESLint clean.
+  - Files: `admin/src/components/shared/scrape-live-status.jsx` (new), `admin/src/lib/realtime/scrape-progress.js` (new), `admin/src/components/shared/scrape-history.jsx`, `admin/src/pages/scrape-run-detail.jsx`.
+
 ### 2026-12-18
 
 - **Admin console: dashboard load (query-targeting audit #2, #3)** (API part in the backend log). Same layout and figures. ESLint on the changed files: only the 3 unused-import errors `dashboard.jsx` already had.

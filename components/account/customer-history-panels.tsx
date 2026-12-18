@@ -91,7 +91,8 @@ function UploadDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (doc
     }
     setBusy(true);
     try {
-      const uploaded = await uploadAnyFile(file);
+      // The customer's own records (reports, receipts, photos): private storage, signed link.
+      const uploaded = await uploadAnyFile(file, {}, { visibility: "private" });
       const url = extractUploadedUrl(uploaded.data);
       if (!url) throw new Error("The upload didn't return a link. Try again.");
       const doc = await saveCustomerDocument({

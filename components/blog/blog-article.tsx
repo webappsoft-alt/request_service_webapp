@@ -36,6 +36,7 @@ import { formatDate } from "@/lib/format";
 import { articleJsonLd, breadcrumbJsonLd } from "@/lib/json-ld";
 import { buildMetadata } from "@/lib/seo";
 import type { PublicBlogItem } from "@/lib/types";
+import { sanitizeRichText } from "@/lib/rich-text";
 
 /**
  * One article page for both blogs: /blog/[slug] (customer) and /pros/blog/[slug] (Pro).
@@ -198,8 +199,9 @@ export async function BlogArticle({ slug, site }: { slug: string; site: BlogSite
 
   const isHtml =
     typeof rawContent === "string" && /<[a-z][\s\S]*>/i.test(rawContent);
+  // Same allowlist as the API (lib/rich-text.ts), also for articles stored before it sanitized.
   const bodyHtml = isHtml
-    ? stripLeadingSummary(stripLeadingCover(String(rawContent), image), description)
+    ? sanitizeRichText(stripLeadingSummary(stripLeadingCover(String(rawContent), image), description))
     : "";
 
   const stats = [

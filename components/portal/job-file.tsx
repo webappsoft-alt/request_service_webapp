@@ -101,6 +101,7 @@ import type { Estimate, Invoice, Job } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { QuoteAnswersCard } from "@/components/portal/quote-answers-card";
 import { StatusPill } from "@/components/portal/status-pill";
+import { sanitizeRichText } from "@/lib/rich-text";
 
 export function JobFileChrome({
   job,
@@ -256,8 +257,10 @@ function fileSize(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+/** Allowlist sanitizing (lib/rich-text.ts). Previous: only <script> blocks were removed, so event
+ * handlers and javascript: links survived. */
 function safeHtml(html: string) {
-  return html.replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "");
+  return sanitizeRichText(html);
 }
 
 export function JobSummaryTab({

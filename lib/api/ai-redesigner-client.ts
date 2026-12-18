@@ -129,7 +129,8 @@ export const ROOM_PHOTO_MAX_BYTES = 15 * 1024 * 1024;
 
 /** Uploads the room photo to our storage; the server only accepts photos from there. */
 export async function uploadRoomPhoto(file: File) {
-  const response = await uploadFile(file);
+  // Personal home photo: private storage, signed link (the AI server reads it from storage).
+  const response = await uploadFile(file, {}, { visibility: "private" });
   const url = extractUploadedUrl(response.data);
   if (!url) throw new Error("Upload failed. Please try again.");
   return url;

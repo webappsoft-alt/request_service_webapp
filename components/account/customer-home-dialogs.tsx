@@ -161,7 +161,8 @@ export function PhotoField({ label, url, onChange }: { label: string; url: strin
     }
     setBusy(true);
     try {
-      const response = await uploadFile(file);
+      // Home / equipment photos are private: signed link, shared only through the records that show it.
+      const response = await uploadFile(file, {}, { visibility: "private" });
       const next = extractUploadedUrl(response.data);
       if (!next) throw new Error("The upload didn't return a link. Try again.");
       onChange(next);

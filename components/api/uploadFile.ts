@@ -163,9 +163,13 @@ function toUploadError(error: unknown, fallback: string): UploadError {
   return { message: extractErrorMessage(error) || fallback };
 }
 
+/** private: stored privately and returned as a signed API link (room / home photos). Default public. */
+export type UploadVisibility = "public" | "private";
+
 export async function uploadFile(
   file: File,
   header2: Record<string, string> = {},
+  { visibility = "public" }: { visibility?: UploadVisibility } = {},
 ): Promise<AxiosResponse> {
   const check = isValidFileType(file);
   if (!check) {
@@ -180,6 +184,7 @@ export async function uploadFile(
   try {
     return await axios.post(buildUrl(imageUpload), formData, {
       headers: authHeaders(header2),
+      ...(visibility === "private" ? { params: { visibility } } : {}),
     });
   } catch (error) {
     throw toUploadError(error, "Failed to upload image. Try again later.");
@@ -206,6 +211,7 @@ export async function uploadDoc(
 export async function uploadAnyFile(
   file: File,
   header2: Record<string, string> = {},
+  { visibility = "public" }: { visibility?: UploadVisibility } = {},
 ): Promise<AxiosResponse> {
   const check = validateAttachmentFile(file);
   if (!check.valid) {
@@ -219,6 +225,7 @@ export async function uploadAnyFile(
   try {
     return await axios.post(buildUrl(FileUpload), formData, {
       headers: authHeaders(header2),
+      ...(visibility === "private" ? { params: { visibility } } : {}),
     });
   } catch (error) {
     throw toUploadError(error, "Failed to upload file. Try again later.");

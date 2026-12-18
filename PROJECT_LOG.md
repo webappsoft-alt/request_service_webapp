@@ -65,6 +65,11 @@ Modules, layout, notification channels and API conventions: see
 
 Newest first. Format: **what** — why · files.
 
+### 2026-12-18
+
+- **Labor warranty prompt on every send and draft payment** (client request; API part in the backend log). Why: if the pre-check was skipped or failed (older draft, lookup error), Send just failed with the server's 409, and payments on drafts were never asked. Now when the API answers `LABOR_WARRANTY_DECISION_REQUIRED`, the Yes/No prompt opens; after "No labor warranty applies" or a labor warranty is saved, the send or payment is retried once. Cancel shows "Invoice not sent / Payment not recorded. Choose whether a labor warranty applies first." Sent and paid invoices never see the prompt. The payment request is now silent so the payment dialog shows one error toast. `lib/api/home-entries.ts` (`withLaborDecision`), `lib/api/crm-client.ts` (`sendInvoice`, `recordInvoicePayment`), `components/portal/home-entries/before-invoice.tsx` (handler + "Save and record payment").
+- **Test files removed from the repo** (client request). Deleted `test/customer-home-records.test.mjs` and `test/home-section-delta.test.mjs` and the `test:home-warranty` script in `package.json`. Still in git history (commit `abb478a`).
+
 ### 2026-12-17
 
 - **Audit fixes, phase 1** (client request; API part in the backend log).

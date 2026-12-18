@@ -14,9 +14,17 @@ import {
 import { refreshHomeEntries } from "@/components/portal/home-entries/entries-card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { createHomeEntry, listHomeEntries, recordNoLaborWarranty, type HomeEntryRef, type HomeEntryWork } from "@/lib/api/home-entries";
+import {
+  createHomeEntry,
+  listHomeEntries,
+  recordNoLaborWarranty,
+  setLaborDecisionHandler,
+  type HomeEntryRef,
+  type HomeEntryWork,
+} from "@/lib/api/home-entries";
 
-type Step = "convert" | "send";
+/** convert: creating a draft (may skip). send / pay: the API refused to issue the original invoice without a decision. */
+type Step = "convert" | "send" | "pay";
 type Ask = { work: HomeEntryWork; step: Step; resolve: (goOn: boolean) => void };
 
 /** Set while BeforeInvoicePrompt is mounted. */
@@ -41,7 +49,27 @@ export async function askBeforeInvoice(ref: HomeEntryRef, step: Step): Promise<b
   }
 }
 
-/** Mounted once in the Pro portal; askBeforeInvoice() opens it. */
+/**
+ * The API said this invoice needs the decision (an older draft, a skipped or failed preflight, or a
+ * payment on a draft). Always asks, whatever the preflight thought; false if it can't or the Pro cancels.
+ */
+async function askAfterRefusal(invoiceId: string, step: "send" | "pay"): Promise<boolean> {
+  let work: HomeEntryWork | null = null;
+  try {
+    work = (await listHomeEntries({ invoiceId })).work;
+  } catch (err) {
+    toast.error(extractErrorMessage(err));
+    return false;
+  }
+  if (!work || !showPrompt) return false;
+  const found = work;
+  return new Promise<boolean>((resolve) => {
+    if (showPrompt) showPrompt({ work: found, step, resolve });
+    else resolve(false);
+  });
+}
+
+/** Mounted once in the Pro portal; askBeforeInvoice() and a refused send / payment open it. */
 export function BeforeInvoicePrompt() {
   const [ask, setAsk] = useState<Ask | null>(null);
   const active = useRef<Ask | null>(null);
@@ -51,10 +79,12 @@ export function BeforeInvoicePrompt() {
       active.current = request;
       setAsk(request);
     };
+    setLaborDecisionHandler(askAfterRefusal);
     return () => {
       active.current?.resolve(false);
       active.current = null;
       showPrompt = null;
+      setLaborDecisionHandler(null);
     };
   }, []);
   if (!ask) return null;
@@ -103,7 +133,7 @@ function PromptDialog({ ask, onDone }: { ask: Ask; onDone: (goOn: boolean) => vo
         <DialogHeader>
           <DialogTitle>Does this work have a labor warranty?</DialogTitle>
           <DialogDescription>
-            Record your decision for this {work.jobId ? "job" : "order"} before issuing its original invoice. Equipment warranties and reminders are separate and optional.
+            Record your decision for this {work.jobId ? "job" : "order"} before {step === "pay" ? "recording a payment on its draft original invoice" : "issuing its original invoice"}. Equipment warranties and reminders are separate and optional.
           </DialogDescription>
         </DialogHeader>
         <fieldset className="grid gap-2" disabled={saving}>
@@ -120,7 +150,7 @@ function PromptDialog({ ask, onDone }: { ask: Ask; onDone: (goOn: boolean) => vo
           </Button>
           <Button type="button" disabled={!choice || saving} onClick={() => void save()}>
             {saving ? <Loader2 className="size-4 animate-spin" /> : null}
-            {step === "convert" ? "Save and create draft" : "Save and issue invoice"}
+            {step === "convert" ? "Save and create draft" : step === "pay" ? "Save and record payment" : "Save and issue invoice"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -11,6 +11,7 @@ import type {
 } from "@/lib/data/crm-people";
 import { dedupeCalendarEvents, employeeName, isSyntheticCalendarId, taskCalendarSlot, type PortalCalendarEvent, type PortalEmployee, type PortalEmployeeDetail, type PortalEventKind, type PortalRequest, type PortalTimeWindow, type PortalEmployeeWorkingHours } from "@/lib/data/portal";
 import { lineExtras } from "@/lib/estimate-line-extras";
+import { withLaborDecision } from "@/lib/api/home-entries";
 import type { Estimate, EstimateActivity, EstimateSiteVisitRecord, EstimateStatus, Invoice, Job, Payment, ServiceAddress } from "@/lib/types";
 import {
   crmIdOf,
@@ -2454,7 +2455,10 @@ export async function updateInvoiceAttachments(
 export async function sendInvoice(id: string) {
   const invoiceRef = requireInvoiceId(id);
   // Silent: the Send buttons show the one toast (e.g. the $0 / warranty rule).
-  const response = await postData(providerCrmApi.invoiceSend(invoiceRef), undefined, { silent: true });
+  // A first send of an original invoice may need the labor warranty decision: the prompt opens, then it retries.
+  const response = await withLaborDecision(invoiceRef, "send", () =>
+    postData(providerCrmApi.invoiceSend(invoiceRef), undefined, { silent: true }),
+  );
   invalidateGetCache(providerCrmApi.invoices);
   invalidateGetCache(providerCrmApi.invoice(invoiceRef));
   const data =
@@ -2488,7 +2492,9 @@ export async function getInvoice(id: string): Promise<Invoice | null> {
 
 export async function recordInvoicePayment(invoiceId: string, payment: Payment) {
   const invoiceRef = requireInvoiceId(invoiceId);
-  const response = await postData(providerCrmApi.invoicePayments(invoiceRef), {
+  // Paying a draft original invoice issues it, so it may need the labor decision first (prompt, then retry).
+  // Silent: the payment dialog shows the one error toast.
+  const response = await withLaborDecision(invoiceRef, "pay", () => postData(providerCrmApi.invoicePayments(invoiceRef), {
     amount: payment.amount,
     method: payment.method,
     scheduleId: payment.scheduleId || null,
@@ -2497,7 +2503,7 @@ export async function recordInvoicePayment(invoiceId: string, payment: Payment) 
     proofUrl: payment.proofUrl || "",
     ...(payment.paidAt ? { paidAt: payment.paidAt } : {}),
     ...(payment.dueAt ? { dueAt: payment.dueAt } : {}),
-  });
+  }, { silent: true }));
   invalidateGetCache(providerCrmApi.invoices);
   invalidateGetCache(providerCrmApi.invoice(invoiceRef));
   invalidateGetCache(providerCrmApi.payments);

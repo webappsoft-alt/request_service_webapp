@@ -36,6 +36,41 @@ export type HomeEntryList = {
   window: { open: boolean; reason: string | null; message: string };
 };
 
+/** The API's 409 when the original invoice is issued (sent, or paid while still a draft) before a labor decision. */
+export const LABOR_DECISION_REQUIRED = "LABOR_WARRANTY_DECISION_REQUIRED";
+
+export function isLaborDecisionError(error: unknown): boolean {
+  const data = (error as { response?: { status?: number; data?: { code?: unknown } } } | null)?.response;
+  return data?.status === 409 && data.data?.code === LABOR_DECISION_REQUIRED;
+}
+
+/** Opens the Yes/No labor warranty prompt for this invoice; true once a decision is saved. Set by BeforeInvoicePrompt. */
+type LaborDecisionAsk = (invoiceId: string, step: "send" | "pay") => Promise<boolean>;
+let askLaborDecision: LaborDecisionAsk | null = null;
+
+export function setLaborDecisionHandler(handler: LaborDecisionAsk | null) {
+  askLaborDecision = handler;
+}
+
+/**
+ * Runs an issuing request (send, or a payment on a draft). If the API asks for the labor decision,
+ * the prompt opens and the request is retried once after the Pro answers. Cancelling ends with a
+ * plain message, never the raw 409. Any other error is passed through unchanged.
+ */
+export async function withLaborDecision<T>(invoiceId: string, step: "send" | "pay", run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (!isLaborDecisionError(error) || !askLaborDecision) throw error;
+    if (!(await askLaborDecision(invoiceId, step))) {
+      throw new Error(step === "send"
+        ? "Invoice not sent. Choose whether a labor warranty applies first."
+        : "Payment not recorded. Choose whether a labor warranty applies first.");
+    }
+    return run();
+  }
+}
+
 function dataOf<T>(response: unknown): T {
   const root = response as { data?: T } | null;
   return (root?.data !== undefined ? root.data : response) as T;

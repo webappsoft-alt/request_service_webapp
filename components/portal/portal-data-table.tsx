@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, ArrowUpDown, Download, Loader2, MoreHorizontal, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -73,6 +73,7 @@ export function PortalDataTable<T>({
   isRowBusy,
   rowClassName,
   hideSearch = false,
+  urlQuery,
 }: {
   rows: T[];
   rowKey: (row: T) => string;
@@ -101,6 +102,11 @@ export function PortalDataTable<T>({
   rowClassName?: (row: T) => string | undefined;
   /** Hide the search box (tables whose API has no search). */
   hideSearch?: boolean;
+  /**
+   * The page's current `?q=` (useSearchParams). Client-side tables follow it when it changes, e.g.
+   * a second header search while the list is open (C04). Previous: read once on first render.
+   */
+  urlQuery?: string;
 }) {
   const router = useRouter();
   const isServer = Boolean(serverPagination);
@@ -116,6 +122,11 @@ export function PortalDataTable<T>({
   const [sortId, setSortId] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [page, setPage] = useState(1);
+  useEffect(() => {
+    if (urlQuery === undefined) return;
+    setQuery(urlQuery);
+    setPage(1);
+  }, [urlQuery]);
 
   const letterControlled = Boolean(serverPagination?.onLetterChange);
   const activeLetter = letterControlled ? (serverPagination?.letter ?? "") : letter;

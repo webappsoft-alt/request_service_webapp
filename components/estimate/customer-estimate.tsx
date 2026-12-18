@@ -69,6 +69,12 @@ import {
 } from "@/store/customerQuotesSlice";
 import { splitEstimateNotesAndChangeRequests } from "@/lib/data/estimate-change-requests";
 import { estimateStatusToneClass } from "@/lib/data/estimate-v2-status";
+import {
+  canCustomerChangeEstimate,
+  customerSignBlock,
+  hasCustomerSignableStatus,
+  isEstimatePastExpiry,
+} from "@/lib/estimate-sign";
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -409,6 +415,11 @@ function mapPublicEstimateToSnapshot(
     total: numberValue(estimate.total),
     createdAt: toIso(estimate.createdAt) || new Date().toISOString(),
     status: stringValue(estimate.status) || undefined,
+    // Public link: providerAvailability; signed-in API: the raw providerHold.
+    providerOnHold: Boolean(
+      asRecord(estimate.providerAvailability) ||
+        stringValue(asRecord(estimate.providerHold)?.state),
+    ),
     companySignedBy: companySignedBy || undefined,
     companySignedAt: companySignedAt || undefined,
     companySignatureDataUrl: companySignatureDataUrl || undefined,
@@ -469,16 +480,6 @@ function mapPublicEstimateToSnapshot(
 
 function isMongoObjectId(value: string) {
   return /^[a-fA-F0-9]{24}$/.test(String(value || "").trim());
-}
-
-function canCustomerSignStatus(status?: string) {
-  const value = String(status || "").toLowerCase();
-  return (
-    value === "sent" ||
-    value === "finalized" ||
-    value === "draft" ||
-    value === "changes_requested"
-  );
 }
 
 function customerStatusLabel(status?: string, hasUpdates = false) {
@@ -692,16 +693,23 @@ export function CustomerEstimatePage({
         .catch(() => undefined);
     });
   }, [estimateId, accessKey, viaUserApi]);
-  const canSign = Boolean(
-    snapshot && !approval && canCustomerSignStatus(snapshot.status),
-  );
+  // Same rules as the API (lib/estimate-sign.ts). Previous (C01): draft / finalized showed Accept
+  // and expiresAt was ignored, so the server rejected the signature.
+  const signBlock = snapshot && !approval ? customerSignBlock(snapshot) : "";
+  const canSign = Boolean(snapshot && !approval && !signBlock);
   const canRequestChanges = Boolean(
-    snapshot && !approval && canCustomerSignStatus(snapshot.status),
+    snapshot && !approval && canCustomerChangeEstimate(snapshot),
+  );
+  const expiredByDate = Boolean(
+    snapshot &&
+      !approval &&
+      hasCustomerSignableStatus(snapshot.status) &&
+      isEstimatePastExpiry(snapshot.expiresAt),
   );
   const preparing =
     Boolean(snapshot) &&
     !approval &&
-    !canCustomerSignStatus(snapshot?.status) &&
+    !hasCustomerSignableStatus(snapshot?.status) &&
     snapshot?.status !== "rejected" &&
     snapshot?.status !== "expired" &&
     snapshot?.status !== "accepted" &&
@@ -1072,7 +1080,23 @@ export function CustomerEstimatePage({
           </div>
         ) : null}
 
-        {preparing && snapshot.status !== "inspected" ? (
+        {snapshot.providerOnHold && !approval ? (
+          <div className="rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950 print:hidden">
+            {signBlock}
+          </div>
+        ) : expiredByDate ? (
+          <div className="rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950 print:hidden">
+            {signBlock} You can still request changes or decline it.
+          </div>
+        ) : null}
+
+        {preparing && snapshot.status === "finalized" && !snapshot.providerOnHold ? (
+          <div className="rounded-md border border-sky-200 bg-sky-50 p-4 text-sm text-sky-950 print:hidden">
+            {signBlock}
+          </div>
+        ) : null}
+
+        {preparing && snapshot.status !== "inspected" && snapshot.status !== "finalized" ? (
           <div className="rounded-md border border-sky-200 bg-sky-50 p-4 text-sm text-sky-950 print:hidden">
             Your professional is still preparing this estimate
             {snapshot.status === "site_visit"

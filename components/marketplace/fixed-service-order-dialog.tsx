@@ -245,7 +245,8 @@ export function FixedServiceOrderDialog({
       return;
     }
     // Many places (esp. non-US) omit postal codes — coords + address/city/state are enough.
-    const zip = address.zip.trim() || "00000";
+    // C05: saved as "" (the API no longer needs a placeholder). Previous: "00000".
+    const zip = address.zip.trim();
     const addressLine = String(address.address || address.street || "").trim();
 
     // Auth gate happens at submit — preserve the full form first.

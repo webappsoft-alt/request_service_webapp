@@ -57,7 +57,9 @@ import {
   updateTechnicianStage,
 } from "@/lib/api/technician-client";
 
-const CLOSED_STATUSES = ["cancelled", "paid", "invoiced"];
+// Same as the API (utils/jobClockPolicy.js) and the contractor portal: no new clock-in or field
+// change request once the job is completed. Previous (P01): ["cancelled", "paid", "invoiced"].
+const CLOSED_STATUSES = ["completed", "invoiced", "paid", "cancelled"];
 
 const noop = () => undefined;
 

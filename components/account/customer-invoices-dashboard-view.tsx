@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Eye } from "lucide-react";
 import { PortalDataTable } from "@/components/portal/portal-data-table";
 import { PortalPage } from "@/components/portal/portal-page";
@@ -36,9 +36,16 @@ export function CustomerInvoicesDashboardView() {
   const dispatch = useAppDispatch();
   const auth = useAppSelector(selectAuth);
   const isAuthenticated = useAppSelector(selectIsAuthenticated);
+  // C04: header search lands here with ?q=. Previous: ignored.
+  const urlQuery = useSearchParams().get("q") ?? "";
   const [page, setPage] = useState(1);
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
+  const [searchInput, setSearchInput] = useState(urlQuery);
+  const [search, setSearch] = useState(urlQuery.trim());
+  useEffect(() => {
+    setSearchInput(urlQuery);
+    setSearch(urlQuery.trim());
+    setPage(1);
+  }, [urlQuery]);
   const query = { page, limit: CUSTOMER_INVOICES_PAGE_LIMIT, search };
   // A page already loaded shows at once and refreshes silently. The spinner is only for a
   // page/search that isn't saved yet; the last rows stay under it.

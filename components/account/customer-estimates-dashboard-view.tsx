@@ -132,9 +132,16 @@ export function CustomerEstimatesDashboardView({
   const [remembered, setRemembered] = useState<CustomerEstimateListItem[]>([]);
   const [rememberedLoading, setRememberedLoading] = useState(true);
   const [openLink, setOpenLink] = useState("");
+  // C04: header search lands on either tab with ?q=. Previous: only ?tab= was read.
+  const urlQuery = searchParams.get("q") ?? "";
   const [requestsPage, setRequestsPage] = useState(1);
-  const [requestsSearchInput, setRequestsSearchInput] = useState("");
-  const [requestsSearch, setRequestsSearch] = useState("");
+  const [requestsSearchInput, setRequestsSearchInput] = useState(urlQuery);
+  const [requestsSearch, setRequestsSearch] = useState(urlQuery.trim());
+  useEffect(() => {
+    setRequestsSearchInput(urlQuery);
+    setRequestsSearch(urlQuery.trim());
+    setRequestsPage(1);
+  }, [urlQuery]);
   // Spinner only on first load or when page/search changes the dataset.
   const requestsTableLoading = useAppSelector(
     selectCustomerQuoteRequestsTableLoading({
@@ -474,6 +481,7 @@ export function CustomerEstimatesDashboardView({
           filename="estimates"
           countLabel="Estimates"
           searchPlaceholder="Search estimates…"
+          urlQuery={urlQuery}
           loading={loadingEstimates}
           toolbar={
             <form onSubmit={handleOpenLink} className="flex items-center gap-2">

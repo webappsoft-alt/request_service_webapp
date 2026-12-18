@@ -86,6 +86,8 @@ export type EstimateShareSnapshot = {
   total: number;
   createdAt: string;
   status?: string;
+  /** The Pro is deactivated: the API refuses sign / decline / change requests (lib/estimate-sign.ts). */
+  providerOnHold?: boolean;
   companySignedBy?: string;
   companySignedAt?: string;
   companySignatureDataUrl?: string;

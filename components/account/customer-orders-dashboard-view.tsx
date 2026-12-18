@@ -3,7 +3,7 @@
 import { CustomerOrdersTabs } from "@/components/account/customer-orders-tabs";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, FilePlus2, FileText, Receipt, Sparkles } from "lucide-react";
 import { PortalDataTable } from "@/components/portal/portal-data-table";
 import { PortalPage } from "@/components/portal/portal-page";
@@ -100,11 +100,19 @@ export function CustomerOrdersDashboardView() {
   const isAuthenticated = useAppSelector(selectIsAuthenticated);
   const orders = useAppSelector(selectCustomerOrders);
   const pagination = useAppSelector(selectCustomerOrdersPagination);
+  // C04: header search lands here with ?q= (and links may carry ?status=). Previous: both ignored.
+  const searchParams = useSearchParams();
+  const urlQuery = searchParams.get("q") ?? "";
   const [page, setPage] = useState(1);
-  const [status, setStatus] = useState("all");
-  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState(() => searchParams.get("status") || "all");
+  const [search, setSearch] = useState(urlQuery);
   /** Search sent to the API (debounced) so it covers every order, not just the loaded page. */
-  const [serverSearch, setServerSearch] = useState("");
+  const [serverSearch, setServerSearch] = useState(urlQuery.trim());
+  useEffect(() => {
+    setSearch(urlQuery);
+    setServerSearch(urlQuery.trim());
+    setPage(1);
+  }, [urlQuery]);
   useEffect(() => {
     const next = search.trim();
     if (next === serverSearch) return;

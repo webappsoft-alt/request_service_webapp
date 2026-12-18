@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Eye } from "lucide-react";
 import { PortalDataTable } from "@/components/portal/portal-data-table";
 import { PortalPage } from "@/components/portal/portal-page";
@@ -44,6 +44,8 @@ export function CustomerPaymentsDashboardView() {
   const isAuthenticated = useAppSelector(selectIsAuthenticated);
   const payments = useAppSelector(selectCustomerPayments);
   const loading = useAppSelector(selectCustomerPaymentsLoading);
+  // C04: header search lands here with ?q= (the table filters on it and follows changes).
+  const urlQuery = useSearchParams().get("q") ?? "";
 
   useEffect(() => {
     if (!auth.hydrated) return;
@@ -78,6 +80,7 @@ export function CustomerPaymentsDashboardView() {
         filename="customer-payments"
         countLabel="Payments"
         searchPlaceholder="Search by invoice #, professional, or method…"
+        urlQuery={urlQuery}
         loading={loading && !payments.length}
         rows={payments}
         rowKey={(row) => row.id}

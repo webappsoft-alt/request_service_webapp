@@ -190,10 +190,16 @@ function CustomerOrderActions({
   fixedOrder = false,
   invoice = null,
   cancellationRequest = null,
+  proJob = false,
+  proJobInvoiceId = null,
 }: {
   orderId: string;
   status: string;
   onDone: () => void;
+  /** Estimate job ("pro_service"): no sign-off; it closes when its invoice is paid (C02). */
+  proJob?: boolean;
+  /** The job's invoice, once the Pro sent it. */
+  proJobInvoiceId?: string | null;
   /** Fixed service order: pay the Pro's invoice before signing off (like a job). */
   fixedOrder?: boolean;
   invoice?: OrderInvoiceSummary | null;
@@ -211,7 +217,10 @@ function CustomerOrderActions({
   // Fixed orders: the Pro invoices, you pay, and signing off is the last step.
   // Previous: sign-off was available straight after the work was marked complete.
   const awaitingInvoice = fixedOrder && upper === "WORK_COMPLETED" && invoice?.status !== "paid";
-  const canSignOff = upper === "WORK_COMPLETED" && !awaitingInvoice;
+  // Estimate jobs have no sign-off on the server (it looks up an Order and returned 404): the
+  // customer pays the invoice and the job closes. Previous (C02): the sign-off form showed here too.
+  const proJobPayStep = proJob && upper === "WORK_COMPLETED";
+  const canSignOff = !proJob && upper === "WORK_COMPLETED" && !awaitingInvoice;
   // Fixed orders only (estimate jobs are cancelled by the Pro). Before dispatch the cancel is
   // instant; once the crew is on the way it becomes a request the Pro approves or declines.
   const cancelRequestPending = cancellationRequest?.status === "pending";
@@ -224,7 +233,7 @@ function CustomerOrderActions({
         : null;
   const showCancelNote = fixedOrder && (cancelRequestPending || cancellationRequest?.status === "declined");
 
-  if (!canDispute && !canSignOff && !awaitingInvoice && !cancelMode && !showCancelNote) return null;
+  if (!canDispute && !canSignOff && !awaitingInvoice && !proJobPayStep && !cancelMode && !showCancelNote) return null;
 
   /** `success` may read the API's own message (e.g. "sent to the Pro for approval"). */
   async function run(action: () => Promise<unknown>, success: string | ((result: unknown) => string)) {
@@ -260,6 +269,24 @@ function CustomerOrderActions({
           {invoice ? (
             <Button asChild size="sm" className="w-full gap-1.5">
               <Link href={customerPaths.invoice(invoice.id)}>Pay invoice</Link>
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {proJobPayStep ? (
+        <div className="mt-4 space-y-2.5 border-b border-input pb-4">
+          <p className="text-sm font-semibold text-foreground">
+            {proJobInvoiceId ? "Pay your invoice" : "Invoice on its way"}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {proJobInvoiceId
+              ? "The work is complete. Paying the invoice closes this job. There's no separate sign-off."
+              : "The work is complete. Your provider will send the invoice here. Paying it closes the job."}
+          </p>
+          {proJobInvoiceId ? (
+            <Button asChild size="sm" className="w-full gap-1.5">
+              <Link href={customerPaths.invoice(proJobInvoiceId)}>Pay invoice</Link>
             </Button>
           ) : null}
         </div>
@@ -1479,6 +1506,8 @@ export function CustomerOrderDetailView({
                 orderId={activeOrder.id}
                 status={activeOrder.status}
                 fixedOrder={activeOrder.orderType !== "pro_service"}
+                proJob={activeOrder.orderType === "pro_service"}
+                proJobInvoiceId={activeOrder.orderType === "pro_service" ? activeOrder.invoiceId ?? null : null}
                 invoice={activeOrder.orderInvoice ?? null}
                 cancellationRequest={activeOrder.cancellationRequest ?? null}
                 onDone={() => void dispatch(fetchCustomerOrderById(orderId))}

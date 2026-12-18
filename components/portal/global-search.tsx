@@ -187,12 +187,17 @@ const CUSTOMER_MODULES: Record<string, ModuleMeta> = {
   },
 };
 
-function customerHrefFor(module: string, item: SearchItem) {
+export function customerHrefFor(module: string, item: SearchItem) {
   switch (module) {
     case "requests":
       return customerPaths.quoteRequest(item.id);
     case "estimates":
-      return item.token ? customerPaths.estimate(item.token) : customerPaths.estimates;
+      // The estimate page opens by share token or by id (C04). Previous: no token → the list, unfiltered.
+      return item.token
+        ? customerPaths.estimate(item.token)
+        : item.id
+          ? customerPaths.estimate(item.id)
+          : `${customerPaths.estimates}?q=${encodeURIComponent(item.title || "")}`;
     case "orders":
       return customerPaths.order(item.id);
     case "invoices":

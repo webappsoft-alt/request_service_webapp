@@ -62,6 +62,8 @@ import {
   selectCustomerQuoteBatchesLoading,
   type CustomerQuoteBatch,
 } from "@/store/customerQuotesSlice";
+import { openPublicChatThread } from "@/lib/api/chat-client";
+import { canCustomerSignEstimate } from "@/lib/estimate-sign";
 
 function isDeclinedStatus(status: string) {
   const clean = String(status || "").toLowerCase();
@@ -96,14 +98,9 @@ function isRejectedStatus(status: string) {
   return clean === "rejected" || clean === "expired";
 }
 
-function isSignableStatus(status: string) {
-  const clean = String(status || "").toLowerCase();
-  return (
-    clean === "sent" ||
-    clean === "finalized" ||
-    clean === "draft" ||
-    clean === "changes_requested"
-  );
+/** Same rule as the API and the estimate page (lib/estimate-sign.ts). Previous (C01): draft / finalized too, expiry ignored. */
+function isSignable(est: { status: string; expiresAt?: string; providerOnHold?: boolean }) {
+  return canCustomerSignEstimate(est);
 }
 
 function estimateHref(est: { id?: string; shareToken?: string }) {
@@ -174,6 +171,10 @@ type ConsolidatedEstimate = {
   providerId?: string;
   requestId?: string;
   createdAt?: string;
+  expiresAt?: string;
+  providerOnHold?: boolean;
+  /** The Pro's conversation for this request, when one exists. */
+  chatThreadId?: string;
 };
 
 type TimelineStep = {
@@ -381,6 +382,48 @@ export function CustomerQuoteRequestDetailView() {
     null,
   );
   const [accepting, setAccepting] = useState(false);
+  const [chatBusyKey, setChatBusyKey] = useState<string | null>(null);
+
+  /**
+   * C03: open this Pro's own conversation. Uses the request's saved thread; without one, the
+   * Pro's thread for this account is found (or created, with no message sent) first.
+   * Previous: the button opened the inbox root.
+   * Used by the estimate card button and the "Matched professionals" row link (busyKey tells them apart).
+   */
+  async function openProChat(
+    est: Pick<ConsolidatedEstimate, "chatThreadId" | "providerId" | "providerSlug" | "requestId">,
+    busyKey: string,
+  ) {
+    const open = (threadId: string) =>
+      router.push(`${customerPaths.messages}?thread=${encodeURIComponent(threadId)}`);
+    if (est.chatThreadId) {
+      open(est.chatThreadId);
+      return;
+    }
+    const email = String(authUser?.email || "").trim();
+    if (!email || (!est.providerId && !est.providerSlug)) {
+      router.push(customerPaths.messages);
+      return;
+    }
+    setChatBusyKey(busyKey);
+    try {
+      const thread = await openPublicChatThread({
+        providerId: est.providerId || undefined,
+        providerSlug: est.providerSlug || undefined,
+        customerName: [authUser?.firstName, authUser?.lastName].filter(Boolean).join(" ") || email,
+        customerEmail: email,
+        requestId: est.requestId || null,
+        text: "",
+      });
+      const threadId = String(thread?.id || "").trim();
+      if (!threadId) throw new Error("Chat thread was not created.");
+      open(threadId);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not open chat with this professional.");
+    } finally {
+      setChatBusyKey(null);
+    }
+  }
 
   useEffect(() => {
     if (!auth.hydrated) return;
@@ -505,12 +548,16 @@ export function CustomerQuoteRequestDetailView() {
           providerId: pro.providerId,
           requestId: pro.requestId,
           createdAt: est.createdAt,
+          expiresAt: est.expiresAt,
+          providerOnHold: est.providerOnHold,
+          chatThreadId: pro.chatThreadId,
         });
       }
     }
 
     // 2. Estimates matching request IDs from API estimates list
     const requestIds = new Set(batch.professionals.map((p) => p.requestId));
+    const threadByRequest = new Map(batch.professionals.map((p) => [p.requestId, p.chatThreadId]));
     for (const est of apiEstimates) {
       if (est.requestId && requestIds.has(est.requestId)) {
         const key = est.id || est.shareToken || est.number;
@@ -530,6 +577,9 @@ export function CustomerQuoteRequestDetailView() {
           providerId: est.provider?.id || existing?.providerId,
           requestId: est.requestId,
           createdAt: est.createdAt,
+          expiresAt: est.expiresAt ?? existing?.expiresAt,
+          providerOnHold: est.providerOnHold ?? existing?.providerOnHold,
+          chatThreadId: threadByRequest.get(est.requestId) || existing?.chatThreadId,
         });
       }
     }
@@ -759,7 +809,7 @@ export function CustomerQuoteRequestDetailView() {
                 </div>
                 {consolidatedEstimates.some(
                   (est) =>
-                    isSignableStatus(est.status) &&
+                    isSignable(est) &&
                     !consolidatedEstimates.some((other) =>
                       isAcceptedStatus(other.status),
                     ),
@@ -798,8 +848,7 @@ export function CustomerQuoteRequestDetailView() {
                   const isRejected =
                     isRejectedStatus(est.status) ||
                     (batchHasAccepted && !isAccepted);
-                  const canSign =
-                    isSignableStatus(est.status) && !batchHasAccepted;
+                  const canSign = isSignable(est) && !batchHasAccepted;
                   const href = estimateHref(est);
                   const displayStatus = isRejected && !isRejectedStatus(est.status)
                     ? "rejected"
@@ -916,16 +965,18 @@ export function CustomerQuoteRequestDetailView() {
                                   </Button>
                                 ) : null}
                                 {isAccepted ? null : (
-                                  <Button asChild variant="outline" size="sm">
-                                    <Link
-                                      href={customerPaths.messages}
-                                      title={`Message ${est.providerName}`}
-                                    >
-                                      <MessageSquare className="size-3.5" />
-                                      <span className="sr-only">
-                                        Message Pro
-                                      </span>
-                                    </Link>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    title={`Message ${est.providerName}`}
+                                    disabled={chatBusyKey === (est.id || est.number)}
+                                    onClick={() => void openProChat(est, est.id || est.number)}
+                                  >
+                                    <MessageSquare className="size-3.5" />
+                                    <span className="sr-only">
+                                      Message Pro
+                                    </span>
                                   </Button>
                                 )}
                               </>
@@ -1167,11 +1218,29 @@ export function CustomerQuoteRequestDetailView() {
                         </>
                       )}
 
-                      <Button asChild variant="ghost" size="sm" className="h-7 text-xs">
-                        <Link href={customerPaths.messages}>
-                          <MessageSquare className="size-3.5" />
-                          Message
-                        </Link>
+                      {/* C03: this Pro's own thread (same lookup as the estimate card, no message sent).
+                          Previous: <Link href={customerPaths.messages}> — the inbox root. */}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 text-xs"
+                        title={`Message ${pro.providerName}`}
+                        disabled={chatBusyKey === `pro:${pro.requestId}`}
+                        onClick={() =>
+                          void openProChat(
+                            {
+                              chatThreadId: pro.chatThreadId,
+                              providerId: pro.providerId,
+                              providerSlug: pro.providerSlug,
+                              requestId: pro.requestId,
+                            },
+                            `pro:${pro.requestId}`,
+                          )
+                        }
+                      >
+                        <MessageSquare className="size-3.5" />
+                        Message
                       </Button>
                     </div>
                   </div>
@@ -1212,8 +1281,7 @@ export function CustomerQuoteRequestDetailView() {
                                 isRejectedStatus(est.status) ||
                                 (batchHasAccepted && !isAccepted);
                               const canSign =
-                                isSignableStatus(est.status) &&
-                                !batchHasAccepted;
+                                isSignable(est) && !batchHasAccepted;
                               const href = estimateHref(est);
                               if (isRejected && !isAccepted) {
                                 return (

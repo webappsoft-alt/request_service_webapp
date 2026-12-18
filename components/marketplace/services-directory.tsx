@@ -565,6 +565,23 @@ export function ServicesDirectory({
     ? apiSubcategories.find((item) => subMatchesKey(item, answers["sub-service"]))
     : undefined;
   const staticSubOption = getSubServiceOption(activeCategory, answers["sub-service"]);
+
+  /**
+   * L36: the quote form starts with this page's service, job, ZIP and City / State. The job goes as
+   * its name's slug (the form matches names; the sub-service value here can be a category id).
+   * Previous: service, raw sub-service value and ZIP only, so city pages lost the City / State.
+   */
+  function finishQuoteHref() {
+    const params = new URLSearchParams({ service: activeCategory });
+    const jobName = selectedApiSub?.name || staticSubOption?.job || staticSubOption?.label || "";
+    if (jobName) params.set("job", slugifyJob(jobName));
+    if (zip) params.set("zip", zip);
+    const city = (customerLocation.city || initialCity).trim();
+    const state = (customerLocation.state || initialState).trim();
+    if (city) params.set("city", city);
+    if (state) params.set("state", state);
+    return `/get-a-quote?${params.toString()}`;
+  }
   const featuredJobKey =
     selectedApiSub?.slug ||
     staticSubOption?.job ||
@@ -1502,13 +1519,7 @@ export function ServicesDirectory({
                   </p>
                 </div>
                 <Button size="sm" asChild>
-                  <Link
-                    href={`/get-a-quote?service=${activeCategory}${zip ? `&zip=${zip}` : ""}${
-                      answers["sub-service"] ? `&job=${answers["sub-service"]}` : ""
-                    }`}
-                  >
-                    Finish quote request
-                  </Link>
+                  <Link href={finishQuoteHref()}>Finish quote request</Link>
                 </Button>
               </div>
             ) : null}

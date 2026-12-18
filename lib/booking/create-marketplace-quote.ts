@@ -201,7 +201,8 @@ export async function createQuoteFromIntake(answers: IntakeAnswers) {
         "",
       email: answers.email ?? "",
       phone: answers.phone,
-      zip: zip || "00000",
+      // C05: no "00000" placeholder; a ZIP-less address goes with its coordinates (checked above).
+      zip: zip || "",
       address: answers.address || answers.street || formatted.street,
       street: answers.street || answers.address || formatted.street,
       city: answers.city || formatted.city,

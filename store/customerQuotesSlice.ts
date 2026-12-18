@@ -13,6 +13,8 @@ export type CustomerQuoteProfessional = {
   providerId: string;
   providerName: string;
   providerSlug: string;
+  /** This Pro's conversation for the request (C03: "Message" opens it). */
+  chatThreadId?: string;
   status: string;
   seen: boolean;
   firstViewedAt: string | null;
@@ -26,6 +28,8 @@ export type CustomerQuoteProfessional = {
     shareToken: string;
     total: number;
     createdAt?: string;
+    expiresAt?: string;
+    providerOnHold?: boolean;
     photos?: string[];
     images?: string[];
     siteVisit?: unknown;
@@ -62,6 +66,8 @@ export type CustomerApiEstimate = {
   jobId: string | null;
   jobNumber?: string | null;
   jobStatus?: string | null;
+  expiresAt?: string;
+  providerOnHold?: boolean;
   /** Project stages (progress and dates), for the dashboard's active projects. */
   stages?: ProjectStage[];
   createdAt?: string;
@@ -195,6 +201,7 @@ function parseBatches(raw: unknown[]): CustomerQuoteBatch[] {
           providerId: stringValue(p.providerId),
           providerName: stringValue(p.providerName) || "Professional",
           providerSlug: stringValue(p.providerSlug),
+          chatThreadId: stringValue(p.chatThreadId) || undefined,
           status: stringValue(p.status) || "new",
           seen: Boolean(p.seen),
           firstViewedAt: stringValue(p.firstViewedAt) || null,
@@ -220,6 +227,8 @@ function parseBatches(raw: unknown[]): CustomerQuoteBatch[] {
               shareToken: stringValue(e.shareToken),
               total: numberValue(e.total),
               createdAt: stringValue(e.createdAt) || undefined,
+              expiresAt: stringValue(e.expiresAt) || undefined,
+              providerOnHold: Boolean(e.providerOnHold),
               photos: estPhotos,
               images: estPhotos,
               siteVisit: e.siteVisit || undefined,
@@ -361,6 +370,8 @@ export const fetchCustomerEstimates = createAsyncThunk(
           jobId: stringValue(row.jobId) || null,
           jobNumber: stringValue(row.jobNumber) || null,
           jobStatus: stringValue(row.jobStatus) || null,
+          expiresAt: stringValue(row.expiresAt) || undefined,
+          providerOnHold: Boolean(row.providerOnHold),
           stages: mapProjectStages(row.stages),
           createdAt: stringValue(row.createdAt) || undefined,
           updatedAt: stringValue(row.updatedAt) || undefined,

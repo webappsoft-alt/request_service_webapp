@@ -27,7 +27,8 @@ import {
   getIntakeSteps,
   type IntakeAnswers,
 } from "@/lib/data/intake";
-import { getJobRecord } from "@/lib/data/jobs";
+import { getJobRecord, slugifyJob } from "@/lib/data/jobs";
+import { normalizeUsStateCode } from "@/lib/data/us-states";
 import { isValidZip } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -84,6 +85,9 @@ function RequestIntakeInner({
     startingService && startingJobSlug
       ? (getJobRecord(startingService, startingJobSlug)?.job ?? "")
       : "";
+  // L36: City / State from the city page the visitor came from (the address step starts there).
+  const startingCity = (searchParams.get("city") ?? "").trim().slice(0, 80);
+  const startingState = normalizeUsStateCode(searchParams.get("state") ?? "") || "";
 
   // Live categories + sub-services from the admin panel (client: no static list). The seeded
   // list in lib/data/services.ts stays only as a fallback while loading / if the API fails.
@@ -100,14 +104,16 @@ function RequestIntakeInner({
     const pendingZip = String(pending?.zip || "").trim();
     const pendingName = String(pending?.name || "").trim();
     const nameParts = pendingName ? pendingName.split(/\s+/) : [];
+    // A saved draft with its own street address keeps its City / State; otherwise the page's apply.
+    const pendingHasAddress = Boolean(String(pending?.address || pending?.street || "").trim());
     return {
       ...pending,
       service: startingService || pending?.service || "",
       zip: startingZip || (isValidZip(pendingZip) ? pendingZip : ""),
       address: pending?.address || pending?.street || "",
       street: pending?.street || pending?.address || "",
-      city: pending?.city || "",
-      state: pending?.state || "",
+      city: (pendingHasAddress ? pending?.city : startingCity || pending?.city) || "",
+      state: (pendingHasAddress ? pending?.state : startingState || pending?.state) || "",
       lat: pending?.lat || "",
       lng: pending?.lng || "",
       addressLabel: pending?.addressLabel || "",
@@ -146,6 +152,14 @@ function RequestIntakeInner({
   useEffect(() => {
     void dispatch(fetchParentCategories());
   }, [dispatch]);
+
+  // L36: a job only in the live list (admin sub-services, not the seeded jobs) is matched by its
+  // name's slug once the list loads, so it comes out selected on the "what kind of work" step.
+  useEffect(() => {
+    if (!startingJobSlug || answers.job || !liveSubs?.length) return;
+    const match = liveSubs.find((item) => item.name && slugifyJob(item.name) === startingJobSlug);
+    if (match) setAnswers((current) => (current.job ? current : { ...current, job: match.name }));
+  }, [startingJobSlug, answers.job, liveSubs]);
 
   // Picking a main category loads its sub-services (every page, so none are cut off).
   useEffect(() => {

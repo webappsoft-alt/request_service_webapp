@@ -67,6 +67,9 @@ Newest first. Format: **what** — why · files.
 
 ### 2026-12-19
 
+- **Admin Pros list: no repeat request for a tab or page seen in the last 30 s** (API part in the backend log). It renders from cache; edits still refresh it. Before, every revisit refetched.
+  - Files: admin/src/pages/companies.jsx.
+
 - **Admin: Scrape History live status (client request)** (API part in the backend log).
   - New banner under the 4 summary cards and in the Run details card. While a run works it shows "Currently scraping: State → City (Category) — Updated … ago" with a green pulse; otherwise "Last stopped at: … — status". It updates from the `scrape:progress` socket event, with the listener removed on unmount. A status change reloads the list or run once (debounced).
   - The list is no longer reloaded when you come back to the tab within 30 s.

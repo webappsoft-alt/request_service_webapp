@@ -67,6 +67,11 @@ Newest first. Format: **what** — why · files.
 
 ### 2026-12-18
 
+- **Admin console: dashboard load (query-targeting audit #2, #3)** (API part in the backend log). Same layout and figures. ESLint on the changed files: only the 3 unused-import errors `dashboard.jsx` already had.
+  - Auto-refresh every 5 minutes (was 60 s); the server now keeps the overview 5 minutes, so faster polling only re-read its copy.
+  - "Sync Metrics" asks the server to rebuild (`?fresh=1`) and shows that result (was a plain refetch, which would now return the cached copy).
+  - The two users-list calls (`limit: 1`, customers / Pros) run only when the overview has no Pro / client counts; the overview's `kpis` counts were already shown first. Previously both always ran and loaded every user.
+  - Files: `admin/src/pages/dashboard.jsx`, `admin/src/store/api/dashboardApi.js`.
 - **Admin console: Phase 2 leftovers F02, F03, S04** (client request; API part, L07 and test results in the backend log). ESLint: no new findings in the changed files (the old ones in `dashboard`, `orders` and `sub-admin-detail` are unchanged).
   - **F02 Dashboard.** The "Gross Platform Volume" card shows lifetime booked volume with the real change vs last month (it showed a fixed "+18.4% growth MoM"). A new row of four tiles shows booked, collected, refunded / voided and platform revenue, each lifetime and this month. The chart is now "Monthly Volume" with Booked / Collected / Orders. The page sends the browser's time zone so months match the admin's clock. · `admin/src/pages/dashboard.jsx`, `admin/src/store/api/dashboardApi.js`
   - **F03 Jobs.** The Jobs list has a Payment column (status across all the job's invoices + amount due), the same figures as the job page; the job page's payment badge is amber for partly paid / overdue. · `admin/src/pages/{orders,order-detail}.jsx`

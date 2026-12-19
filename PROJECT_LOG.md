@@ -66,6 +66,10 @@ Modules, layout, notification channels and API conventions: see
 Newest first. Format: **what** — why · files.
 
 ### 2026-12-19
+- **Admin → Pros by State & City: every count opens its Professionals; Scrape History "Next up" (client request).**
+  - admin/src/components/shared/pro-geo-breakdown.jsx: an open state shows "View all N professionals in <State> →"; every city, area, "(city)" and Other / Unregistered count is a link to /companies?geoState=…&geoCity=…&geoArea=…; the open city box has "View all N in <City> →"; the Other areas total opens all of them. City names still open their areas. The link applies the list filter matching the Count dropdown (scraped / unclaimed / site / active) and clears search / category, so the list total equals the number clicked.
+  - admin/src/pages/companies.jsx: reads the geo params, shows a "Location: Florida › Tampa › Brandon" chip with Clear and "Back to Pros by State & City"; tabs keep the location; a Pro opened from it goes Back to the same filtered list (company-link.jsx optional `state`). store/api/companiesApi.js sends the params.
+  - admin/src/components/shared/scrape-live-status.jsx: a running bulk run shows "≈ N searches left in <State> · Next up: A, B, C, then N more states (≈ N searches)" from the run's own saved queue (not .env).
 
 - **Admin Pros list: no repeat request for a tab or page seen in the last 30 s** (API part in the backend log). It renders from cache; edits still refresh it. Before, every revisit refetched.
   - Files: admin/src/pages/companies.jsx.
